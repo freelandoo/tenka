@@ -11,7 +11,8 @@ O fluxo que o operador quer é: cadastrar cliente, projeto e serviço uma vez;
 gerar uma cobrança com descrição, valor, vencimento e método explícitos; entregar
 um link Tenka para pagar; conciliar pelo provedor; atualizar financeiro e
 lembretes sem novo lançamento manual. A Loja fica com o catálogo e as vendas
-Mercado Pago. O Financeiro administra contratos, custos e cobranças do Asaas.
+Mercado Pago. O Financeiro administra contratos, custos e cobranças, com Pix
+via Asaas e cartão de crédito via Mercado Pago.
 O código ainda não oferece esse percurso como uma única operação.
 
 ## Caminhos atuais confirmados no código
@@ -43,13 +44,15 @@ ficar fora da seleção sem erro explícito. A implementação precisa manter a
 configuração coerente e emitir alerta quando houver divergência; exige teste
 Postgres com a transição cartão → Pix antes de qualquer alteração em produção.
 
-### P0 — Autorização de cartão nova ainda é de sandbox
+### P0 — Autorização de cartão Asaas atual não serve ao fluxo decidido
 
 `backend/src/modules/cardAuthorizations.ts` devolve `sandboxOnly: true`, só
 anuncia tokenização quando `asaasEnvironment === 'sandbox'` e responde 503 ao
 POST de tokenização em produção. Portanto, o novo link Tenka de autorização
-do cartão não pode ser apresentado como fluxo operacional de produção. O
-pagamento por Checkout Asaas é outro caminho e deve ser distinguido na UI.
+do cartão não pode ser apresentado como fluxo operacional de produção. Com a
+decisão posterior do operador, cartão automático do Financeiro deve usar a
+assinatura Mercado Pago; esta autorização Asaas não pode ser acionada nesse
+novo caminho. Pagamentos já existentes precisam de migração explícita.
 
 ### P1 — Loja e Financeiro não compartilham contrato de recorrência
 
@@ -103,9 +106,12 @@ estorno em campos próprios e testar conciliação tardia.
    sendo pago, valor, vencimento e estado. O checkout hospedado no provedor
    recebe a cobrança já registrada. O retorno do navegador não marca como pago;
    webhook e conciliação confirmam o pagamento.
-4. **Mensalidade:** gerar a próxima competência a partir do contrato. A escolha
-   padrão do cliente vale para futuras cobranças; uma exceção Pix em um mês
-   fica na cobrança daquele mês, com auditoria, sem mudar os próximos ciclos.
+4. **Mensalidade:** para Pix, gerar cada competência pelo Asaas a partir do
+   contrato. Para cartão automático, autorizar uma assinatura Mercado Pago e
+   registrar localmente cada ciclo confirmado pelo provedor. Uma exceção Pix
+   em um mês exige tratar a competência correspondente da assinatura do cartão
+   antes de emitir Pix, para impedir cobrança dupla. A troca permanente de
+   método só vale depois de confirmar o estado das cobranças já abertas.
 5. **Visão única:** Financeiro mostra previsto, a receber, recebido e custos
    como números distintos, incluindo vendas da Loja com a origem Mercado Pago.
    O mesmo pagamento não pode ser somado uma vez pela Loja e outra pelo Asaas.
@@ -116,25 +122,43 @@ estorno em campos próprios e testar conciliação tardia.
 
 | Etapa | Entrega | Aceite técnico |
 | --- | --- | --- |
-| 0. Segurança da recorrência | Corrigir divergência de método/vencimento; tornar a causa de “Migração necessária” legível; detectar conflito Loja × Financeiro | Teste Postgres cartão → Pix gera uma competência, sem duplicidade nem silêncio; conflitos visíveis |
-| 1. Modelo de cobrança | Identidade única de contrato/competência/parcela e vínculo do provedor; método por competência | Um cliente e um serviço são cadastrados uma vez; reemissão auditada; uma cobrança viva por competência |
-| 2. Jornada de cobrança Asaas | Formulário administrativo e link Tenka com descrição, valor e estado; Pix e cartão conforme decisão de provedor | Link mostra o item certo; webhook confirma; retorno do navegador sozinho não baixa |
+| 0. Segurança da recorrência | Corrigir divergência de método/vencimento atual; tornar a causa de “Migração necessária” legível; detectar conflito Loja × Financeiro | Teste Postgres da mudança de método não gera competência omitida nem duplicada; conflitos visíveis |
+| 1. Modelo de cobrança | Identidade única de contrato/competência/parcela, provedor responsável e método por competência | Um cliente e um serviço são cadastrados uma vez; reemissão auditada; uma cobrança viva por competência |
+| 2. Jornada de cobrança | Formulário administrativo e link Tenka com descrição, valor e estado; Pix no Asaas, cartão avulso ou automático no Mercado Pago | Link mostra o item certo; webhook confirma; retorno do navegador sozinho não baixa; assinatura MP não aciona worker Asaas |
 | 3. Loja e visão financeira | Exibir MP na visão consolidada, ligar contratação da Loja sem acionar Asaas por engano | Venda da Loja aparece uma vez; hospedagem vendida não gera outra assinatura |
 | 4. Lembretes e operação | Unificar fatos usados pelos resumos; testes de estorno, atraso, lote e conciliação tardia | Diário e semanal usam valores confirmados e distinguem fontes indisponíveis |
 
-## Decisões que mudam a arquitetura
+## Decisão do operador em 30/11/2026 e fluxo resultante
 
-- O pedido mistura duas regras para cartão no Financeiro: “Financeiro = Asaas”
-  e “cartão abre Mercado Pago”. **Até a escolha do operador**, a proposta usa
-  Asaas para Pix e cartão das cobranças financeiras, Mercado Pago para a Loja.
-  Dividir uma mesma cobrança entre provedores exigiria novo roteador, dois
-  caminhos de reemissão/cancelamento e conciliação cruzada.
-- “Débito” pode significar cartão de débito avulso, cartão de crédito cobrado
-  automaticamente, débito bancário ou Pix Automático. A modalidade precisa ser
-  definida antes de desenhar a troca de método da mensalidade.
-- Definir se assinaturas vendidas na Loja continuam no Mercado Pago ou se
-  contratos recorrentes novos passam ao Asaas. A opção escolhida precisa ser
-  mostrada no registro da contratação e no Financeiro.
+- No Financeiro, **Pix usa Asaas** e **cartão de crédito usa Mercado Pago**.
+  “Débito” nesta conversa significa cobrança automática recorrente no cartão
+  de crédito. Cartão de débito avulso e débito automático bancário/Pix
+  Automático podem ser modalidades futuras, mas não são sinônimos dessa
+  recorrência nem devem ser exibidos como operacionais sem integração e teste.
+- **Cadastro único:** cliente + projeto/contrato + item cobrado (serviço ou
+  parcela), com descrição, valor, periodicidade, vencimento e método. Produto
+  da Loja mantém o catálogo; se vender serviço recorrente, o contrato financeiro
+  aponta para a assinatura Mercado Pago já criada, sem abrir outra cobrança.
+- **Link Tenka:** uma cobrança local nasce primeiro; a página explica item,
+  competência, valor, vencimento e estado. Ao escolher Pix, cria/mostra a
+  cobrança Asaas. Ao escolher cartão avulso, abre Checkout Mercado Pago. Para
+  cartão recorrente, o cliente autoriza uma assinatura Mercado Pago e o MP
+  realiza os ciclos seguintes. A escolha não deve criar duas cobranças ativas.
+- **Confirmação:** webhook mais conciliação do provedor dono atualizam a mesma
+  identidade de cobrança/ciclo. Retorno do navegador não prova pagamento.
+  O Financeiro separa previsto, aberto, recebido e estornado, com origem
+  Asaas/Mercado Pago. Os lembretes consomem esses mesmos fatos confirmados.
+- **Troca de método:** distinguir exceção de um mês da troca permanente. Antes
+  de oferecer Pix para um ciclo já incluído em assinatura MP, verificar se a
+  cobrança do cartão foi criada, tentada ou paga; ajustar/pausar/cancelar a
+  assinatura conforme a capacidade real do MP e registrar a transição. Só
+  depois emitir Pix para a competência livre. Uma mudança permanente também
+  precisa preservar o histórico e impedir dois provedores cobrando o mesmo mês.
+
+O código atual ainda não tem este roteamento no Financeiro. Seu agendador e
+worker tratam a recorrência como cobrança Asaas e usam autorização de cartão
+Asaas; a integração de assinatura MP existe somente na Loja. Portanto esta
+seção descreve a implementação planejada, não uma função disponível hoje.
 
 ## Evidência de validação nesta sessão
 
