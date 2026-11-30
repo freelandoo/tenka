@@ -552,6 +552,15 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
     try {
       const id = await withActor(req.userId!, async (client) => {
         let clientId = i.clientId;
+        // Mesmo CPF/CNPJ de um cliente ativo é o mesmo cliente: reaproveita em
+        // vez de criar um cadastro duplicado.
+        const document = (clientCpfCnpj ?? '').replace(/\D/g, '');
+        if (!clientId && document.length >= 11) {
+          const same = await client.query<{ id: string }>(
+            `select id from public.clients where archived_at is null
+               and regexp_replace(cpf_cnpj, '\\D', '', 'g') = $1 order by created_at limit 1`, [document]);
+          clientId = same.rows[0]?.id ?? null;
+        }
         if (!clientId) {
           const createdClient = await client.query<{ id: string }>(
             `insert into public.clients

@@ -158,6 +158,12 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
       .then(setClients)
       .catch(() => setClients([]));
   }, []);
+  // O select só aceita o cliente pré-escolhido depois que a lista chega; sem
+  // reaplicar, ele fica vazio e salvar criaria um cliente duplicado.
+  const presetClientId = initialValues?.clientId;
+  useEffect(() => {
+    if (presetClientId && clients.some((c) => c.id === presetClientId)) setValue('clientId', presetClientId);
+  }, [clients, presetClientId, setValue]);
 
   // Ao escolher um cliente existente, preenchemos os dados atuais dele. Os
   // campos continuam editáveis: ao salvar, qualquer mudança é persistida no
