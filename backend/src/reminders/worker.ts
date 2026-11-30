@@ -4,6 +4,7 @@ import { deliver, requireConnectedInstance } from '../whatsapp/outbound';
 import { getConversation } from '../whatsapp/repo';
 import type { ReminderSection } from './contracts';
 import { collectReminderSnapshot, localDate, renderReminderPreview } from './preview';
+import { collectWeeklySnapshot, renderWeeklyPreview } from './weekly';
 
 interface DueReminder {
   id: string;
@@ -39,7 +40,7 @@ function minutes(clock: string): number {
 
 /** Calcula o dia da ocorrência no fuso do próprio lembrete. */
 export function dueDate(reminder: DueReminder, now: Date): string | null {
-  if (!reminder.enabled || reminder.cadence !== 'daily') return null;
+  if (!reminder.enabled) return null;
   const date = localDate(now, reminder.time_zone);
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
   if (!reminder.weekdays.includes(weekday)) return null;
@@ -55,7 +56,7 @@ export function dueDate(reminder: DueReminder, now: Date): string | null {
   return date;
 }
 
-interface Claimed { id: string; reminder: DueReminder; date: string }
+interface Claimed { id: string; reminder: DueReminder; date: string; kind: 'scheduled' | 'test' }
 
 async function claim(reminderId: string, now: Date): Promise<Claimed | null> {
   return withActor(null, async (db) => {
@@ -68,12 +69,38 @@ async function claim(reminderId: string, now: Date): Promise<Claimed | null> {
       `insert into public.internal_reminder_deliveries
         (reminder_id, reminder_name, local_date, local_time, time_zone, group_jid, group_name)
        values ($1,$2,$3::date,$4::time,$5,$6,$7)
-       on conflict (reminder_id, local_date) do nothing returning id`,
+       on conflict do nothing returning id`,
       [reminder.id, reminder.name, date, reminder.local_time, reminder.time_zone,
         reminder.group_jid ?? '', reminder.group_name ?? ''],
     );
-    return inserted.rows[0] ? { id: inserted.rows[0].id, reminder, date } : null;
+    return inserted.rows[0] ? { id: inserted.rows[0].id, reminder, date, kind: 'scheduled' } : null;
   });
+}
+
+export async function sendTestReminder(reminderId: string, actorId: string, now = new Date()) {
+  const claimed = await withActor(actorId, async (db) => {
+    const { rows } = await db.query<DueReminder>(
+      `${dueSelect} where r.id = $1 for update of r`, [reminderId]);
+    const reminder = rows[0];
+    if (!reminder) return { error: 'reminder-not-found' } as const;
+    const recent = await db.query<{ id: string }>(
+      `select id from public.internal_reminder_deliveries
+        where reminder_id = $1 and kind = 'test' and claimed_at > $2::timestamptz limit 1`,
+      [reminderId, new Date(now.getTime() - 60_000)]);
+    if (recent.rows[0]) return { error: 'test-too-soon' } as const;
+    const date = localDate(now, reminder.time_zone);
+    const { rows: inserted } = await db.query<{ id: string }>(
+      `insert into public.internal_reminder_deliveries
+        (reminder_id, reminder_name, local_date, local_time, time_zone,
+         group_jid, group_name, kind, initiated_by)
+       values ($1,$2,$3::date,$4::time,$5,$6,$7,'test',$8) returning id`,
+      [reminder.id, reminder.name, date, reminder.local_time, reminder.time_zone,
+        reminder.group_jid ?? '', reminder.group_name ?? '', actorId]);
+    return { id: inserted[0]!.id, reminder, date, kind: 'test' } as Claimed;
+  });
+  if ('error' in claimed) return claimed;
+  const status = await send(claimed, now);
+  return { deliveryId: claimed.id, status };
 }
 
 async function finish(id: string, status: 'sent' | 'failed' | 'uncertain', errorCode?: string): Promise<void> {
@@ -83,38 +110,51 @@ async function finish(id: string, status: 'sent' | 'failed' | 'uncertain', error
       where id = $1 and status = 'preparing'`, [id, status, errorCode ?? null]);
 }
 
-async function send(claimed: Claimed, now: Date): Promise<void> {
-  const { id, reminder, date } = claimed;
+async function send(claimed: Claimed, now: Date): Promise<'sent' | 'failed' | 'uncertain'> {
+  const { id, reminder, date, kind } = claimed;
   let sending = false;
   try {
-    if (minutes(localClock(now, reminder.time_zone)) - minutes(reminder.local_time) > 60) {
+    if (kind === 'scheduled' && minutes(localClock(now, reminder.time_zone)) - minutes(reminder.local_time) > 60) {
       await finish(id, 'failed', 'horario-perdido');
-      return;
+      return 'failed';
     }
     if (!reminder.target_conversation_id || !reminder.group_jid?.endsWith('@g.us')) {
       await finish(id, 'failed', 'grupo-ausente');
-      return;
+      return 'failed';
     }
     const { cfg, instance } = await requireConnectedInstance();
     const conversation = await getConversation(reminder.target_conversation_id);
     if (!conversation || !conversation.is_group || conversation.instance_id !== instance.id
       || conversation.remote_jid !== reminder.group_jid) {
       await finish(id, 'failed', 'grupo-de-outra-instancia');
-      return;
+      return 'failed';
     }
     const group = (await listGroups(cfg, instance.evolution_instance))
       .find((item) => item.jid === reminder.group_jid);
     if (!group) {
       await finish(id, 'failed', 'grupo-indisponivel');
-      return;
+      return 'failed';
     }
-    const snapshot = await collectReminderSnapshot(getPool(), date, reminder.time_zone,
-      reminder.section_keys, now);
-    if (!snapshot.indicators.length || snapshot.indicators.every((item) => item.value === null)) {
+    let snapshot: object;
+    let summary: string;
+    let valuesAvailable: boolean;
+    if (reminder.cadence === 'weekly') {
+      const weekly = await collectWeeklySnapshot(getPool(), date, reminder.time_zone, now);
+      snapshot = weekly;
+      summary = renderWeeklyPreview(weekly);
+      valuesAvailable = weekly.metrics.some((item) => item.current !== null && item.previous !== null);
+    } else {
+      const daily = await collectReminderSnapshot(getPool(), date, reminder.time_zone,
+        reminder.section_keys, now);
+      snapshot = daily;
+      summary = renderReminderPreview(daily);
+      valuesAvailable = daily.indicators.some((item) => item.value !== null);
+    }
+    if (!valuesAvailable) {
       await finish(id, 'failed', 'dados-indisponiveis');
-      return;
+      return 'failed';
     }
-    const body = renderReminderPreview(snapshot);
+    const body = kind === 'test' ? `🧪 *TESTE — envio manual*\n\n${summary}` : summary;
     await getPool().query(
       `update public.internal_reminder_deliveries
           set snapshot = $2::jsonb, message_text = $3, group_name = $4
@@ -124,9 +164,10 @@ async function send(claimed: Claimed, now: Date): Promise<void> {
     const current = await getPool().query<{ enabled: boolean; status: string }>(
       `select r.enabled, d.status from public.internal_reminder_deliveries d
          join public.internal_reminders r on r.id = d.reminder_id where d.id = $1`, [id]);
-    if (!current.rows[0]?.enabled || current.rows[0].status !== 'preparing') {
+    if ((kind === 'scheduled' && !current.rows[0]?.enabled)
+      || current.rows[0]?.status !== 'preparing') {
       await finish(id, 'failed', 'lembrete-pausado');
-      return;
+      return 'failed';
     }
     // A partir daqui um erro pode significar envio aceito sem resposta. Nunca
     // reexecutamos esta ocorrência; o histórico declara o resultado incerto.
@@ -134,7 +175,9 @@ async function send(claimed: Claimed, now: Date): Promise<void> {
     const outcome = await withActor(null, (db) => deliver(db, {
       conversation, body, userId: null,
     }));
-    await finish(id, outcome.ok ? 'sent' : 'uncertain', outcome.ok ? undefined : 'envio-nao-confirmado');
+    const status = outcome.ok ? 'sent' : 'uncertain';
+    await finish(id, status, outcome.ok ? undefined : 'envio-nao-confirmado');
+    return status;
   } catch (error) {
     await finish(id, sending ? 'uncertain' : 'failed',
       sending ? 'execucao-nao-confirmada' : 'preparacao-indisponivel');
@@ -157,7 +200,7 @@ export async function runReminderWorker(now = new Date()): Promise<void> {
         where status = 'preparing' and claimed_at < now() - interval '10 minutes'`,
     );
     const { rows } = await getPool().query<DueReminder>(
-      `${dueSelect} where r.enabled and r.cadence = 'daily' order by r.id`);
+      `${dueSelect} where r.enabled order by r.id`);
     const errors: unknown[] = [];
     for (const reminder of rows) {
       try {

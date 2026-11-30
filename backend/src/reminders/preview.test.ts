@@ -12,24 +12,24 @@ describe('prévia diária', () => {
     try {
       await db.exec(`
         create table daily_tasks (day date, row_key text);
-        create table project_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz);
-        create table subscription_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz, received_at timestamptz);
-        create table client_billing_batches (id int, status text, due_date date, payment_date date, amount_cents bigint);
+        create table project_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz, refunded_amount_cents bigint);
+        create table subscription_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz, received_at timestamptz, refunded_amount_cents bigint);
+        create table client_billing_batches (id int, status text, due_date date, payment_date date, amount_cents bigint, refunded_amount_cents bigint);
         create table client_billing_batch_items (batch_id int, project_payment_id int, subscription_payment_id int, status text);
         create table costs (id int, kind text, incurred_on date, ends_on date, active boolean, amount_cents bigint, created_at timestamptz);
         create table cost_occurrence_exceptions (cost_id int, competence date);
         create table store_orders (status text, paid_at timestamptz);
         create table store_charge_payments (status text, updated_at timestamptz, amount_cents bigint);
         insert into daily_tasks values ('2026-11-30','planejamento'), ('2026-11-30','execucao'), ('2026-11-27','planejamento');
-        insert into client_billing_batches values (1,'synced','2026-11-30',null,10000), (2,'paid','2026-11-20','2026-11-30',8000);
+        insert into client_billing_batches (id,status,due_date,payment_date,amount_cents) values (1,'synced','2026-11-30',null,10000), (2,'paid','2026-11-20','2026-11-30',8000);
         insert into project_payments (id,status,due_date,payment_date,amount_cents) values
           (1,'pending','2026-11-30',null,4000), (2,'pending','2026-11-30',null,3000),
           (3,'paid','2026-11-20','2026-11-30',3000), (4,'paid','2026-11-20','2026-11-30',7000);
-        insert into project_payments values (5,'paid','2026-11-20',null,100,'2026-11-30 12:00+00');
+        insert into project_payments (id,status,due_date,payment_date,amount_cents,paid_at) values (5,'paid','2026-11-20',null,100,'2026-11-30 12:00+00');
         insert into subscription_payments (id,status,due_date,payment_date,amount_cents) values
           (1,'pending','2026-11-30',null,6000), (2,'overdue','2026-11-29',null,2000),
           (3,'received','2026-11-20','2026-11-30',5000), (4,'received','2026-11-20','2026-11-30',9000);
-        insert into subscription_payments values (5,'legacy_paid','2026-11-20',null,200,null,'2026-11-30 12:00+00');
+        insert into subscription_payments (id,status,due_date,payment_date,amount_cents,received_at) values (5,'legacy_paid','2026-11-20',null,200,'2026-11-30 12:00+00');
         insert into client_billing_batch_items values (1,1,null,'active'), (1,null,1,'active'),
           (2,3,null,'paid'), (2,null,3,'paid');
         insert into costs values (1,'mensal','2026-10-01',null,true,1000,'2026-10-01 12:00+00'),

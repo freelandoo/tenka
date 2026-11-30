@@ -20,6 +20,7 @@ interface Reminder extends ReminderForm {
 interface Delivery {
   id: string;
   reminderName: string;
+  kind: 'scheduled' | 'test';
   date: string;
   time: string;
   timeZone: string;
@@ -57,7 +58,7 @@ function actionError(err: unknown): string {
     return 'O grupo não pertence mais ao número conectado. Escolha outro grupo e salve novamente.';
   }
   if (code === 'group-required') return 'Escolha um grupo de destino antes de ativar.';
-  if (code === 'weekly-not-ready') return 'O resumo semanal será liberado na etapa 5.';
+  if (code === 'invalid-configuration') return 'Revise as informações e salve o lembrete novamente.';
   if (code === 'reminder-changed') return 'O lembrete mudou. Atualize a lista e tente novamente.';
   if (code === 'whatsapp-unavailable') return 'Conecte o WhatsApp e tente novamente.';
   return 'Não foi possível atualizar o lembrete. Tente novamente.';
@@ -77,6 +78,7 @@ export function RemindersManager() {
   const [historyError, setHistoryError] = useState('');
   const [historyLoading, setHistoryLoading] = useState(true);
   const [actionFailure, setActionFailure] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
 
   const load = async () => {
     try {
@@ -130,13 +132,27 @@ export function RemindersManager() {
     } finally { setBusy(false); }
   };
   const action = async (id: string, kind: 'pause' | 'duplicate' | 'activate') => {
-    setBusy(true); setActionFailure('');
+    setBusy(true); setActionFailure(''); setActionSuccess('');
     try {
       await apiRequest(`/internal-reminders/${id}/${kind}`, { method: 'POST' });
       await load();
     } catch (err) {
       setActionFailure(actionError(err));
     } finally { setBusy(false); }
+  };
+  const sendTest = async (id: string) => {
+    setBusy(true); setActionFailure(''); setActionSuccess('');
+    try {
+      await apiRequest(`/internal-reminders/${id}/test`, { method: 'POST' });
+      setActionSuccess('Teste enviado ao grupo com os dados reais.');
+    } catch (err) {
+      setActionFailure(err instanceof ApiError && err.code === 'test-too-soon'
+        ? 'Aguarde um minuto antes de enviar outro teste deste lembrete.'
+        : 'O teste não foi confirmado. Confira o histórico de envios.');
+    } finally {
+      await loadHistory();
+      setBusy(false);
+    }
   };
   const showPreview = async () => {
     setBusy(true); setError('');
@@ -194,13 +210,13 @@ export function RemindersManager() {
           {groups.map((group) => <option key={group.jid} value={group.jid}>{group.subject}</option>)}
         </select></label>
         {groupError && <p className="panel-card__note">{groupError} <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={() => void loadGroups()}>Atualizar grupos</button></p>}
-        {form.cadence === 'weekly' && <p className="panel-card__note">A comparação semanal e sua prévia chegam na etapa 5.</p>}
+        {form.cadence === 'weekly' && <p className="panel-card__note">O resumo compara as duas últimas semanas encerradas, de segunda a domingo.</p>}
         {editingId && items.find((item) => item.id === editingId)?.enabled &&
           <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
         {error && <p role="alert" style={{ color: '#ff8a87' }}>{error}</p>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="panel-btn panel-btn--sm" disabled={busy || !form.name.trim() || !form.weekdays.length || !form.sectionKeys.length} onClick={() => void save()}>{busy ? 'Aguarde…' : 'Salvar rascunho'}</button>
-          <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || form.cadence === 'weekly' || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
+          <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
           {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Cancelar edição</button>}
         </div>
         {preview && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit', lineHeight: 1.6 }}>{preview}</pre>}
@@ -209,6 +225,7 @@ export function RemindersManager() {
       <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>
         <h3 className="panel-card__title">Lembretes salvos</h3>
         {actionFailure && <p role="alert" style={{ color: '#ff8a87', marginTop: 8 }}>{actionFailure}</p>}
+        {actionSuccess && <p role="status" className="panel-card__note" style={{ marginTop: 8 }}>{actionSuccess}</p>}
         {loading ? <p style={{ marginTop: 12 }}>Carregando lembretes…</p> : items.length ? (
           <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
             {items.map((item) => (
@@ -218,16 +235,20 @@ export function RemindersManager() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                   <button type="button" className="panel-btn panel-btn--sm" disabled={busy} onClick={() => edit(item)}>Editar</button>
                   <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'duplicate')}>Duplicar</button>
+                  <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+                    disabled={busy || !item.targetGroupJid}
+                    title="Envia agora ao grupo um teste com os dados reais deste lembrete"
+                    aria-label={`Enviar teste do lembrete ${item.name}`}
+                    style={{ fontSize: 12, padding: '5px 9px' }}
+                    onClick={() => void sendTest(item.id)}>Enviar teste</button>
                   {item.enabled && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'pause')}>Pausar</button>}
-                  {!item.enabled && item.cadence === 'daily' &&
+                  {!item.enabled &&
                     <button type="button" className="panel-btn panel-btn--sm"
-                      disabled={busy || !item.targetGroupJid || item.sectionKeys.includes('weekly_growth')}
+                      disabled={busy || !item.targetGroupJid}
                       onClick={() => void action(item.id, 'activate')}>Ativar</button>}
                 </div>
-                {!item.enabled && item.cadence === 'weekly' &&
-                  <p className="panel-card__note">Ativação do resumo semanal disponível na etapa 5.</p>}
-                {!item.enabled && item.cadence === 'daily' && !item.targetGroupJid &&
-                  <p className="panel-card__note">Escolha um grupo de destino para poder ativar.</p>}
+                {!item.targetGroupJid &&
+                  <p className="panel-card__note">Escolha um grupo de destino para ativar ou enviar um teste.</p>}
               </div>
             ))}
           </div>
@@ -249,7 +270,7 @@ export function RemindersManager() {
           style={{ border: '1px solid var(--panel-line)', borderRadius: 10, padding: 12 }}>
           <strong>{delivery.reminderName}</strong>
           <p className="panel-card__text">
-            {delivery.date.split('-').reverse().join('/')} · {delivery.time} · {delivery.groupName || 'Grupo sem nome'} ·
+            {delivery.kind === 'test' ? 'Teste manual' : 'Agendado'} · {delivery.date.split('-').reverse().join('/')} · {delivery.time} · {delivery.groupName || 'Grupo sem nome'} ·
             {' '}{delivery.status === 'sent' ? 'Enviado' : delivery.status === 'failed' ? 'Falhou' :
               delivery.status === 'uncertain' ? 'Envio não confirmado' : 'Preparando'}
           </p>

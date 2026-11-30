@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { competencePredicate } from '../modules/costs';
 import type { ReminderIndicator, ReminderSection } from './contracts';
+import { receiptTotals } from './receipts';
 
 export interface ReminderSnapshot {
   date: string;
@@ -24,6 +25,12 @@ export function localDate(now: Date, timeZone: string): string {
 function nextMonth(date: string): string {
   const [year, month] = date.slice(0, 7).split('-').map(Number);
   return `${month === 12 ? year! + 1 : year!}-${String(month === 12 ? 1 : month! + 1).padStart(2, '0')}-01`;
+}
+
+function nextDay(date: string): string {
+  const day = new Date(`${date}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
 }
 
 type Values = Record<string, number | null>;
@@ -94,38 +101,12 @@ export async function collectReminderSnapshot(
       return { source: 'finance', values: rows[0]! };
     },
     receipts: async () => {
-      const [projects, subscriptions, consolidated, store] = await Promise.all([
-        db.query<{ total: number }>(
-          `select coalesce(sum(pp.amount_cents),0)::bigint as total
-             from public.project_payments pp
-              where pp.status = 'paid'
-                and coalesce(pp.payment_date, (pp.paid_at at time zone $2)::date) = $1::date
-                and not exists (select 1 from public.client_billing_batch_items bi
-                  join public.client_billing_batches b on b.id = bi.batch_id
-                  where bi.project_payment_id = pp.id and bi.status in ('active','paid') and b.status = 'paid')`, [date, timeZone]),
-        db.query<{ total: number }>(
-          `select coalesce(sum(sp.amount_cents),0)::bigint as total
-             from public.subscription_payments sp
-            where sp.status in ('received','legacy_paid')
-              and coalesce(sp.payment_date, (sp.received_at at time zone $2)::date,
-                (sp.paid_at at time zone $2)::date) = $1::date
-              and not exists (select 1 from public.client_billing_batch_items bi
-                join public.client_billing_batches b on b.id = bi.batch_id
-                where bi.subscription_payment_id = sp.id and bi.status in ('active','paid') and b.status = 'paid')`, [date, timeZone]),
-        db.query<{ total: number }>(
-          `select coalesce(sum(amount_cents),0)::bigint as total
-             from public.client_billing_batches
-            where status = 'paid' and payment_date = $1::date`, [date]),
-        db.query<{ total: number }>(
-          `select coalesce(sum(p.amount_cents),0)::bigint as total
-             from public.store_charge_payments p
-            where p.status = 'approved' and (p.updated_at at time zone $2)::date = $1::date`, [date, timeZone]),
-      ]);
+      const totals = await receiptTotals(db, date, nextDay(date), timeZone);
       return { source: 'finance', values: {
-        project_received_cents: projects.rows[0]!.total,
-        subscription_received_cents: subscriptions.rows[0]!.total,
-        consolidated_received_cents: consolidated.rows[0]!.total,
-        store_received_cents: store.rows[0]!.total,
+        project_received_cents: totals.projects,
+        subscription_received_cents: totals.subscriptions,
+        consolidated_received_cents: totals.consolidated,
+        store_received_cents: totals.store,
       } };
     },
     costs: async () => {

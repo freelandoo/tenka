@@ -26,6 +26,10 @@ export const reminderDefinitionSchema = reminderDefinitionBaseSchema.superRefine
   if (value.cadence === 'weekly' && value.weekdays.length !== 1) {
     ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Resumo semanal precisa de um dia.' });
   }
+  if (value.cadence === 'weekly' ? value.sectionKeys.length !== 1 || value.sectionKeys[0] !== 'weekly_growth'
+    : value.sectionKeys.includes('weekly_growth')) {
+    ctx.addIssue({ code: 'custom', path: ['sectionKeys'], message: 'Seções incompatíveis com a frequência.' });
+  }
   if (value.enabled && !value.targetConversationId) {
     ctx.addIssue({ code: 'custom', path: ['targetConversationId'], message: 'Escolha um grupo antes de ativar.' });
   }

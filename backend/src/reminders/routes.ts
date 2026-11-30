@@ -7,6 +7,8 @@ import { listGroups } from '../whatsapp/evolution';
 import { requireConnectedInstance } from '../whatsapp/outbound';
 import { reminderDefinitionBaseSchema, reminderSections } from './contracts';
 import { collectReminderSnapshot, localDate, renderReminderPreview } from './preview';
+import { collectWeeklySnapshot, renderWeeklyPreview } from './weekly';
+import { sendTestReminder } from './worker';
 
 const previewSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -24,6 +26,10 @@ const configurationSchema = reminderDefinitionBaseSchema.omit({
   .superRefine((value, ctx) => {
     if (value.cadence === 'weekly' && value.weekdays.length !== 1) {
       ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Resumo semanal precisa de um dia.' });
+    }
+    if (value.cadence === 'weekly' ? value.sectionKeys.length !== 1 || value.sectionKeys[0] !== 'weekly_growth'
+      : value.sectionKeys.includes('weekly_growth')) {
+      ctx.addIssue({ code: 'custom', path: ['sectionKeys'], message: 'Seções incompatíveis com a frequência.' });
     }
   });
 
@@ -171,8 +177,10 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
     const reminder = rows[0];
     if (!reminder) return reply.code(404).send({ error: 'reminder-not-found' });
     if (reminder.enabled) return reply.send({ ok: true });
-    if (reminder.cadence === 'weekly' || reminder.section_keys.includes('weekly_growth')) {
-      return reply.code(409).send({ error: 'weekly-not-ready' });
+    if (reminder.cadence === 'weekly'
+      ? reminder.section_keys.length !== 1 || reminder.section_keys[0] !== 'weekly_growth'
+      : reminder.section_keys.includes('weekly_growth')) {
+      return reply.code(409).send({ error: 'invalid-configuration' });
     }
     if (!reminder.target_conversation_id || !reminder.target_is_group || !reminder.target_group_jid) {
       return reply.code(409).send({ error: 'group-required' });
@@ -198,20 +206,33 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  app.post('/internal-reminders/:id/test', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!z.string().uuid().safeParse(id).success) return reply.code(400).send({ error: 'invalid-id' });
+    try {
+      const result = await sendTestReminder(id, req.userId!);
+      if ('error' in result) return reply.code(result.error === 'test-too-soon' ? 429 : 404).send(result);
+      return reply.code(result.status === 'sent' ? 200 : 502).send(result);
+    } catch (err) {
+      req.log.error({ err }, 'lembretes.teste.falha');
+      return reply.code(503).send({ error: 'test-unavailable' });
+    }
+  });
+
   app.get('/internal-reminders/history', adminOnly, async () => {
     const { rows } = await getPool().query<{
-      id: string; reminder_id: string | null; reminder_name: string; local_date: string;
+      id: string; reminder_id: string | null; reminder_name: string; kind: string; local_date: string;
       local_time: string; time_zone: string; group_name: string; status: string;
       message_text: string | null; error_code: string | null;
       claimed_at: Date; finished_at: Date | null;
     }>(
-      `select id, reminder_id, reminder_name, local_date::text as local_date,
+      `select id, reminder_id, reminder_name, kind, local_date::text as local_date,
               local_time, time_zone,
               group_name, status, message_text, error_code, claimed_at, finished_at
          from public.internal_reminder_deliveries
         order by claimed_at desc limit 50`);
     return { deliveries: rows.map((row) => ({
-      id: row.id, reminderId: row.reminder_id, reminderName: row.reminder_name,
+      id: row.id, reminderId: row.reminder_id, reminderName: row.reminder_name, kind: row.kind,
       date: row.local_date, time: row.local_time.slice(0, 5), timeZone: row.time_zone,
       groupName: row.group_name, status: row.status, text: row.message_text,
       errorCode: row.error_code, claimedAt: row.claimed_at, finishedAt: row.finished_at,
@@ -222,12 +243,20 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
     const parsed = previewSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
     const { timeZone, sectionKeys } = parsed.data;
+    if (sectionKeys.includes('weekly_growth') &&
+      (sectionKeys.length !== 1 || sectionKeys[0] !== 'weekly_growth')) {
+      return reply.code(400).send({ error: 'invalid-body' });
+    }
     const date = parsed.data.date ?? localDate(new Date(), timeZone);
     const parsedDate = new Date(`${date}T00:00:00Z`);
     if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
       return reply.code(400).send({ error: 'invalid-date' });
     }
     try {
+      if (sectionKeys[0] === 'weekly_growth') {
+        const snapshot = await collectWeeklySnapshot(getPool(), date, timeZone);
+        return reply.send({ snapshot, text: renderWeeklyPreview(snapshot) });
+      }
       const snapshot = await collectReminderSnapshot(getPool(), date, timeZone, sectionKeys);
       return reply.send({ snapshot, text: renderReminderPreview(snapshot) });
     } catch (err) {

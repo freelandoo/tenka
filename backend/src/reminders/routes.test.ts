@@ -52,6 +52,7 @@ describe('configurações de lembretes', () => {
     `);
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0051_internal_reminders.sql'), 'utf8'));
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0052_internal_reminder_delivery.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0053_reminder_test_sends.sql'), 'utf8'));
     await app.register(reminderRoutes);
   });
   afterAll(async () => { await app.close(); await db.close(); });
@@ -81,7 +82,7 @@ describe('configurações de lembretes', () => {
     expect(wrongWeek.statusCode).toBe(400);
   });
 
-  it('ativa só diário com grupo da instância, pausa na edição e expõe histórico', async () => {
+  it('ativa lembretes com grupo da instância, pausa na edição e expõe histórico', async () => {
     await db.query('update public.wa_conversations set instance_id = $1 where id = $1', [groupId]);
     const created = await app.inject({ method: 'POST', url: '/internal-reminders', payload: input });
     const id = created.json().id as string;
@@ -102,14 +103,14 @@ describe('configurações de lembretes', () => {
       ...input, cadence: 'weekly', weekdays: [1], sectionKeys: ['weekly_growth'],
     } });
     expect((await app.inject({ method: 'POST',
-      url: `/internal-reminders/${weekly.json().id}/activate` })).json().error).toBe('weekly-not-ready');
+      url: `/internal-reminders/${weekly.json().id}/activate` })).json()).toEqual({ ok: true });
 
     await db.query(`insert into public.internal_reminder_deliveries
       (reminder_id, reminder_name, local_date, local_time, time_zone, group_jid, group_name, status)
       values ($1, 'Nova manhã', '2026-11-30', '08:00', 'America/Sao_Paulo', $2, 'Equipe Tenka', 'sent')`, [id, jid]);
     const history = await app.inject({ method: 'GET', url: '/internal-reminders/history' });
     expect(history.statusCode).toBe(200);
-    expect(history.json().deliveries[0]).toMatchObject({ reminderId: id, status: 'sent' });
+    expect(history.json().deliveries[0]).toMatchObject({ reminderId: id, kind: 'scheduled', status: 'sent' });
   });
 
   it('recusa ativar um destino que saiu da instância da Tenka', async () => {
