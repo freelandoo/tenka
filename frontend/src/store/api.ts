@@ -141,6 +141,8 @@ export function checkoutErrorMessage(error: string): string {
   const map: Record<string, string> = {
     'dados-invalidos': 'Confira nome e e-mail.',
     'muitas-tentativas': 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.',
+    'link-cliente-invalido': 'Este link pertence a outro cadastro ou conjunto. Abra o link original e confira o e-mail informado.',
+    'pedido-ja-iniciado': 'Este pedido já foi iniciado. Reabra o link para continuar o pagamento.',
     'pagamento-indisponivel': 'O pagamento on-line está fora do ar agora. Fale com a gente pelo WhatsApp.',
     'falha-no-mercado-pago': 'O Mercado Pago não respondeu. Tente de novo em instantes.',
     'produto-indisponivel': 'Um dos itens não está à venda on-line agora.',

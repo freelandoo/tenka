@@ -93,21 +93,23 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
   const paymentId = String(payment.id);
   const status = String(payment.status ?? '').toLowerCase();
   const amount = reaisToCents(payment.transaction_amount);
+  const observed = { approvedAt: payment.date_approved,
+    paymentTypeId: payment.payment_type_id ?? null };
 
   if (status === 'approved') {
     // Pagou menos do que custava (preferência adulterada no caminho): registra, não libera.
     if (amount + 1 < charge.amount_cents) {
-      await recordPayment(deps.db, charge.id, paymentId, 'amount_mismatch', amount);
+      await recordPayment(deps.db, charge.id, paymentId, 'amount_mismatch', amount, observed);
       log.warn({ charge: charge.id, paymentId, amount, expected: charge.amount_cents }, 'loja.pagamento.valor_divergente');
       return { ignored: true, reason: 'valor-divergente' };
     }
-    await recordPayment(deps.db, charge.id, paymentId, 'approved', amount);
+    await recordPayment(deps.db, charge.id, paymentId, 'approved', amount, observed);
     const moved = await markChargePaid(deps.db, charge.id, charge.kind === 'payment' ? paymentId : null);
     return settle(deps, charge.order_id, moved ? 'cobranca paga' : 'ja estava paga');
   }
 
   if (status === 'refunded' || status === 'charged_back') {
-    await recordPayment(deps.db, charge.id, paymentId, status, amount);
+    await recordPayment(deps.db, charge.id, paymentId, status, amount, observed);
     // Assinatura: um mês estornado não desfaz o pedido; avulso estornado, sim.
     if (charge.kind === 'payment') {
       const moved = await markChargeRefunded(deps.db, charge.id);
@@ -117,13 +119,13 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
   }
 
   if (status === 'cancelled') {
-    await recordPayment(deps.db, charge.id, paymentId, status, amount);
+    await recordPayment(deps.db, charge.id, paymentId, status, amount, observed);
     const moved = await markChargeExpired(deps.db, charge.id);
     return settle(deps, charge.order_id, moved ? 'cobranca expirada' : 'cancelamento ignorado');
   }
 
   // rejected, pending, in_process, authorized…: registra a tentativa e espera.
-  await recordPayment(deps.db, charge.id, paymentId, status || 'unknown', amount);
+  await recordPayment(deps.db, charge.id, paymentId, status || 'unknown', amount, observed);
   return { ignored: true, reason: `status-${status || 'desconhecido'}` };
 }
 
@@ -160,7 +162,11 @@ export async function applyAuthorizedPayment(deps: PaymentDeps, ap: MpAuthorized
   const paymentStatus = String(ap.payment?.status ?? '').toLowerCase();
 
   if ((status === 'processed' || status === 'approved') && (!paymentStatus || paymentStatus === 'approved')) {
-    await recordPayment(deps.db, charge.id, paymentId, 'approved', amount);
+    const payment = ap.payment?.id ? await deps.mp.getPayment(String(ap.payment.id)).catch(() => null) : null;
+    await recordPayment(deps.db, charge.id, paymentId, 'approved', amount, {
+      approvedAt: payment?.date_approved ?? ap.debit_date ?? null,
+      paymentTypeId: payment?.payment_type_id ?? null,
+    });
     const moved = await markChargePaid(deps.db, charge.id, null);
     return settle(deps, charge.order_id, moved ? 'primeira mensalidade paga' : 'mensalidade paga');
   }

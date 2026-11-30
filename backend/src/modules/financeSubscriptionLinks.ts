@@ -90,6 +90,18 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       if (!row.finalized_at && row.hosting_status !== 'legacy') return 'delivery' as const;
       if (row.archived_at || row.archive_requested_at || row.asaas_subscription_id
         || !['inactive', 'draft'].includes(row.status)) return 'unavailable' as const;
+      const storeContract = await db.query<{ project_id: string | null }>(
+        `select sc.project_id from public.store_charges sc
+           join public.store_orders o on o.id = sc.order_id
+          where sc.kind = 'subscription' and sc.status = 'paid'
+            and coalesce(sc.subscription_status, '') <> 'cancelled'
+            and (sc.project_id = $1 or (sc.project_id is null and
+              coalesce(o.client_id, (select id from public.clients buyer
+                where lower(buyer.email) = lower(o.customer_email)
+                  and buyer.archived_at is null)) = $2))
+          limit 1`, [id.data, row.client_id]);
+      if (storeContract.rows[0]) return storeContract.rows[0].project_id
+        ? 'store-contract' as const : 'store-unlinked' as const;
       const existing = await db.query<{ token: string }>(
         'select token from public.finance_subscription_links where subscription_id = $1 and revoked_at is null',
         [row.id]);
@@ -129,6 +141,8 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
         frequency: 'frequencia-mensal-obrigatoria',
         unavailable: 'assinatura-indisponivel', 'past-due': 'vencimento-inicial-no-passado',
         'already-issued': 'cobranca-ja-emitida',
+        'store-contract': 'assinatura-da-loja-vinculada',
+        'store-unlinked': 'assinatura-da-loja-sem-projeto',
       };
       return reply.code(result === 'missing' ? 404 : 409).send({ error: errors[result] });
     }

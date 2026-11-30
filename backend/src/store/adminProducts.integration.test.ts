@@ -36,6 +36,7 @@ beforeAll(async () => {
   pg = new PGlite({ extensions: { pgcrypto }, parsers: { 20: (v: string) => Number(v) } });
   await pg.exec('create extension if not exists pgcrypto;');
   for (const file of MIGRATIONS) await pg.exec(readFileSync(resolve(__dirname, '../../migrations', file), 'utf8'));
+  await pg.exec('alter table store_charges add column product_slug text');
   db = pg as unknown as Queryable;
   process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-token-de-teste';
 });

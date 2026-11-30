@@ -134,6 +134,8 @@ export interface MpPayment {
   id: number | string;
   status: string;
   date_approved?: string | null;
+  payment_type_id?: string | null;
+  payment_method_id?: string | null;
   status_detail?: string;
   external_reference?: string | null;
   transaction_amount?: number;

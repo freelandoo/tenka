@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, ChevronDown, Copy, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { BoardProject } from '../services/projectsService';
 import type { SubscriptionPaymentRow } from '../../../lib/supabase/database.types';
 import { cents, formatCurrencyFromCents } from '../../panel/format';
@@ -402,6 +403,7 @@ export function SubscriptionList({
     try {
       const detail = await financeService.fetchProjectFinance(project.id);
       if (detail.subscription && detail.subscription.status !== 'active' && !detail.subscription.service_name?.trim()
+        && !detail.storeSubscriptions?.length
         && onEditSubscription) {
         setManageProject(null);
         onEditSubscription(project);
@@ -664,12 +666,24 @@ export function SubscriptionList({
               (() => {
                 const subscription = manageFinance.subscription;
                 const monthlyLink = manageFinance.subscriptionLink;
+                const linkedStore = manageFinance.storeSubscriptions?.find((item) => item.project_id === manageProject.id);
+                const unlinkedStore = manageFinance.storeSubscriptions?.filter((item) => !item.project_id) ?? [];
                 const priorCheckout = manageFinance.hostingCheckout;
                 const hasOldCheckout = Boolean(priorCheckout &&
                   ['queued', 'active', 'uncertain', 'paid'].includes(priorCheckout.status));
                 const tenkaFlow = Boolean(monthlyLink || (!hasOldCheckout
                   && !subscription.asaas_subscription_id
                   && (subscription.hosting_status !== 'legacy' || subscription.status !== 'active')));
+                if (linkedStore) return <>
+                  <div><p className="panel-eyebrow">Mensalidade · {manageProject.name}</p>
+                    <h2 id="subscription-status-title">Cobrança gerenciada pela Loja</h2></div>
+                  <div className="subscription-confirm__impact">
+                    <strong>{linkedStore.description}</strong>
+                    <p>{formatCurrencyFromCents(linkedStore.amount_cents)} por ciclo. Esta assinatura já é cobrada no cartão pela Loja. A Tenka não emite outra mensalidade para este projeto.</p>
+                  </div>
+                  <div className="subscription-confirm__actions"><Link className="panel-btn" to="/painel/admin/loja">Ver na Loja</Link>
+                    <button type="button" className="panel-btn panel-btn--ghost" onClick={() => setManageProject(null)}>Fechar</button></div>
+                </>;
                 if (tenkaFlow) return <>
                   <div>
                     <p className="panel-eyebrow">Mensalidade · {manageProject.name}</p>
@@ -685,6 +699,10 @@ export function SubscriptionList({
                     <p>O cliente escolhe Pix ou cartão de crédito com cobrança automática no link da TENKA.
                       Cada pagamento confirmado entra no histórico da competência correspondente.</p>
                   </div>
+                  {unlinkedStore.length > 0 && <p className="finance-warning" role="alert">
+                    Este cliente tem {unlinkedStore.length} assinatura(s) da Loja sem projeto vinculado.
+                    Vincule cada uma na <Link to="/painel/admin/loja">Loja</Link> antes de gerar outra mensalidade.
+                  </p>}
                   {!manageProject.finalized_at && subscription.hosting_status !== 'legacy'
                     ? <p role="status">O link fica disponível depois da entrega do projeto.</p>
                     : subscription.status === 'cancelled' && !monthlyLink
@@ -692,7 +710,7 @@ export function SubscriptionList({
                     : monthlyLink ? <div className="subscription-confirm__actions">
                       <a className="panel-btn panel-btn--primary" href={monthlyLink.url} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Abrir link TENKA</a>
                       <button type="button" className="panel-btn panel-btn--ghost" onClick={() => void copyLink(monthlyLink.url)}><Copy size={14} /> Copiar link</button>
-                    </div> : <button type="button" className="panel-btn panel-btn--primary"
+                    </div> : unlinkedStore.length > 0 ? null : <button type="button" className="panel-btn panel-btn--primary"
                       disabled={manageBusy || !subscription.service_name?.trim()}
                       onClick={() => void createMonthlyLink()}>Criar e copiar link da mensalidade</button>}
                   {monthlyLink?.checkout_state === 'uncertain' &&

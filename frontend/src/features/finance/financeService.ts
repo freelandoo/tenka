@@ -34,6 +34,38 @@ export interface SubscriptionHistory {
   pageSize: number;
 }
 
+export interface FinanceLedgerRow {
+  id: string;
+  origin: 'project' | 'subscription' | 'store';
+  project_id: string | null;
+  client_id: string | null;
+  client_name: string;
+  context_name: string;
+  description: string;
+  amount_cents: number;
+  net_cents: number;
+  due_date: string | null;
+  paid_at: string | null;
+  status: 'paid' | 'pending' | 'overdue' | 'refunded' | 'other';
+  provider: 'asaas' | 'mercadopago' | null;
+  method: 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'BOLETO' | null;
+  archived_at: string | null;
+}
+
+export interface FinanceLedger {
+  month: string;
+  rows: FinanceLedgerRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: { planned_cents: number; receivable_cents: number;
+    received_cents: number; store_received_cents: number; cost_cents: number };
+}
+
+export const fetchFinanceLedger = (filters: {
+  month: string; client?: string; origin?: string; status?: string; page: number;
+}) => apiRequest<FinanceLedger>('/admin/finance/ledger', { query: filters });
+
 export const fetchSubscriptionHistory = (filters: {
   competence?: string; client?: string; status?: string; page: number;
 }) => apiRequest<SubscriptionHistory>('/admin/finance/subscription-history', {
@@ -82,6 +114,8 @@ export interface ProjectFinance {
   subscriptionLink?: { url: string; method: 'pix' | 'card' | null;
     checkout_state: 'open' | 'creating' | 'ready' | 'uncertain';
     first_due_date: string; description: string; mp_preapproval_id: string | null } | null;
+  storeSubscriptions?: Array<{ id: string; project_id: string | null;
+    description: string; amount_cents: number }>;
   paymentPlanDraft: PaymentPlanDraft | null;
 }
 

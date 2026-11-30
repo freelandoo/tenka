@@ -22,7 +22,7 @@ import { toPublicProduct, type ProductRow } from '../store/catalog';
 import { checkout } from '../store/checkout';
 import { readThumbnail } from '../store/adminProducts';
 import { getOrder, getOrderCharges } from '../store/orders';
-import { bindOrderToClientLink, resolveClientLink } from '../store/clientLinks';
+import { bindOrderToClientLink, conjuntoKey, resolveClientLink } from '../store/clientLinks';
 import { processNotification, reconcile, type PaymentDeps } from '../store/payments';
 import { mercadoPago, mpConfig, setMercadoPagoLogger, verifyWebhookSignature } from '../payments/mercadopago';
 import {
@@ -149,6 +149,14 @@ export async function storeRoutes(app: FastifyInstance): Promise<void> {
     if (rateLimited(clientIp(req))) return reply.code(429).send({ error: 'muitas-tentativas' });
 
     try {
+      if (parsed.data.linkToken) {
+        const link = await resolveClientLink(getPool(), parsed.data.linkToken);
+        if (!link || link.customer.email.trim().toLowerCase() !== parsed.data.customer.email
+          || conjuntoKey(link.slugs) !== conjuntoKey(parsed.data.items)) {
+          return reply.code(409).send({ error: 'link-cliente-invalido' });
+        }
+        if (link.order) return reply.code(409).send({ error: 'pedido-ja-iniciado', orderId: link.order.id });
+      }
       const result = await checkout({ db: getPool(), mp: mercadoPago, cardFeeBps: await readCardFeeBps() }, parsed.data);
       if (!result.ok) {
         if (result.status >= 500) req.log.warn({ error: result.error, message: result.message }, 'loja.checkout.falha');

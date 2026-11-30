@@ -23,6 +23,7 @@ export type ChangeType =
   | 'clients'
   | 'costs'
   | 'subscription_payments'
+  | 'store_charge_payments'
   | 'project_subscriptions'
   | 'asaas_checkout_sessions'
   | 'project_payments'

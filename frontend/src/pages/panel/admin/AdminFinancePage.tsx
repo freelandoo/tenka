@@ -4,6 +4,7 @@ import { CarteiraView } from '../../../features/projects/components/CarteiraView
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
 import { AdminBillingView } from '../../../features/finance/AdminBillingView';
 import { FinanceQueueAlert } from '../../../features/finance/FinanceQueueAlert';
+import { FinanceLedgerView } from '../../../features/finance/FinanceLedgerView';
 import { ProjectDrawer } from '../../../features/projects/components/ProjectDrawer';
 import { ProjectFormModal } from '../../../features/projects/components/ProjectFormModal';
 import type { BoardProject } from '../../../features/projects/services/projectsService';
@@ -67,6 +68,7 @@ export default function AdminFinancePage() {
               detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
           }} />
+          <FinanceLedgerView />
           <CarteiraView
             projects={projects}
             profiles={profiles}

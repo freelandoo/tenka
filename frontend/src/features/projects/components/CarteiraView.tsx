@@ -249,11 +249,11 @@ export function CarteiraView({ projects, profiles, isAdmin, onProjectsChanged, o
       {/* KPIs — receita do mês + mensalidade ativa acumulada */}
       <div className="cart-kpis">
         <Kpi
-          label="Receita do mês"
+          label="Projetos com entrega prevista"
           value={formatCurrencyFromCents(resumo.receitaProjetos)}
           sub={`${MESES_LONGOS[mes]} · ${ano} · ${projetosDoMes.length} entrega${
             projetosDoMes.length === 1 ? '' : 's'
-          }`}
+          } · valor contratado, não recebido`}
           accent
         />
         <Kpi

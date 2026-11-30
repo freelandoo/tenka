@@ -84,7 +84,7 @@ export function AdminBillingView() {
   ), [load, loadHistory]);
 
   const activeTotal = useMemo(() => overview?.subscriptions
-    .filter((item) => item.status === 'active')
+    .filter((item) => item.status === 'active' && (item.frequency ?? 'monthly') === 'monthly')
     .reduce((sum, item) => sum + item.amount_cents, 0) ?? 0, [overview]);
   const overdueTotal = useMemo(() => overview?.subscriptionPayments
     .filter((item) => item.status === 'overdue')
@@ -143,7 +143,7 @@ export function AdminBillingView() {
   return <div className="finance-admin">
     <div className="finance-admin__status">
       <div><span>Integração</span><strong>{overview?.configured ? `Asaas ${overview.environment}` : 'Asaas não configurado'}</strong></div>
-      <div><span>Receita recorrente ativa</span><strong>{formatCurrencyFromCents(activeTotal)}/mês</strong></div>
+      <div><span>Mensalidades ativas de projetos</span><strong>{formatCurrencyFromCents(activeTotal)}/mês</strong></div>
       <div><span>Mensalidades em atraso</span><strong>{formatCurrencyFromCents(overdueTotal)}</strong></div>
     </div>
 

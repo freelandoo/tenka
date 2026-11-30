@@ -287,6 +287,7 @@ export interface ProjectSubscriptionRow {
   project_id: string;
   amount_cents: number;
   service_name?: string;
+  frequency?: 'once' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
   billing_type: 'UNDEFINED' | 'BOLETO' | 'CREDIT_CARD' | 'PIX';
   due_day: number;
   next_due_date: string;

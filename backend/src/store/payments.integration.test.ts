@@ -75,6 +75,12 @@ beforeAll(async () => {
   for (const file of MIGRATIONS) {
     await pg.exec(readFileSync(resolve(__dirname, '../../migrations', file), 'utf8'));
   }
+  // Este fixture aplica só as migrations da Loja; as colunas novas são de 0057,
+  // que também depende das tabelas de projetos ausentes neste recorte.
+  await pg.exec(`alter table store_charges add column product_slug text;
+    alter table store_charges add column project_id uuid;
+    alter table store_charge_payments add column approved_at timestamptz;
+    alter table store_charge_payments add column payment_type_id text;`);
   // Nos testes a taxa do GMN existe (no seed real ela ainda é NULL, decisão do Alex).
   await pg.exec(`update products set setup_fee_cents = 0 where slug = 'google-meu-negocio'`);
   db = pg as unknown as Queryable;
@@ -172,6 +178,22 @@ describe('checkout', () => {
 });
 
 describe('webhook de pagamento avulso', () => {
+  it('guarda meio e data aprovados sem duplicar o pagamento em avisos repetidos', async () => {
+    const order = await buy(['site-essencial', 'hospedagem']);
+    const ref = `tenka:${order.orderId}:payment`;
+    mp.payments.set('stage3-method', { id: 'stage3-method', status: 'approved',
+      external_reference: ref, transaction_amount: 300,
+      payment_type_id: 'credit_card', date_approved: '2026-11-19T14:00:00Z' });
+    await notify({ id: 'stage3-one', type: 'payment', dataId: 'stage3-method' });
+    await notify({ id: 'stage3-two', type: 'payment', dataId: 'stage3-method' });
+    const { rows } = await db.query<{ payment_type_id: string; approved_at: string; total: number }>(
+      `select max(payment_type_id) as payment_type_id,
+              max(approved_at)::text as approved_at, count(*)::int as total
+         from store_charge_payments where provider_payment_id = 'stage3-method'`);
+    expect(rows[0]).toMatchObject({ payment_type_id: 'credit_card', total: 1 });
+    expect(rows[0]!.approved_at).toContain('2026-11-19');
+  });
+
   it('aprovado → pago e entregue UMA vez, mesmo com aviso repetido e aviso irmão', async () => {
     const r = await buy(['site-essencial', 'hospedagem']);
     const ref = `tenka:${r.orderId}:payment`;

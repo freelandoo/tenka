@@ -41,6 +41,29 @@ export async function listAdminProducts(): Promise<AdminProduct[]> {
   return (await apiRequest<{ products: AdminProduct[] }>('/admin/store/products')).products;
 }
 
+export interface StoreSubscription {
+  id: string;
+  order_id: string;
+  project_id: string | null;
+  product_slug: string | null;
+  description: string;
+  amount_cents: number;
+  interval_months: number;
+  status: string;
+  subscription_status: string | null;
+  client_id: string | null;
+  client_name: string;
+  project_name: string | null;
+}
+
+export const listStoreSubscriptions = async () =>
+  (await apiRequest<{ subscriptions: StoreSubscription[] }>('/admin/store/subscriptions')).subscriptions;
+
+export const linkStoreSubscriptionProject = (chargeId: string, projectId: string) =>
+  apiRequest<{ linked: true }>(`/admin/store/subscriptions/${chargeId}/project`, {
+    method: 'POST', body: { projectId },
+  });
+
 export async function createAdminProduct(payload: ProductPayload): Promise<AdminProduct> {
   return (await apiRequest<{ product: AdminProduct }>('/admin/store/products', { method: 'POST', body: payload })).product;
 }

@@ -3,11 +3,68 @@ import { Link } from 'react-router-dom';
 import { Check, ExternalLink, ImageOff, Link2, Pencil, Plus, UserRound } from 'lucide-react';
 import { PortalError, PortalHeader, PortalLoading } from '../../../features/portal/PortalPieces';
 import { API_BASE_URL } from '../../../lib/api/client';
-import { createClientLink, getStoreSettings, listAdminProducts, saveStoreSettings, type AdminProduct } from '../../../store/admin/adminApi';
+import { createClientLink, getStoreSettings, linkStoreSubscriptionProject,
+  listAdminProducts, listStoreSubscriptions, saveStoreSettings,
+  type AdminProduct, type StoreSubscription } from '../../../store/admin/adminApi';
 import ProductEditor from '../../../store/admin/ProductEditor';
 import { formatCents } from '../../../store/catalog';
 import { fetchClients } from '../../../features/clients/clientsService';
 import type { ClientWithTotals } from '../../../lib/supabase/database.types';
+import { fetchBoard, type BoardProject } from '../../../features/projects/services/projectsService';
+
+function StoreContractLinks() {
+  const [subscriptions, setSubscriptions] = useState<StoreSubscription[] | null>(null);
+  const [projects, setProjects] = useState<BoardProject[]>([]);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const [charges, board] = await Promise.all([listStoreSubscriptions(), fetchBoard()]);
+      setSubscriptions(charges);
+      setProjects(board);
+      setError(false);
+    } catch { setError(true); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  async function link(charge: StoreSubscription, projectId: string) {
+    if (!projectId) return;
+    setBusy(charge.id);
+    setActionError(null);
+    try {
+      await linkStoreSubscriptionProject(charge.id, projectId);
+      await load();
+    } catch {
+      setActionError('Não foi possível vincular. Confira se o projeto pertence ao cliente e se já existe outra mensalidade ativa.');
+    } finally { setBusy(null); }
+  }
+  return <section className="panel-card" style={{ marginBottom: 20 }}>
+    <h2 className="panel-card__title">Assinaturas vendidas na Loja</h2>
+    <p className="panel-card__text">Vincule cada contratação ao projeto do mesmo cliente. A cobrança continua no Mercado Pago; a Tenka impede uma segunda mensalidade financeira nesse projeto.</p>
+    {error && <p role="alert">Não foi possível carregar as assinaturas. <button className="panel-link" type="button" onClick={() => void load()}>Tentar novamente</button></p>}
+    {actionError && <p role="alert">{actionError}</p>}
+    {!subscriptions && !error && <p className="panel-card__text">Carregando assinaturas…</p>}
+    {subscriptions?.length === 0 && <p className="panel-card__text">Nenhuma assinatura paga na Loja.</p>}
+    {subscriptions && subscriptions.length > 0 && <div className="finance-table-wrap"><table className="finance-table">
+      <thead><tr><th>Produto / cliente</th><th>Valor</th><th>Projeto</th></tr></thead>
+      <tbody>{subscriptions.map((charge) => {
+        const options = projects.filter((project) => project.client_id === charge.client_id);
+        return <tr key={charge.id}>
+          <td><strong>{charge.description}</strong><small>{charge.client_name}{charge.subscription_status === 'cancelled' ? ' · Cancelada' : ''}</small></td>
+          <td>R$ {formatCents(charge.amount_cents)}{charge.interval_months === 12 ? '/ano' : '/mês'}</td>
+          <td>{charge.project_id ? charge.project_name || 'Projeto vinculado' : !charge.client_id
+            ? 'Aguardando identificação do cliente'
+            : <select className="panel-select" aria-label={`Vincular ${charge.description} ao projeto`}
+                defaultValue="" disabled={busy === charge.id || charge.subscription_status === 'cancelled'}
+                onChange={(event) => void link(charge, event.target.value)}>
+                <option value="">{options.length ? 'Escolher projeto…' : 'Nenhum projeto deste cliente'}</option>
+                {options.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>}</td>
+        </tr>;
+      })}</tbody>
+    </table></div>}
+  </section>;
+}
 
 /** Taxa do cartão que a loja repassa ao comprador (avulso no cartão e assinaturas). */
 function CardFeeSetting() {
@@ -293,6 +350,8 @@ export default function AdminStorePage() {
       </div>
 
       <CardFeeSetting />
+
+      <StoreContractLinks />
 
       <BundleBar selected={selected} products={products} onClear={() => setSelected(new Set())} />
 

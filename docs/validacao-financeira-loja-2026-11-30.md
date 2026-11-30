@@ -377,3 +377,40 @@ Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
   validação visual foi dispensada pelo operador; não houve cobrança real nem
   teste de ponta a ponta em conta dos provedores. A transição dos contratos
   ativos de um método para outro continua na etapa 4.
+
+## Etapa 3: Loja e visão financeira
+
+- A Administração agora consulta fatos financeiros de projeto, mensalidade e
+  Loja em uma listagem paginada, filtrável por mês, cliente, origem e status.
+  Projetos arquivados permanecem na consulta. Cada pagamento da Loja usa seu
+  próprio ID; se o mesmo ID Mercado Pago também estiver vinculado a uma
+  obrigação financeira, a listagem não o conta duas vezes.
+- Os totais mensais separam valor previsto pelo vencimento, valor a receber,
+  recebimentos confirmados pela data do pagamento e custos do período.
+  A parcela da Loja aparece dentro de "Recebido" e também como detalhamento,
+  sem ser somada de novo. Estornos parciais registrados no Financeiro reduzem
+  o valor líquido recebido. Filtros de cliente/origem/status alteram o histórico;
+  os totais são gerais do mês selecionado. Compras da Loja sem vencimento entram
+  no recebido após confirmação, não no previsto contratual.
+- Novas confirmações do Mercado Pago guardam tipo de pagamento e data de
+  aprovação observados. Registros antigos sem método comprovado aparecem como
+  "Não identificado". A data de registro da última atualização é usada no
+  histórico de vendas antigas quando a data de aprovação não foi preservada.
+- Assinaturas pagas na Loja podem ser associadas, por um administrador, a um
+  projeto do mesmo cliente. A associação exige ausência de mensalidade
+  financeira ativa, assinatura Asaas existente ou link Tenka de mensalidade.
+  Quando existe uma associação ativa, ativação/reativação da mensalidade pelo
+  Financeiro e criação de novo link da mensalidade são bloqueadas. A Loja
+  continua cobrando pelo Mercado Pago; a associação não cria cobrança Asaas.
+  Quando uma venda recorrente do mesmo cliente ainda não foi associada a um
+  projeto, a Tenka também segura uma nova ativação financeira até que o
+  administrador faça a associação correta. Se o pedido ainda não recebeu
+  `client_id` porque o conjunto não foi pago por inteiro, a busca usa o e-mail
+  único do cliente já cadastrado. Pedido sem cliente identificável continua
+  aguardando o vínculo do portal.
+- Testes PGlite cobrem os três tipos de receita, histórico arquivado, método
+  desconhecido e proteção da associação Loja/projeto. Testes da Loja cobrem a
+  idempotência da data e método observados. Não houve validação visual nem
+  transação real nos provedores. Estornos lançados depois da aprovação alteram
+  o estado líquido conhecido; trilha contábil de eventos e lembretes ficam na
+  etapa 4.

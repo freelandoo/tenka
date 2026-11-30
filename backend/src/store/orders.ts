@@ -77,6 +77,7 @@ export async function createOrder(
     amount_cents: c.amountCents,
     interval_months: c.intervalMonths,
     description: c.description,
+    product_slug: c.kind === 'subscription' ? c.lines[0]?.slug ?? null : null,
   }));
   const { rows } = await db.query<{ order: OrderRow; charges: ChargeRow[] }>(
     `with o as (
@@ -84,9 +85,9 @@ export async function createOrder(
        values ($1, $2, $3, $4::jsonb, $5, $6)
        returning *
      ), c as (
-       insert into public.store_charges (order_id, kind, amount_cents, interval_months, description)
-       select o.id, x.kind, x.amount_cents, x.interval_months, x.description
-         from o, jsonb_to_recordset($7::jsonb) as x(kind text, amount_cents bigint, interval_months integer, description text)
+       insert into public.store_charges (order_id, kind, amount_cents, interval_months, description, product_slug)
+       select o.id, x.kind, x.amount_cents, x.interval_months, x.description, x.product_slug
+         from o, jsonb_to_recordset($7::jsonb) as x(kind text, amount_cents bigint, interval_months integer, description text, product_slug text)
        returning ${CHARGE_COLS}
      )
      select to_jsonb(o.*) as order, (select coalesce(jsonb_agg(to_jsonb(c.*)), '[]'::jsonb) from c) as charges from o`,
@@ -186,15 +187,26 @@ export async function recordPayment(
   paymentId: string,
   status: string,
   amountCents: number,
+  observed?: { approvedAt?: string | null; paymentTypeId?: string | null },
 ): Promise<void> {
-  await db.query(
-    `insert into public.store_charge_payments (charge_id, provider_payment_id, status, amount_cents)
-     values ($1, $2, $3, $4)
+  const { rows } = await db.query(
+    `insert into public.store_charge_payments
+       (charge_id, provider_payment_id, status, amount_cents, approved_at, payment_type_id)
+     values ($1, $2, $3, $4, case when $3 = 'approved' then coalesce($5::timestamptz, now()) else null end, $6)
      on conflict (provider_payment_id) do update
-       set status = excluded.status, amount_cents = excluded.amount_cents, updated_at = now()
-       where store_charge_payments.status is distinct from excluded.status`,
-    [chargeId, paymentId, status, amountCents],
+       set status = excluded.status,
+           amount_cents = excluded.amount_cents,
+           approved_at = coalesce(store_charge_payments.approved_at, excluded.approved_at),
+           payment_type_id = coalesce(excluded.payment_type_id, store_charge_payments.payment_type_id),
+           updated_at = case when store_charge_payments.status is distinct from excluded.status
+             or store_charge_payments.payment_type_id is distinct from coalesce(excluded.payment_type_id, store_charge_payments.payment_type_id)
+             or store_charge_payments.approved_at is null and excluded.approved_at is not null
+             then now() else store_charge_payments.updated_at end
+       where store_charge_payments.charge_id = excluded.charge_id
+     returning charge_id`,
+    [chargeId, paymentId, status, amountCents, observed?.approvedAt ?? null, observed?.paymentTypeId ?? null],
   );
+  if (!rows.length) throw new Error('Pagamento Mercado Pago vinculado a outra cobrança.');
 }
 
 /**

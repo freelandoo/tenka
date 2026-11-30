@@ -12,6 +12,9 @@ vi.mock('../../../features/projects/components/CarteiraView', () => ({
 vi.mock('../../../features/finance/AdminBillingView', () => ({
   AdminBillingView: () => <div data-testid="integracao">Configurações da integração</div>,
 }));
+vi.mock('../../../features/finance/FinanceLedgerView', () => ({
+  FinanceLedgerView: () => <div data-testid="recebimentos">Recebimentos e cobranças</div>,
+}));
 vi.mock('../../../features/finance/financeService', () => ({ fetchFinanceQueue: vi.fn() }));
 vi.mock('../../../lib/api/events', () => ({ subscribeRealtime: () => () => {} }));
 
@@ -29,12 +32,14 @@ beforeEach(() => {
 });
 
 describe('AdminFinancePage', () => {
-  it('mantém carteira e extrato no topo e deixa a integração recolhida abaixo', () => {
+  it('mostra recebimentos antes da carteira e deixa a integração recolhida abaixo', () => {
     render(<AdminFinancePage />);
 
     const carteira = screen.getByTestId('carteira');
+    const recebimentos = screen.getByTestId('recebimentos');
     const details = screen.getByText('Integração, assinaturas e últimas mensalidades').closest('details');
     expect(details).not.toHaveAttribute('open');
+    expect(recebimentos.compareDocumentPosition(carteira) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(carteira.compareDocumentPosition(details as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('integracao')).toBeInTheDocument();
   });

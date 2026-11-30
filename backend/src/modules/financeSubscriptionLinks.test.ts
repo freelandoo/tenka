@@ -72,7 +72,8 @@ afterAll(async () => {
 beforeEach(async () => {
   state.createPayment.mockClear();
   state.createPreapproval.mockClear();
-  await state.db.exec(`delete from finance_subscription_payment_conflicts;
+  await state.db.exec(`delete from store_charge_payments; delete from store_charges;
+    delete from store_orders; delete from finance_subscription_payment_conflicts;
     delete from client_billing_batch_items; delete from asaas_operations;
     delete from client_billing_batches; delete from finance_subscription_links;
     delete from subscription_payments; delete from asaas_checkout_sessions;
@@ -100,6 +101,27 @@ async function link() {
 }
 
 describe('mensalidade no link Tenka', () => {
+  it('não cria outra mensalidade quando a Loja já cobra o projeto', async () => {
+    const order = await state.db.query<{ id: string }>(
+      `insert into store_orders(status,customer_name,customer_email,items,total_cents)
+        values ('pending','Cliente','cli@example.com','[]',10000) returning id`);
+    const charge = await state.db.query<{ id: string }>(
+      `insert into store_charges(order_id,kind,status,amount_cents,interval_months,
+        description,subscription_status)
+        values ($1,'subscription','paid',10000,1,'Hospedagem','authorized') returning id`,
+      [order.rows[0]!.id]);
+    const pending = await app.inject({ method: 'POST',
+      url: `/projects/${projectId}/subscription/tenka-link` });
+    expect(pending.statusCode).toBe(409);
+    expect(pending.json().error).toBe('assinatura-da-loja-sem-projeto');
+    await state.db.query('update store_charges set project_id = $2 where id = $1',
+      [charge.rows[0]!.id, projectId]);
+    const response = await app.inject({ method: 'POST',
+      url: `/projects/${projectId}/subscription/tenka-link` });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toBe('assinatura-da-loja-vinculada');
+  });
+
   it('exige descrição e preserva o mesmo link ao repetir o pedido', async () => {
     await state.db.query("update project_subscriptions set service_name = '' where id = $1", [subscriptionId]);
     const missing = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/tenka-link` });
