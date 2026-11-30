@@ -7,6 +7,8 @@ const hoisted = vi.hoisted(() => ({
   clientPhone: '11999999999',
   dueDate: '2026-10-10',
   description: 'Criação e entrega do site',
+  projectDescription: '',
+  linkDescription: null as string | null,
   nativeInstallment: false,
   asaas: {
     updateCustomer: vi.fn(),
@@ -36,6 +38,10 @@ vi.mock('./asaas', () => ({
 vi.mock('../db/pool', () => ({
   getPool: () => ({ query: async (sql: string, values: unknown[] = []) => {
     hoisted.queries.push({ sql: sql.replace(/\s+/g, ' ').trim(), values });
+    if (sql.includes('select method, billing_description from public.finance_project_payment_links')) {
+      return { rows: hoisted.linkDescription
+        ? [{ method: 'pix', billing_description: hoisted.linkDescription }] : [] };
+    }
     if (sql.includes('from public.payment_receipt_intents')) return { rows: [{
       intent_id: 'intent-1', project_id: 'project-1', asaas_payment_id: 'pay_1',
       payment_date: '2026-09-10', amount_cents: 200_000, notify_customer: true,
@@ -43,7 +49,8 @@ vi.mock('../db/pool', () => ({
     }] };
     if (sql.includes('from public.project_payment_checkout_sessions cs')) return { rows: [{
       id: '77777777-7777-4777-8777-777777777777',
-      project_id: 'project-1', project_name: 'Site', name: 'Entrada', description: hoisted.description,
+      project_id: 'project-1', project_name: 'Site', project_description: hoisted.projectDescription,
+      name: 'Entrada', description: hoisted.description,
       amount_cents: 200_000, due_date: hoisted.dueDate, status: 'pending',
       billing_type: 'UNDEFINED', sync_status: 'queued', external_reference: null,
       asaas_payment_id: null, financial_plan_status: 'active', archived_at: null,
@@ -63,7 +70,8 @@ vi.mock('../db/pool', () => ({
     ] };
     if (sql.includes('from public.project_payments pp')) return { rows: [{
       id: '77777777-7777-4777-8777-777777777777',
-      project_id: 'project-1', project_name: 'Site', name: 'Entrada', description: hoisted.description,
+      project_id: 'project-1', project_name: 'Site', project_description: hoisted.projectDescription,
+      name: 'Entrada', description: hoisted.description,
       amount_cents: 200_000, due_date: hoisted.dueDate, status: 'pending',
       billing_type: 'PIX', sync_status: 'queued', external_reference: null,
       asaas_payment_id: hoisted.asaasPaymentId, financial_plan_status: 'active', client_id: 'client-1',
@@ -105,6 +113,8 @@ describe('worker de cobranças de projeto', () => {
     hoisted.clientPhone = '11999999999';
     hoisted.dueDate = '2026-10-10';
     hoisted.description = 'Criação e entrega do site';
+    hoisted.projectDescription = '';
+    hoisted.linkDescription = null;
     hoisted.nativeInstallment = false;
     vi.clearAllMocks();
     hoisted.asaas.updateCustomer.mockResolvedValue({ id: 'cus_1' });
@@ -174,11 +184,34 @@ describe('worker de cobranças de projeto', () => {
     )).toBe(true);
   });
 
-  it('não emite cobrança nova sem descritivo', async () => {
+  it('usa o título do projeto quando não há descrição própria nem geral', async () => {
     hoisted.description = '  ';
     await expect(executeOperation(operation('create_project_charge')))
-      .rejects.toThrow('Descrição da cobrança obrigatória');
-    expect(hoisted.asaas.createPayment).not.toHaveBeenCalled();
+      .resolves.toBe('pay_1');
+    expect(hoisted.asaas.createPayment).toHaveBeenCalledWith(expect.objectContaining({
+      description: 'Site — Entrada',
+    }));
+  });
+
+  it('usa a descrição do projeto na cobrança Asaas quando a etapa está vazia', async () => {
+    hoisted.description = '';
+    hoisted.projectDescription = 'Instalação do sistema de refrigeração';
+    await expect(executeOperation(operation('create_project_charge')))
+      .resolves.toBe('pay_1');
+    expect(hoisted.asaas.createPayment).toHaveBeenCalledWith(expect.objectContaining({
+      description: 'Instalação do sistema de refrigeração — Entrada',
+    }));
+  });
+
+  it('preserva no Asaas o texto escolhido antes de o projeto ser editado', async () => {
+    hoisted.description = '';
+    hoisted.projectDescription = 'Descrição alterada depois da escolha';
+    hoisted.linkDescription = 'Descrição original — Etapa 2';
+    await expect(executeOperation(operation('create_project_charge')))
+      .resolves.toBe('pay_1');
+    expect(hoisted.asaas.createPayment).toHaveBeenCalledWith(expect.objectContaining({
+      description: 'Descrição original — Etapa 2',
+    }));
   });
 
   it('cria um único parcelamento nativo e vincula todas as parcelas locais', async () => {

@@ -8,6 +8,7 @@ import { competenceFromDueDate, paymentStatus } from './status';
 import { markArchiveCleanupAttention, tryFinalizePendingArchive } from './archiveCleanup';
 import { scheduleMonthlyCharge } from './monthlyScheduler';
 import { providerPaymentFacts } from './paymentFacts';
+import { projectStageDescription } from './projectStageDescription';
 import {
   linkSubscriptionFromCheckoutPayment,
   parseProjectSubscriptionReference,
@@ -55,6 +56,7 @@ interface ProjectPaymentContext {
   id: string;
   project_id: string;
   project_name: string;
+  project_description: string;
   name: string;
   description: string;
   amount_cents: number;
@@ -390,7 +392,8 @@ function explicitProviderRejection(error: unknown): boolean {
 
 async function projectPaymentContext(operation: Operation): Promise<ProjectPaymentContext> {
   const { rows } = await getPool().query<ProjectPaymentContext>(
-    `select pp.id, pp.project_id, p.name as project_name, pp.name, pp.description,
+    `select pp.id, pp.project_id, p.name as project_name,
+            p.description as project_description, pp.name, pp.description,
             pp.amount_cents, pp.due_date, pp.status, pp.billing_type, pp.sync_status,
             pp.external_reference, pp.asaas_payment_id, pp.kind,
             pp.installment_group_id, pp.installment_number, pp.installment_count,
@@ -489,7 +492,8 @@ async function projectCheckoutContext(operation: Operation): Promise<ProjectChec
     ? operation.request_payload.checkoutSessionId : '';
   if (!sessionId) throw new Error('Sessão do Checkout do produto não encontrada.');
   const { rows } = await getPool().query<ProjectCheckoutContext>(
-    `select pp.id, pp.project_id, p.name as project_name, pp.name, pp.description,
+    `select pp.id, pp.project_id, p.name as project_name,
+            p.description as project_description, pp.name, pp.description,
             pp.amount_cents, pp.due_date, pp.status, pp.billing_type, pp.sync_status,
             pp.external_reference, pp.asaas_payment_id, pp.kind,
             pp.installment_group_id, pp.installment_number, pp.installment_count,
@@ -692,8 +696,8 @@ async function executeProjectPaymentOperation(operation: Operation): Promise<str
   if (operation.kind !== 'create_project_charge') {
     throw new Error('Operação de pagamento de projeto ainda não suportada.');
   }
-  const linked = await getPool().query<{ method: string | null }>(
-    `select method from public.finance_project_payment_links
+  const linked = await getPool().query<{ method: string | null; billing_description: string | null }>(
+    `select method, billing_description from public.finance_project_payment_links
       where project_payment_id = $1 and revoked_at is null`, [operation.project_payment_id]);
   if (linked.rows[0] && linked.rows[0].method !== 'pix') {
     throw new Error('Link Tenka ativo sem escolha de Pix; cobrança Asaas bloqueada.');
@@ -709,6 +713,10 @@ async function executeProjectPaymentOperation(operation: Operation): Promise<str
   if (!ctx.due_date) throw new Error('Defina o vencimento antes de gerar a cobrança.');
   const customerId = await ensureCustomer(ctx);
   if (ctx.kind === 'installment') return executeNativeInstallment(operation, ctx, customerId);
+  const description = linked.rows[0]?.billing_description?.trim() || projectStageDescription({
+    projectName: ctx.project_name, projectDescription: ctx.project_description,
+    stageName: ctx.name, stageDescription: ctx.description,
+  });
   const externalReference = ctx.external_reference ?? `project-payment:${ctx.id}`;
   const dueDate = providerDueDate(ctx.due_date);
   const input = {
@@ -717,14 +725,14 @@ async function executeProjectPaymentOperation(operation: Operation): Promise<str
     value: ctx.amount_cents / 100,
     dueDate,
     externalReference,
-    description: ctx.description.trim().slice(0, 500),
+    description,
   };
   const existing = ctx.asaas_payment_id
     ? await asaas.getPayment(ctx.asaas_payment_id)
     : await asaas.findPayment(externalReference);
   let payment = existing;
   if (!payment) {
-    if (!ctx.description.trim()) throw new Error('Descrição da cobrança obrigatória antes de emitir no Asaas.');
+    if (!description) throw new Error('Descrição da cobrança obrigatória antes de emitir no Asaas.');
     await markBillingCreationAttempt(operation);
     try {
       payment = await asaas.createPayment(input);

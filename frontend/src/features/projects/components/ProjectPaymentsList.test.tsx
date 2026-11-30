@@ -176,8 +176,8 @@ describe('ProjectPaymentsList', () => {
     await waitFor(() => expect(setDefaultPayment).toHaveBeenCalledWith('project-1', false, '2026-10-15'));
   });
 
-  it('prepara o link Tenka para uma etapa descrita sem emitir cobrança antes da escolha', async () => {
-    fetchOverview.mockResolvedValue(overview([payment({ description: 'Criação do site' })]));
+  it('prepara o link Tenka sem descrição própria da etapa nem emissão antecipada', async () => {
+    fetchOverview.mockResolvedValue(overview([payment()]));
     render(<ProjectPaymentsList isAdmin />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Copiar link Tenka — Site Braslar' }));
@@ -187,11 +187,12 @@ describe('ProjectPaymentsList', () => {
     expect(updatePayment).not.toHaveBeenCalled();
   });
 
-  it('pede descrição antes de oferecer link de uma etapa', async () => {
+  it('permite preparar o link sem vencimento nem descrição própria da etapa', async () => {
     fetchOverview.mockResolvedValue(overview([payment({ due_date: null })]));
     render(<ProjectPaymentsList isAdmin />);
-    expect(await screen.findByText('Descreva esta etapa no plano antes de cobrar.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Copiar link Tenka — Site Braslar' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar link Tenka — Site Braslar' }));
+    await waitFor(() => expect(createLink).toHaveBeenCalledWith('payment-1'));
+    expect(createCharge).not.toHaveBeenCalled();
   });
 
   it('prepara o link individual mesmo quando há outras pendências do cliente', async () => {
@@ -247,7 +248,7 @@ describe('ProjectPaymentsList', () => {
     expect(createConsolidatedCharge).not.toHaveBeenCalled();
   });
 
-  it('não emite cobrança de etapa virtual sem descrição', async () => {
+  it('não emite cobrança de etapa virtual sem plano', async () => {
     fetchOverview.mockResolvedValue(overview([
       payment({ id: 'virtual:project-1', virtual: true, due_date: null }),
     ]));

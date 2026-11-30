@@ -88,16 +88,16 @@ describe('link de etapa no Financeiro', () => {
     expect(overview.rows[0]?.has_tenka_link).toBe(false);
   });
 
-  it('recusa descrição vazia e gera um único token para a mesma obrigação', async () => {
+  it('usa a descrição do projeto e mantém o link quando a etapa não tem texto próprio', async () => {
     await state.db.query('update project_payments set description = \'  \' where id = $1', [paymentId]);
-    const refused = await app.inject({ method: 'POST', url: `/project-payments/${paymentId}/tenka-link` });
-    expect(refused.statusCode).toBe(409);
-    await state.db.query('update project_payments set description = \'Criação do site\' where id = $1', [paymentId]);
     const token = await link();
     expect(await link()).toBe(token);
-    const publicView = await app.inject({ method: 'GET', url: `/finance/payment-links/${token}` });
-    expect(publicView.json()).toMatchObject({ description: 'Criação do site', amountCents: 10000, method: null });
-    expect(publicView.json()).not.toHaveProperty('client_email');
+    const oldProject = await app.inject({ method: 'GET', url: `/finance/payment-links/${token}` });
+    expect(oldProject.json()).toMatchObject({ description: 'Site — Entrega', amountCents: 10000, method: null });
+    expect(oldProject.json()).not.toHaveProperty('client_email');
+    await state.db.query('update projects set description = \'Criação do site\' where id = $1', [projectId]);
+    const describedProject = await app.inject({ method: 'GET', url: `/finance/payment-links/${token}` });
+    expect(describedProject.json()).toMatchObject({ description: 'Criação do site — Entrega' });
   });
 
   it('Pix enfileira só uma cobrança Asaas e bloqueia a troca para cartão', async () => {
@@ -115,6 +115,8 @@ describe('link de etapa no Financeiro', () => {
   });
 
   it('cartão cria preferência uma vez e não aciona a fila Asaas', async () => {
+    await state.db.query('update project_payments set description = \'\' where id = $1', [paymentId]);
+    await state.db.query('update projects set description = \'Criação do site\' where id = $1', [projectId]);
     const token = await link();
     const first = await app.inject({ method: 'POST', url: `/finance/payment-links/${token}/choose`, payload: { method: 'card' } });
     expect(first.statusCode).toBe(200);
@@ -123,8 +125,11 @@ describe('link de etapa no Financeiro', () => {
     expect(second.statusCode).toBe(200);
     expect(state.createPreference).toHaveBeenCalledTimes(1);
     expect(state.createPreference.mock.calls[0]?.[0]).toMatchObject({
-      items: [{ title: 'Criação e entrega do site', unit_price: 100 }],
+      items: [{ title: 'Criação do site — Entrega', unit_price: 100 }],
     });
+    await state.db.query('update projects set description = \'Outro serviço\' where id = $1', [projectId]);
+    const publicView = await app.inject({ method: 'GET', url: `/finance/payment-links/${token}` });
+    expect(publicView.json()).toMatchObject({ description: 'Criação do site — Entrega' });
     expect(state.kick).not.toHaveBeenCalled();
   });
 

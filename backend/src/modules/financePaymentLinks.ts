@@ -5,6 +5,7 @@ import { getPool, withActor } from '../db/pool';
 import { hasAsaas } from '../env';
 import { financeWorker } from '../finance/worker';
 import { queueProjectPaymentOperation } from '../finance/queue';
+import { projectStageDescription } from '../finance/projectStageDescription';
 import { centsToReais, createPreference, mpConfig } from '../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../store/checkout';
 
@@ -16,10 +17,12 @@ interface LinkRow {
   token: string;
   method: 'pix' | 'card' | null;
   checkout_state: 'open' | 'creating' | 'ready' | 'uncertain';
+  billing_description: string | null;
   mp_checkout_url: string;
   project_payment_id: string;
   project_id: string;
   project_name: string;
+  project_description: string;
   payment_name: string;
   description: string;
   amount_cents: number;
@@ -39,7 +42,9 @@ interface LinkRow {
 }
 
 const LINK_SELECT = `select l.id, l.token, l.method, l.checkout_state, l.mp_checkout_url,
+    l.billing_description,
     l.project_payment_id, pp.project_id, p.name as project_name,
+    p.description as project_description,
     pp.name as payment_name, pp.description, pp.amount_cents,
     pp.due_date::text as due_date, pp.status, pp.sync_status,
     pp.asaas_payment_id, pp.mp_payment_id, pp.payment_url,
@@ -53,11 +58,14 @@ const LINK_SELECT = `select l.id, l.token, l.method, l.checkout_state, l.mp_chec
 
 function publicLink(row: LinkRow) {
   const payable = ['pending', 'overdue'].includes(row.status) && row.financial_plan_status === 'active'
-    && !row.archived_at && !row.archive_requested_at && Boolean(row.description.trim());
+    && !row.archived_at && !row.archive_requested_at;
   return {
     project: row.project_name,
     item: row.payment_name,
-    description: row.description,
+    description: row.billing_description?.trim() || projectStageDescription({
+      projectName: row.project_name, projectDescription: row.project_description,
+      stageName: row.payment_name, stageDescription: row.description,
+    }),
     amountCents: Number(row.amount_cents),
     dueDate: row.due_date,
     status: row.status,
@@ -75,18 +83,17 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
     if (!parsed.success) return reply.code(404).send({ error: 'pagamento-inexistente' });
     const result = await withActor(req.userId!, async (client) => {
       const payment = await client.query<{
-        id: string; kind: string; status: string; description: string;
+        id: string; kind: string; status: string;
         due_date: string | null; sync_status: string; asaas_payment_id: string | null;
         financial_plan_status: string; archived_at: string | null;
         archive_requested_at: string | null; client_id: string | null;
-      }>(`select pp.id, pp.kind, pp.status, pp.description, pp.due_date,
+      }>(`select pp.id, pp.kind, pp.status, pp.due_date,
                     pp.sync_status, pp.asaas_payment_id, p.financial_plan_status,
                     p.archived_at, p.archive_requested_at, p.client_id
                from public.project_payments pp join public.projects p on p.id = pp.project_id
               where pp.id = $1 for update of pp`, [parsed.data]);
       const row = payment.rows[0];
       if (!row) return 'missing' as const;
-      if (!row.description.trim()) return 'description' as const;
       if (!row.client_id) return 'client' as const;
       if (row.kind !== 'stage' || !['pending', 'overdue'].includes(row.status)
         || row.financial_plan_status !== 'active' || row.archived_at || row.archive_requested_at) {
@@ -119,7 +126,7 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
     });
     if (typeof result === 'string') {
       const errors: Record<string, string> = {
-        missing: 'pagamento-inexistente', description: 'descricao-cobranca-obrigatoria',
+        missing: 'pagamento-inexistente',
         client: 'cliente-obrigatorio',
         unavailable: 'pagamento-indisponivel', 'already-issued': 'cobranca-ja-emitida',
       };
@@ -156,10 +163,14 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
         [token.data]);
       const row = found.rows[0];
       if (!row) return 'missing' as const;
-      if (!row.description.trim()) return 'description' as const;
       if (!row.due_date) return 'due-date' as const;
       if (!['pending', 'overdue'].includes(row.status) || row.financial_plan_status !== 'active'
         || row.archived_at || row.archive_requested_at) return 'unavailable' as const;
+      const billingDescription = row.billing_description?.trim() || projectStageDescription({
+        projectName: row.project_name, projectDescription: row.project_description,
+        stageName: row.payment_name, stageDescription: row.description,
+      });
+      if (!billingDescription) return 'description' as const;
       if (row.method && row.method !== choice.data.method) return 'method-locked' as const;
       if (row.asaas_payment_id && choice.data.method !== 'pix') return 'method-locked' as const;
       if (row.mp_payment_id && choice.data.method !== 'card') return 'method-locked' as const;
@@ -176,9 +187,11 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
           `update public.project_payments set billing_type = 'PIX', sync_status = 'queued',
                   sync_error = null where id = $1`, [row.project_payment_id]);
         await client.query(
-          `update public.finance_project_payment_links set method = 'pix', checkout_state = 'creating'
-            where id = $1`, [row.id]);
-        return { ...row, method: 'pix' as const, checkout_state: 'creating' as const };
+          `update public.finance_project_payment_links
+              set method = 'pix', checkout_state = 'creating', billing_description = $2
+            where id = $1`, [row.id, billingDescription]);
+        return { ...row, method: 'pix' as const, checkout_state: 'creating' as const,
+          billing_description: billingDescription };
       }
       if (!row.client_email?.trim()) return 'email' as const;
       if (row.method === 'card' && row.checkout_state === 'uncertain') {
@@ -192,8 +205,9 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
       }
       if (!row.method) {
         await client.query(
-          `update public.finance_project_payment_links set method = 'card', checkout_state = 'creating'
-            where id = $1`, [row.id]);
+          `update public.finance_project_payment_links
+              set method = 'card', checkout_state = 'creating', billing_description = $2
+            where id = $1`, [row.id, billingDescription]);
         await client.query(
           `update public.project_payments set billing_type = 'CREDIT_CARD',
                   sync_status = 'queued', provider_status = 'MP_CHECKOUT_PENDING'
@@ -204,7 +218,8 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
           `update public.finance_project_payment_links set checkout_state = 'creating' where id = $1`,
           [row.id]);
       }
-      return { ...row, method: 'card' as const, createPreference: true };
+      return { ...row, method: 'card' as const, createPreference: true,
+        billing_description: billingDescription };
     });
     if (typeof selected === 'string') {
       const errors: Record<string, string> = {
@@ -229,7 +244,10 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
     try {
       const preference = await createPreference({
         items: [{ id: selected.project_payment_id,
-          title: selected.description.slice(0, 250), quantity: 1,
+          title: selected.billing_description?.trim() || projectStageDescription({
+            projectName: selected.project_name, projectDescription: selected.project_description,
+            stageName: selected.payment_name, stageDescription: selected.description,
+          }), quantity: 1,
           unit_price: centsToReais(selected.amount_cents), currency_id: 'BRL' }],
         external_reference: `finance-project:${selected.id}`,
         payer: { name: selected.client_name, email: selected.client_email },

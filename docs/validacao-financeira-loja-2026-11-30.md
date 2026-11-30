@@ -123,7 +123,7 @@ estorno em campos próprios e testar conciliação tardia.
 | Etapa | Entrega | Aceite técnico |
 | --- | --- | --- |
 | 0. Segurança e histórico | Inventariar pagamentos antigos sem alteração; corrigir divergência de método/vencimento e filtros que ocultam histórico; identificar conflito Loja × Financeiro | Pagamentos existentes aparecem sem duplicação; teste Postgres da mudança de método não omite competência |
-| 1. Cadastro e descrição | Descrição própria da mensalidade e de cada cobrança, edição direta pelo Financeiro, identidade única de contrato/competência/parcela | Cadastro legado sem descrição tem ação clara; nenhuma nova emissão sem descritivo; reemissão auditada |
+| 1. Cadastro e descrição | Descrição própria da mensalidade; etapas usam a descrição do projeto com o nome da etapa, sem repetição de cadastro | Mensalidade antiga sem descrição tem ação clara; toda cobrança mostra um descritivo; reemissão auditada |
 | 2. Jornada de cobrança | Link Tenka com descrição, valor e estado; Pix no Asaas, cartão avulso ou automático no Mercado Pago | Link mostra o item certo; webhook confirma; retorno do navegador sozinho não baixa; assinatura MP não aciona worker Asaas |
 | 3. Loja e visão financeira | Exibir método/provedor e histórico paginado, consolidar MP, ligar contratação da Loja sem acionar Asaas por engano | Venda da Loja aparece uma vez; hospedagem vendida não gera outra assinatura; arquivados consultáveis |
 | 4. Lembretes e operação | Unificar fatos usados pelos resumos e tratar troca de método; testes de estorno, atraso, lote e conciliação tardia | Diário e semanal usam valores confirmados; troca não gera cobrança dupla |
@@ -168,14 +168,17 @@ seção descreve a implementação planejada, não uma função disponível hoje
   mensalidade**. Exemplo: título “Hospedagem do site” e descrição “Hospedagem,
   domínio e manutenção mensal do site da empresa”. A descrição aparece no
   Financeiro e no link Tenka, junto da competência (ex.: dezembro/2026).
-- Valor, vencimento e frequência continuam no mesmo cadastro. Para parcelas
-  de projeto, serviços adicionais e produtos da Loja, a cobrança também deve
-  ter um descritivo próprio que o cliente consiga entender; o nome do projeto
-  sozinho não substitui o item cobrado.
+- Valor, vencimento e frequência continuam no mesmo cadastro. A cobrança de
+  etapa usa a descrição geral do projeto seguida do nome da etapa; uma
+  descrição específica da etapa, quando cadastrada, tem prioridade. Em
+  projetos antigos sem descrição geral, usa o título real do projeto com o
+  nome da etapa. Serviços adicionais e produtos da Loja preservam seus
+  próprios descritivos. Quando o cliente escolhe o método, esse texto fica
+  fixo para a cobrança, mesmo que o projeto seja editado depois.
 - É permitido salvar um cadastro antigo como rascunho incompleto. É proibido
-  **emitir nova cobrança, ativar nova recorrência ou compartilhar novo link**
-  sem descrição não vazia e validada no backend. Nenhum texto genérico será
-  inventado automaticamente para preencher contratos legados.
+  **ativar nova mensalidade** sem a descrição própria, não vazia e validada
+  no backend. Para etapas, o descritivo é derivado dos dados reais do projeto
+  e da etapa, sem obrigar a repetir o texto em cada parcela.
 - Se a mensalidade existente não tiver descrição, ao clicar em **Ativar** no
   Financeiro o projeto abre diretamente no formulário de edição, na seção
   Mensalidade, com o campo destacado e foco nele. Enquanto estiver vazio,
@@ -340,7 +343,7 @@ Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
 
 ## Etapa 2, primeira entrega: cobranças avulsas de projeto
 
-- Para etapas de projeto pendentes com descrição, o Financeiro prepara um link
+- Para etapas de projeto pendentes, o Financeiro prepara um link
   Tenka estável. A página pública mostra item, descrição, valor, vencimento e
   estado. O cliente escolhe Pix (cobrança Asaas) ou cartão de crédito avulso
   (Checkout Mercado Pago); o nome do provedor não aparece como opção na página.
@@ -352,7 +355,7 @@ Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
   baixa anterior por outro meio têm tratamento específico.
 - A emissão automática antiga de Checkout Asaas para novas etapas foi suspensa.
   Cobranças Asaas já existentes e parcelamentos mantêm os fluxos anteriores.
-  O worker também impede nova emissão de etapa sem descrição.
+  O worker usa o mesmo descritivo derivado no link e na cobrança Pix.
 - **Ainda falta na etapa 2:** link de mensalidade, Pix por competência e
   autorização de cartão recorrente Mercado Pago. O Checkout Asaas de hospedagem
   e o agendador de mensalidades continuam como estavam; não ativar assinatura

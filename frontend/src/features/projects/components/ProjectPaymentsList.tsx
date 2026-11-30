@@ -387,7 +387,7 @@ export function ProjectPaymentsList({ isAdmin }: ProjectPaymentsListProps) {
       const chargeTitle = 'Gerar Checkout no Asaas: Pix à vista ou cartão em até 6x.';
       return <span className="project-payments__actions">
         {['pending', 'overdue'].includes(item.status) && item.kind === 'stage' && !item.virtual
-          && item.description?.trim() && <button type="button" className="panel-iconbtn fees__billing-icon"
+          && <button type="button" className="panel-iconbtn fees__billing-icon"
             aria-label={`Copiar link Tenka — ${label}`} title="Copiar link de pagamento da Tenka"
             disabled={!isAdmin || busy} onClick={() => void copyTenkaLink(item)}><Copy size={14} /></button>}
         {item.status === 'pending' && item.kind !== 'stage' && (
@@ -397,8 +397,6 @@ export function ProjectPaymentsList({ isAdmin }: ProjectPaymentsListProps) {
             <ReceiptText size={14} />
           </button>
         )}
-        {['pending', 'overdue'].includes(item.status) && item.kind === 'stage' && !item.virtual && !item.description?.trim()
-          && <small className="finance-warning">Descreva esta etapa no plano antes de cobrar.</small>}
         {item.status === 'pending' && <button type="button" className="panel-iconbtn fees__billing-icon"
           disabled={!isAdmin || busy} aria-label={`Marcar como pago — ${label}`}
           title="Marcar como pago na Tenka; não altera nenhuma cobrança no Asaas."
