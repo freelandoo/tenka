@@ -71,14 +71,16 @@ export async function recordExternalAsaasPayment(
               where e2.asaas_payment_id = $1
               order by (c.asaas_customer_id = e2.asaas_customer_id) desc nulls last limit 1) m
       where e.asaas_payment_id = $1 and e.client_id is null`, [id]);
-  // Uma assinatura já decidida não volta a pedir decisão a cada mês.
+  // Uma assinatura decidida pela equipe não volta a pedir decisão a cada mês.
+  // Só decisão humana se propaga: o arquivamento automático de uma cobrança
+  // removida não diz nada sobre as próximas cobranças da assinatura.
   await getPool().query(
     `update public.asaas_external_payments e
         set resolution = s.resolution, resolution_note = s.resolution_note,
             client_id = coalesce(e.client_id, s.client_id), project_id = coalesce(e.project_id, s.project_id),
             resolved_by = s.resolved_by, resolved_at = now()
        from (select * from public.asaas_external_payments
-              where asaas_subscription_id = $2 and resolution <> 'pending'
+              where asaas_subscription_id = $2 and resolution <> 'pending' and resolved_by is not null
               order by resolved_at desc nulls last limit 1) s
       where e.asaas_payment_id = $1 and e.resolution = 'pending'`, [id, subscription]);
   await getPool().query(

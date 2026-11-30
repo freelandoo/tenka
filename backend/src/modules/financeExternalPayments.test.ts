@@ -42,7 +42,11 @@ beforeAll(async () => {
   for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
     await state.db.exec(readFileSync(resolve(dir, file), 'utf8'));
   }
+  const admin = await state.db.query<{ id: string }>(
+    `insert into users (email, password_hash) values ('admin@example.com', null) returning id`);
   app = Fastify();
+  // Decisões da equipe ficam com autor; é isso que as propaga para os meses seguintes.
+  app.addHook('preHandler', async (req) => { (req as { userId?: string }).userId = admin.rows[0]!.id; });
   await app.register(financeExternalPaymentRoutes);
 }, 60_000);
 
@@ -89,6 +93,17 @@ describe('cobranças do Asaas fora da Tenka', () => {
     await recordExternalAsaasPayment({ event_at: '2026-12-01T10:00:00Z' }, sub('p3', '2027-01-03', 'PENDING'), 'PENDING');
     const pending = await app.inject({ url: '/finance/external-payments' });
     expect(pending.json().items).toHaveLength(0);
+  });
+
+  it('cobrança removida da assinatura não esconde as próximas, que ainda cobram', async () => {
+    const sub = (id: string, due: string, status: string) =>
+      ({ id, customer: 'cus_y', subscription: 'sub_2', value: 79, status, dueDate: due });
+    await recordExternalAsaasPayment({ event_at: '2026-10-04T10:00:00Z' }, sub('d1', '2026-10-03', 'PENDING'), 'DELETED');
+    await recordExternalAsaasPayment({ event_at: '2026-11-04T10:00:00Z' }, sub('d2', '2026-11-03', 'OVERDUE'), 'OVERDUE');
+    const rows = await state.db.query<{ asaas_payment_id: string; resolution: string }>(
+      'select asaas_payment_id, resolution from asaas_external_payments order by asaas_payment_id');
+    expect(rows.rows).toEqual([{ asaas_payment_id: 'd1', resolution: 'archived' },
+      { asaas_payment_id: 'd2', resolution: 'pending' }]);
   });
 
   it('cria cliente a partir do pagador e exige motivo para arquivar', async () => {

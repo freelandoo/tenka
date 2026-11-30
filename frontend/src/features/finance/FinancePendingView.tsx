@@ -99,7 +99,7 @@ export function FinancePendingView({ projects, onCountChange }: {
       const { main } = group;
       const open = group.items.filter((item) => OPEN.includes(item.provider_status));
       const invoice = group.items.find((item) => item.invoice_url)?.invoice_url;
-      const clientProjects = linking ? projects.filter((p) => p.clientId === linking.clientId) : [];
+      const clientProjects = linking ? projects.filter((p) => p.client_id === linking.clientId) : [];
       return <section key={group.key} className="cart-panel" style={{ display: 'grid', gap: 10 }}>
         <header style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <div>
