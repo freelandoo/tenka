@@ -122,11 +122,11 @@ estorno em campos próprios e testar conciliação tardia.
 
 | Etapa | Entrega | Aceite técnico |
 | --- | --- | --- |
-| 0. Segurança da recorrência | Corrigir divergência de método/vencimento atual; tornar a causa de “Migração necessária” legível; detectar conflito Loja × Financeiro | Teste Postgres da mudança de método não gera competência omitida nem duplicada; conflitos visíveis |
-| 1. Modelo de cobrança | Identidade única de contrato/competência/parcela, provedor responsável e método por competência | Um cliente e um serviço são cadastrados uma vez; reemissão auditada; uma cobrança viva por competência |
-| 2. Jornada de cobrança | Formulário administrativo e link Tenka com descrição, valor e estado; Pix no Asaas, cartão avulso ou automático no Mercado Pago | Link mostra o item certo; webhook confirma; retorno do navegador sozinho não baixa; assinatura MP não aciona worker Asaas |
-| 3. Loja e visão financeira | Exibir MP na visão consolidada, ligar contratação da Loja sem acionar Asaas por engano | Venda da Loja aparece uma vez; hospedagem vendida não gera outra assinatura |
-| 4. Lembretes e operação | Unificar fatos usados pelos resumos; testes de estorno, atraso, lote e conciliação tardia | Diário e semanal usam valores confirmados e distinguem fontes indisponíveis |
+| 0. Segurança e histórico | Inventariar pagamentos antigos sem alteração; corrigir divergência de método/vencimento e filtros que ocultam histórico; identificar conflito Loja × Financeiro | Pagamentos existentes aparecem sem duplicação; teste Postgres da mudança de método não omite competência |
+| 1. Cadastro e descrição | Descrição própria da mensalidade e de cada cobrança, edição direta pelo Financeiro, identidade única de contrato/competência/parcela | Cadastro legado sem descrição tem ação clara; nenhuma nova emissão sem descritivo; reemissão auditada |
+| 2. Jornada de cobrança | Link Tenka com descrição, valor e estado; Pix no Asaas, cartão avulso ou automático no Mercado Pago | Link mostra o item certo; webhook confirma; retorno do navegador sozinho não baixa; assinatura MP não aciona worker Asaas |
+| 3. Loja e visão financeira | Exibir método/provedor e histórico paginado, consolidar MP, ligar contratação da Loja sem acionar Asaas por engano | Venda da Loja aparece uma vez; hospedagem vendida não gera outra assinatura; arquivados consultáveis |
+| 4. Lembretes e operação | Unificar fatos usados pelos resumos e tratar troca de método; testes de estorno, atraso, lote e conciliação tardia | Diário e semanal usam valores confirmados; troca não gera cobrança dupla |
 
 ## Decisão do operador em 30/11/2026 e fluxo resultante
 
@@ -159,6 +159,112 @@ O código atual ainda não tem este roteamento no Financeiro. Seu agendador e
 worker tratam a recorrência como cobrança Asaas e usam autorização de cartão
 Asaas; a integração de assinatura MP existe somente na Loja. Portanto esta
 seção descreve a implementação planejada, não uma função disponível hoje.
+
+## Fluxos completos para confirmação antes da implementação
+
+### 1. Cadastro e descrição da cobrança
+
+- No projeto, separar a descrição geral do projeto da **descrição da
+  mensalidade**. Exemplo: título “Hospedagem do site” e descrição “Hospedagem,
+  domínio e manutenção mensal do site da empresa”. A descrição aparece no
+  Financeiro e no link Tenka, junto da competência (ex.: dezembro/2026).
+- Valor, vencimento e frequência continuam no mesmo cadastro. Para parcelas
+  de projeto, serviços adicionais e produtos da Loja, a cobrança também deve
+  ter um descritivo próprio que o cliente consiga entender; o nome do projeto
+  sozinho não substitui o item cobrado.
+- É permitido salvar um cadastro antigo como rascunho incompleto. É proibido
+  **emitir nova cobrança, ativar nova recorrência ou compartilhar novo link**
+  sem descrição não vazia e validada no backend. Nenhum texto genérico será
+  inventado automaticamente para preencher contratos legados.
+- Se a mensalidade existente não tiver descrição, o Financeiro mostra
+  “Descrição pendente” e um botão **Completar descrição**. O botão abre o
+  projeto no formulário de edição, na seção Mensalidade, com o campo destacado
+  e foco nele. Depois de salvar, volta ao Financeiro e permite a emissão.
+  O bloqueio vale também para o agendador/worker, com alerta operacional;
+  cobranças já emitidas não são apagadas ou reescritas.
+
+### 2. Escolha de pagamento no link Tenka
+
+- O operador cadastra uma obrigação única com cliente, item, competência,
+  valor, vencimento e descrição. A página Tenka exibe esses dados antes de
+  oferecer as formas de pagamento. Para mensalidade, a opção principal se chama
+  **“Cartão de crédito com cobrança automática”**; a outra é **“Pix”**.
+- Pix cria/abre cobrança Asaas daquela competência. Cartão de crédito avulso
+  abre Checkout Mercado Pago; a modalidade automática abre autorização de
+  assinatura Mercado Pago, que passa a ser responsável pelos ciclos futuros.
+  Só uma modalidade pode ter cobrança ativa para a mesma obrigação/ciclo.
+- Cartão de débito avulso, débito bancário e Pix Automático são modalidades
+  distintas. Só devem aparecer como opções de pagamento quando suas integrações
+  e condições reais estiverem habilitadas e testadas; cadastro de método não
+  equivale a autorização para cobrança automática.
+
+### 3. Registro financeiro, painel e lembretes
+
+- Para cada competência, manter uma linha de obrigação e os eventos de
+  pagamento vinculados, preservando ID do provedor, meio utilizado, valor,
+  data efetiva, status, estornos e origem (Loja ou Financeiro). Exibir
+  “Mercado Pago · cartão de crédito” ou “Asaas · Pix” quando confirmados;
+  históricos sem prova do método mostram “Não identificado”.
+- O painel distingue **previsto**, **a receber**, **recebido**, **atrasado** e
+  **estornado**, sem somar pedido e pagamento duas vezes. A página do cliente
+  passa de pendente a pago somente após webhook ou conciliação confirmada;
+  retorno do navegador não altera o status. Baixa manual exige origem,
+  comprovante/referência e registro do operador, sem fingir confirmação do
+  provedor. Os lembretes diário/semanal leem os mesmos fatos financeiros.
+- O histórico deve ter filtro por competência, status, cliente e provedor,
+  paginação e acesso a projetos arquivados. A visão resumida não deve ser a
+  única forma de recuperar pagamentos antigos.
+
+### 4. Transição de clientes existentes e histórico
+
+- Fazer inventário somente de leitura antes de alterar emissão: contratos sem
+  descrição, cobranças já abertas, assinaturas Asaas ativas, assinaturas MP da
+  Loja, recebimentos antigos e competências com mais de um registro. Comparar
+  banco, eventos de webhook e conciliação do provedor por identificador; não
+  marcar como pago com base apenas em cadastro ou lembrança.
+- Há causas possíveis de invisibilidade no código atual: `SubscriptionList`
+  prioriza autorização de cartão antes de mostrar os pagamentos e ainda tenta
+  configurar `CREDIT_CARD` automaticamente ao carregar; a consulta mensal
+  exige o mês selecionado e exclui projetos arquivados; a tabela técnica
+  mostra apenas as 30 primeiras mensalidades de uma resposta limitada a 300.
+  Isto **não comprova** perda de dados. A causa real depende do inventário da
+  base e da comparação com os provedores.
+- Preservar `legacy_paid` e demais baixas históricas. Corrigir filtros e
+  vínculos comprovadamente errados, com trilha de auditoria e sem duplicar
+  pagamentos. Se algum método/provedor antigo não puder ser provado, exibir
+  “Não identificado” e oferecer revisão manual documentada.
+- Implantar primeiro o diagnóstico e a edição da descrição; depois habilitar
+  a regra que bloqueia novas emissões. Para assinaturas externas já ativas,
+  identificar a próxima cobrança do provedor e o procedimento de transição
+  antes de bloquear/agendar qualquer ciclo. Um contrato existente não pode
+  sumir silenciosamente da fila.
+
+### 5. Troca de método
+
+- **Troca permanente cartão → Pix:** localizar a assinatura Mercado Pago e
+  o ciclo atual; confirmar se houve cobrança, tentativa ou pagamento; encerrar
+  ou pausar a recorrência conforme o estado real; registrar o marco da troca;
+  só então começar as próximas competências no Asaas. O histórico do cartão
+  permanece como cartão.
+- **Pix excepcional para um mês:** só emitir se aquele ciclo puder ser retirado
+  com segurança da recorrência do cartão. Se o MP já iniciou a cobrança ou o
+  estado é incerto, deixar o caso em revisão e impedir emissão concorrente.
+- **Pix → cartão automático:** cobrar o Pix já emitido ou resolver seu
+  cancelamento primeiro; coletar autorização do cartão no MP; definir a
+  primeira competência do MP sem sobrepor o Pix. A autorização pendente não
+  aparece como pagamento recebido.
+
+### Critérios de aceite da implementação
+
+1. O operador consegue localizar e completar a descrição de uma mensalidade
+   antiga a partir do Financeiro, sem redigitar cliente, valor ou vencimento.
+2. Nenhum caminho de emissão, inclusive automático, produz nova cobrança sem
+   descritivo; o bloqueio é visível e não apaga cobranças anteriores.
+3. Cada pagamento confirmado aparece uma vez no histórico com competência,
+   valor, data, método e provedor quando conhecidos, inclusive em projeto
+   arquivado; a ausência de evidência aparece como “Não identificado”.
+4. Uma troca de método não cria cobrança Asaas e Mercado Pago para o mesmo
+   ciclo. Lembretes e indicadores usam o mesmo registro confirmado.
 
 ## Evidência de validação nesta sessão
 
