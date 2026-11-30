@@ -61,9 +61,10 @@ aplica. O colaborador continua conversando com o cliente dele pelo post-it.
    e Evolution (Coliseu)         └───────────────┘
 ```
 
-- **evolution-api**: serviço compartilhado no projeto Railway `Coliseu`. Cada
-  aplicativo usa uma instância própria; `fun` pertence ao Atendimento Views e
-  `tenka` fica reservada para a Tenka. A chave da API nunca vai ao frontend.
+- **evolution-api**: serviço compartilhado no projeto Railway `Coliseu`. O
+  Atendimento Views cadastra instâncias por empresa no seu banco; sua variável
+  legada `EVOLUTION_INSTANCE=fun` não seleciona o número de envio. A Tenka usa
+  a instância `tenka`, exclusiva dela. A chave da API nunca vai ao frontend.
 - **redis e Postgres da Evolution**: serviços do projeto `Coliseu`. O backend
   da Tenka mantém seu próprio Postgres no projeto `tenka`.
 
