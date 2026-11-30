@@ -37,23 +37,25 @@ export const contactInput = z.object({
 });
 
 /**
- * Completa só o que está vazio no cadastro: o link é público, então nunca
- * sobrescreve um e-mail ou documento já registrado pela equipe.
+ * O link é público. O CPF/CNPJ só preenche campo vazio (o Pix precisa dele e
+ * ele não dá acesso a nada). O e-mail não entra no cadastro: o do cadastro
+ * liga comprador da Loja ao portal do cliente. Ele vale para esta cobrança e
+ * vira sugestão para a equipe aprovar.
  */
-export async function fillMissingClientContact(
-  db: Query, clientId: string, input: z.infer<typeof contactInput>,
-): Promise<'ok' | 'email-em-uso'> {
-  const current = await db.query(`select 1 from public.clients where id = $1 and trim(email) = ''`, [clientId]);
-  if (input.email && current.rows[0]) {
-    const used = await db.query(
-      `select 1 from public.clients where lower(email) = $1 and id <> $2 limit 1`, [input.email, clientId]);
-    if (used.rows[0]) return 'email-em-uso';
-    await db.query(`update public.clients set email = $2 where id = $1 and trim(email) = ''`,
-      [clientId, input.email]);
-  }
+export async function applyLinkContact(
+  db: Query, link: { table: 'finance_project_payment_links' | 'finance_subscription_links'; id: string },
+  clientId: string, input: z.infer<typeof contactInput>,
+): Promise<void> {
   if (input.cpfCnpj) {
     await db.query(`update public.clients set cpf_cnpj = $2
       where id = $1 and regexp_replace(cpf_cnpj, '\\D', '', 'g') = ''`, [clientId, onlyDigits(input.cpfCnpj)]);
   }
-  return 'ok';
+  if (input.email) {
+    await db.query(`update public.${link.table} set contact_email = $2 where id = $1 and contact_email is null`,
+      [link.id, input.email]);
+    await db.query(
+      `insert into public.client_contact_suggestions (client_id, email, source)
+       select $1, $2, 'link-pagamento' from public.clients where id = $1 and trim(email) = ''
+       on conflict (client_id, email) do nothing`, [clientId, input.email]);
+  }
 }

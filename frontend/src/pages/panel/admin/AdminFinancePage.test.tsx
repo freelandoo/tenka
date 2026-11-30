@@ -14,6 +14,7 @@ vi.mock('../../../features/finance/FinanceLedgerView', () => ({
 }));
 vi.mock('../../../features/finance/financeService', () => ({
   fetchFinanceQueue: vi.fn(), fetchExternalPayments: vi.fn(async () => ({ items: [] })),
+  fetchContactSuggestions: vi.fn(async () => ({ items: [] })),
 }));
 vi.mock('../../../features/finance/FinancePendingView', () => ({
   FinancePendingView: () => <div data-testid="pendencias">Pendências</div>,

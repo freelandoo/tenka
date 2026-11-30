@@ -5,7 +5,7 @@ import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
 import { FinanceQueueAlert } from '../../../features/finance/FinanceQueueAlert';
 import { FinanceLedgerView } from '../../../features/finance/FinanceLedgerView';
 import { FinancePendingView } from '../../../features/finance/FinancePendingView';
-import { fetchExternalPayments } from '../../../features/finance/financeService';
+import { fetchContactSuggestions, fetchExternalPayments } from '../../../features/finance/financeService';
 import { ProjectDrawer } from '../../../features/projects/components/ProjectDrawer';
 import { ProjectFormModal } from '../../../features/projects/components/ProjectFormModal';
 import type { BoardProject } from '../../../features/projects/services/projectsService';
@@ -24,8 +24,9 @@ export default function AdminFinancePage() {
   const [tab, setTab] = useState<'payments' | 'history' | 'pending'>('payments');
   const [pendingCount, setPendingCount] = useState(0);
   useEffect(() => {
-    fetchExternalPayments().then(({ items }) => setPendingCount(
-      new Set(items.map((item) => item.asaas_subscription_id ?? item.asaas_payment_id)).size)).catch(() => {});
+    Promise.all([fetchExternalPayments(), fetchContactSuggestions()]).then(([external, contacts]) => setPendingCount(
+      new Set(external.items.map((item) => item.asaas_subscription_id ?? item.asaas_payment_id)).size
+      + contacts.items.length)).catch(() => {});
   }, []);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });

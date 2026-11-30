@@ -124,7 +124,7 @@ export default function FinancePaymentPage() {
           : !['pending', 'overdue'].includes(payment.status) ? <p role="status">Esta cobrança não está disponível para pagamento.</p>
             : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24 }}>
               {!payment.method && payment.missing?.length ? <div style={{ display: 'grid', gap: 10, width: '100%' }}>
-                <p>Para concluir, complete seus dados. Eles ficam registrados no seu cadastro.</p>
+                <p>Para concluir, complete seus dados. A equipe TENKA confere antes de atualizar seu cadastro.</p>
                 {payment.missing.includes('email') && <label style={{ display: 'grid', gap: 4 }}>E-mail
                   <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
                 {payment.missing.includes('document') && <label style={{ display: 'grid', gap: 4 }}>CPF ou CNPJ

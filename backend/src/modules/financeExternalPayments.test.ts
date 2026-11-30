@@ -104,6 +104,20 @@ describe('cobranças do Asaas fora da Tenka', () => {
   });
 });
 
+describe('e-mail sugerido pelo cliente', () => {
+  it('só entra no cadastro quando a equipe salva', async () => {
+    await state.db.exec(`update clients set email = ''`);
+    const s = await state.db.query<{ id: string }>(
+      `insert into client_contact_suggestions (client_id, email, source) values ($1,'novo@example.com','teste') returning id`, [clientId]);
+    const listed = await app.inject({ url: '/finance/contact-suggestions' });
+    expect(listed.json().items).toHaveLength(1);
+    const saved = await app.inject({ method: 'POST', url: `/finance/contact-suggestions/${s.rows[0]!.id}/save` });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const client = await state.db.query<{ email: string }>('select email from clients');
+    expect(client.rows[0]!.email).toBe('novo@example.com');
+  });
+});
+
 describe('fila do Asaas sem pendência à toa', () => {
   it('avança vencimento defasado mantendo o dia', () => {
     expect(upcomingDueDate('2026-11-10', '2026-11-30')).toBe('2026-12-10');

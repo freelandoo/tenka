@@ -7,7 +7,7 @@ import { asaas, AsaasError } from '../finance/asaas';
 import { followingMonthlyDueDate, nextMonthlyDueDate } from '../finance/dueDate';
 import { centsToReais, createPreapproval, mpConfig } from '../payments/mercadopago';
 import { notificationUrl, SITE_URL } from '../store/checkout';
-import { contactInput, fillMissingClientContact } from '../finance/clientContact';
+import { applyLinkContact, contactInput } from '../finance/clientContact';
 
 const uuid = z.string().uuid();
 const token = z.string().regex(/^[0-9a-f]{48}$/i);
@@ -31,7 +31,7 @@ interface Link {
 const SELECT = `select l.*, l.first_due_date::text as first_due_date,
     ps.project_id, ps.due_day, ps.status as subscription_status,
     ps.hosting_status, p.name as project_name, p.archived_at, p.archive_requested_at,
-    p.client_id, c.name as client_name, c.email as client_email,
+    p.client_id, c.name as client_name, coalesce(nullif(trim(c.email), ''), l.contact_email) as client_email,
     c.phone as client_phone, c.cpf_cnpj, c.asaas_customer_id,
     sp.status as payment_status, sp.payment_url, sp.asaas_payment_id
   from public.finance_subscription_links l
@@ -175,13 +175,6 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       const found = await db.query<Link>(`${SELECT} where l.token = $1 and l.revoked_at is null for update of l`, [parsed.data]);
       const row = found.rows[0];
       if (!row) return 'missing' as const;
-      if (row.client_id && (choice.data.email || choice.data.cpfCnpj)) {
-        if (await fillMissingClientContact(db, row.client_id, choice.data) === 'email-em-uso') {
-          return 'email-used' as const;
-        }
-        if (!row.client_email?.trim()) row.client_email = choice.data.email ?? '';
-        if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) row.cpf_cnpj = choice.data.cpfCnpj ?? '';
-      }
       if (row.method_change_pending) return 'unavailable' as const;
       if (row.allowed_method && row.allowed_method !== choice.data.method) return 'method-locked' as const;
       if (row.archived_at || row.archive_requested_at || row.subscription_status === 'cancelled') return 'unavailable' as const;
@@ -190,6 +183,11 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       const dateCheck = await db.query<{ today: string }>(
         "select timezone('America/Sao_Paulo',now())::date::text as today");
       if (row.first_due_date < dateCheck.rows[0]!.today) return 'past-due' as const;
+      if (row.client_id && (choice.data.email || choice.data.cpfCnpj)) {
+        await applyLinkContact(db, { table: 'finance_subscription_links', id: row.id }, row.client_id, choice.data);
+        if (!row.client_email?.trim()) row.client_email = choice.data.email ?? '';
+        if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) row.cpf_cnpj = choice.data.cpfCnpj ?? '';
+      }
       if (choice.data.method === 'pix' && !(row.cpf_cnpj ?? '').replace(/\D/g,'')) return 'document' as const;
       if (choice.data.method === 'card' && !row.client_email?.trim()) return 'email' as const;
       const duplicate = await db.query(
@@ -219,7 +217,7 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       const errors: Record<string, string> = {
         missing: 'link-invalido', unavailable: 'assinatura-indisponivel',
         'method-locked': 'metodo-ja-escolhido', 'past-due': 'vencimento-inicial-no-passado',
-        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio', 'email-used': 'email-em-uso',
+        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio',
         'already-issued': 'cobranca-ja-emitida',
       };
       return reply.code(selected === 'missing' ? 404 : 409).send({ error: errors[selected] });

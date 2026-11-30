@@ -608,3 +608,9 @@ export const linkExternalPayment = (id: string, clientId: string, projectId: str
 export const createClientFromExternalPayment = (id: string) => externalAction(id, 'create-client');
 export const archiveExternalPayment = (id: string, note: string) => externalAction(id, 'archive', { note });
 export const cancelExternalPayment = (id: string, note: string) => externalAction(id, 'cancel', { note });
+
+export interface ContactSuggestion { id: string; client_id: string; client_name: string; email: string; created_at: string }
+export const fetchContactSuggestions = () =>
+  apiRequest<{ items: ContactSuggestion[] }>('/finance/contact-suggestions');
+export const resolveContactSuggestion = (id: string, action: 'save' | 'discard') =>
+  apiRequest(`/finance/contact-suggestions/${id}/${action}`, { method: 'POST' });

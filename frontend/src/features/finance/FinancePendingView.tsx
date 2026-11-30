@@ -17,6 +17,7 @@ const ERRORS: Record<string, string> = {
   'projeto-de-outro-cliente': 'Este projeto pertence a outro cliente.',
   'pagador-sem-nome': 'O Asaas não informou o nome do pagador. Vincule a um cliente existente.',
   'nada-para-cancelar': 'Não há cobrança em aberto para cancelar.',
+  'email-em-uso': 'Este e-mail já está em outro cadastro.',
 };
 
 /** Uma assinatura externa aparece como um item só; as demais, cobrança a cobrança. */
@@ -38,10 +39,12 @@ export function FinancePendingView({ projects, onCountChange }: {
   const [linking, setLinking] = useState<{ id: string; clientId: string; projectId: string } | null>(null);
   const [dialog, setDialog] = useState<{ kind: 'archive' | 'cancel'; group: Group } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<finance.ContactSuggestion[]>([]);
 
   const load = useCallback(() => {
     finance.fetchExternalPayments().then((data) => setItems(data.items))
       .catch(() => toast('error', 'Não foi possível carregar as pendências.'));
+    finance.fetchContactSuggestions().then((data) => setSuggestions(data.items)).catch(() => {});
   }, [toast]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { fetchClients().then(setClients).catch(() => {}); }, []);
@@ -54,7 +57,8 @@ export function FinancePendingView({ projects, onCountChange }: {
     }
     return [...byKey].map(([key, list]) => ({ key, items: list, main: list[0]! }));
   }, [items]);
-  useEffect(() => { onCountChange?.(groups.length); }, [groups.length, onCountChange]);
+  const count = groups.length + suggestions.length;
+  useEffect(() => { onCountChange?.(count); }, [count, onCountChange]);
 
   const run = async (action: () => Promise<unknown>, done: string) => {
     setBusy(true);
@@ -70,7 +74,19 @@ export function FinancePendingView({ projects, onCountChange }: {
   };
 
   if (!items) return <p className="cart-panel__hint">Carregando pendências…</p>;
-  if (!groups.length) {
+  const suggestionList = suggestions.length > 0 && <section className="cart-panel" style={{ display: 'grid', gap: 8 }}>
+    <h3 className="cart-panel__title">E-mails informados por clientes no link de pagamento</h3>
+    <p className="cart-panel__hint">Já foram usados na cobrança. Salve no cadastro só se reconhecer o e-mail:
+      ele também dá acesso ao portal do cliente.</p>
+    {suggestions.map((s) => <div key={s.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      <span><strong>{s.client_name}</strong> · {s.email}</span>
+      <button type="button" className="panel-btn" disabled={busy}
+        onClick={() => void run(() => finance.resolveContactSuggestion(s.id, 'save'), 'E-mail salvo no cadastro.')}>Salvar no cadastro</button>
+      <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
+        onClick={() => void run(() => finance.resolveContactSuggestion(s.id, 'discard'), 'Sugestão descartada.')}>Descartar</button>
+    </div>)}
+  </section>;
+  if (!groups.length && !suggestions.length) {
     return <section className="cart-panel"><p className="cart-panel__hint">
       Nenhuma pendência. Pagamentos que chegarem ao Asaas sem cobrança da Tenka aparecem aqui.</p></section>;
   }
@@ -78,6 +94,7 @@ export function FinancePendingView({ projects, onCountChange }: {
   return <div style={{ display: 'grid', gap: 14 }}>
     <p className="cart-panel__hint">Pagamentos e cobranças que chegaram ao Asaas sem passar pela Tenka.
       Decida o destino de cada um; o dinheiro recebido já entra no Histórico financeiro.</p>
+    {suggestionList}
     {groups.map((group) => {
       const { main } = group;
       const open = group.items.filter((item) => OPEN.includes(item.provider_status));

@@ -114,7 +114,7 @@ async function link() {
 }
 
 describe('mensalidade no link Tenka', () => {
-  it('o cliente informa no link o e-mail que faltava, sem sobrescrever dado existente', async () => {
+  it('e-mail informado no link vale para a cobrança e vira sugestão para a equipe', async () => {
     await state.db.exec(`update clients set email = '', cpf_cnpj = ''`);
     const key = await link();
     const shown = await app.inject({ url: `/finance/subscription-links/${key}` });
@@ -126,12 +126,13 @@ describe('mensalidade no link Tenka', () => {
       payload: { method: 'card', email: 'Novo@Example.com' } });
     expect(chosen.statusCode, chosen.body).toBe(200);
     expect(state.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ payer_email: 'novo@example.com' }), expect.anything());
-    await state.db.exec(`update clients set email = 'equipe@example.com'`);
-    const { fillMissingClientContact } = await import('../finance/clientContact');
-    const client = await state.db.query<{ id: string }>('select id from clients');
-    await fillMissingClientContact(state.db as never, client.rows[0]!.id, { email: 'outro@example.com' });
-    const saved = await state.db.query<{ email: string }>('select email from clients');
-    expect(saved.rows[0]!.email).toBe('equipe@example.com');
+    // O e-mail vale para a cobrança, mas o cadastro só muda com aprovação da equipe.
+    const client = await state.db.query<{ email: string }>('select email from clients');
+    expect(client.rows[0]!.email).toBe('');
+    const suggestion = await state.db.query<{ email: string }>('select email from client_contact_suggestions');
+    expect(suggestion.rows[0]!.email).toBe('novo@example.com');
+    const again = await app.inject({ url: `/finance/subscription-links/${key}` });
+    expect(again.json().missing).not.toContain('email');
   });
 
   it('troca cartão por Pix após confirmar cancelamento e mantém avisos antigos fora da recorrência nova', async () => {

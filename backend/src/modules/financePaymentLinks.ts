@@ -6,7 +6,7 @@ import { hasAsaas } from '../env';
 import { financeWorker } from '../finance/worker';
 import { queueProjectPaymentOperation } from '../finance/queue';
 import { projectStageDescription } from '../finance/projectStageDescription';
-import { contactInput, fillMissingClientContact } from '../finance/clientContact';
+import { applyLinkContact, contactInput } from '../finance/clientContact';
 import { centsToReais, createPreference, mpConfig } from '../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../store/checkout';
 
@@ -50,7 +50,7 @@ const LINK_SELECT = `select l.id, l.token, l.method, l.checkout_state, l.mp_chec
     pp.due_date::text as due_date, pp.status, pp.sync_status,
     pp.asaas_payment_id, pp.mp_payment_id, pp.payment_url,
     p.financial_plan_status, p.archived_at, p.archive_requested_at,
-    c.name as client_name, c.email as client_email, c.id as client_id,
+    c.name as client_name, coalesce(nullif(trim(c.email), ''), l.contact_email) as client_email, c.id as client_id,
     c.cpf_cnpj as client_cpf_cnpj
   from public.finance_project_payment_links l
   join public.project_payments pp on pp.id = l.project_payment_id
@@ -168,14 +168,6 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
         [token.data]);
       const row = found.rows[0];
       if (!row) return 'missing' as const;
-      if (row.client_id && (choice.data.email || choice.data.cpfCnpj)) {
-        // O cliente completa no próprio link o que faltava no cadastro.
-        if (await fillMissingClientContact(client, row.client_id, choice.data) === 'email-em-uso') {
-          return 'email-used' as const;
-        }
-        if (!row.client_email?.trim()) row.client_email = choice.data.email ?? '';
-        if (!(row.client_cpf_cnpj ?? '').replace(/\D/g, '')) row.client_cpf_cnpj = choice.data.cpfCnpj ?? '';
-      }
       if (!row.due_date) return 'due-date' as const;
       if (!['pending', 'overdue'].includes(row.status) || row.financial_plan_status !== 'active'
         || row.archived_at || row.archive_requested_at) return 'unavailable' as const;
@@ -187,6 +179,12 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
       if (row.method && row.method !== choice.data.method) return 'method-locked' as const;
       if (row.asaas_payment_id && choice.data.method !== 'pix') return 'method-locked' as const;
       if (row.mp_payment_id && choice.data.method !== 'card') return 'method-locked' as const;
+      if (row.client_id && (choice.data.email || choice.data.cpfCnpj)) {
+        // O cliente completa no próprio link o que faltava para esta cobrança.
+        await applyLinkContact(client, { table: 'finance_project_payment_links', id: row.id }, row.client_id, choice.data);
+        if (!row.client_email?.trim()) row.client_email = choice.data.email ?? '';
+        if (!(row.client_cpf_cnpj ?? '').replace(/\D/g, '')) row.client_cpf_cnpj = choice.data.cpfCnpj ?? '';
+      }
       if (choice.data.method === 'pix') {
         if (row.method === 'pix') return row;
         if (!row.client_id || !(row.client_cpf_cnpj ?? '').replace(/\D/g, '')) {
@@ -239,7 +237,7 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
         missing: 'link-invalido', description: 'descricao-cobranca-obrigatoria',
         'due-date': 'vencimento-obrigatorio',
         unavailable: 'pagamento-indisponivel', 'method-locked': 'metodo-ja-escolhido',
-        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio', 'email-used': 'email-em-uso',
+        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio',
         'already-issued': 'cobranca-ja-em-processamento',
         'checkout-uncertain': 'checkout-incerto-revisao-necessaria',
       };

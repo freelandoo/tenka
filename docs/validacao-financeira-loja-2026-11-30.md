@@ -466,7 +466,7 @@ parados e 6 operações esgotadas. Nenhum era falha de cobrança da Tenka.
 - Referência no formato da Tenka sem alvo continua tentando (pode ser
   corrida com a emissão). Assinatura do Asaas só vira externa quando não há
   ativação em andamento.
-- Link de pagamento: quando falta e-mail ou CPF/CNPJ no cadastro, a página
+- Link de pagamento: quando falta e-mail ou CPF/CNPJ no cadastro, a página (revisado: ver abaixo)
   pede o dado e grava no cliente. Só preenche campo vazio; nunca sobrescreve.
 - A migração 0059 devolve os 44 avisos à fila uma vez para serem
   registrados pelo novo fluxo.
@@ -474,3 +474,9 @@ parados e 6 operações esgotadas. Nenhum era falha de cobrança da Tenka.
   R$ 79 e as cobranças de R$ 1.000 e R$ 200 pela aba Pendências (o operador
   autorizou). A assinatura antiga ativa do Asaas, em erro por vencimento
   passado, precisa de nova sincronização manual na gestão da mensalidade.
+- Revisão de segurança: o e-mail do cadastro liga comprador da Loja ao
+  portal do cliente (`store/portal.ts`). Por isso o e-mail informado no link
+  público vale só para aquela cobrança (`contact_email` do link, migração
+  0060) e vira sugestão na aba Pendências; só entra no cadastro quando a
+  equipe salva. O CPF/CNPJ continua preenchendo apenas campo vazio, depois
+  das checagens de disponibilidade do link.
