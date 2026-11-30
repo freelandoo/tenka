@@ -1,0 +1,35 @@
+# Lembretes internos — contratos da etapa 1
+
+Cada configuração é independente: nome, frequência (`daily` ou `weekly`), dias ISO
+(segunda 1 a domingo 7), hora local, fuso IANA, seções e conversa de grupo. Pode
+haver várias configurações, inclusive para o mesmo grupo. Nenhuma é criada ou
+ativada pela migração. A ativação futura exige grupo da instância conectada e
+autorização de administrador. A configuração armazena o ID da conversa, não o
+nome mutável do grupo.
+
+## Indicadores e regras
+
+| Seção | Definição de v1 | Fonte |
+| --- | --- | --- |
+| `agenda` | Tarefas por `day` e `row_key` (`planejamento`/`execucao`); atraso = planejamento com `day` anterior à data local, sem duplicar nas tarefas de hoje. A linha Execução não prova conclusão. | `daily_tasks` |
+| `receivables` | Parcelas e mensalidades com vencimento na data, ainda não pagas/canceladas; distinguir hoje, vencidas e futuras. Para cobrança consolidada de cliente, contar o lote uma vez em vez de somar também as cobranças componentes. | `project_payments`, `subscription_payments`, `client_billing_batches` |
+| `receipts` | Pagamentos confirmados/recebidos. Mostrar separadamente “pagamento ocorrido hoje” (data do pagamento) e “registrado hoje” (momento em que a Tenka recebeu ou gravou a confirmação), quando ambas as datas forem confiáveis. Separar projeto, mensalidade e loja. Não contar criação de cobrança como dinheiro recebido; estorno não entra como recebimento positivo. | pagamentos locais/Asaas e `store_charge_payments` |
+| `costs` | Lançamento único pertence à data `incurred_on`; recorrência pertence à competência, respeitando início, `ends_on`, frequência e `cost_occurrence_exceptions`. “Custo cadastrado hoje” usa `created_at`; “custo mensal previsto” é projeção da competência, não débito efetivo. Guardar o valor apurado em cada resumo para comparar com o próximo dia, indicando alterações de cadastro ou competência sem chamá-las de gasto. | `costs`, `cost_occurrence_exceptions` |
+| `store` | Pedido pago conta uma vez por `store_orders.id` quando passa a `paid`; ciclos recorrentes posteriores são pagamentos, não novas compras. | `store_orders`, `store_charges`, `store_charge_payments` |
+| `weekly_growth` | Comparar semanas fechadas de segunda a domingo, no fuso configurado. Crescimento financeiro v1 = variação dos recebimentos confirmados e não estornados; custos, receita recorrente e projetos concluídos aparecem como linhas separadas, sem virar uma pontuação inventada. Exibir valor anterior, atual e variação; se base anterior for zero, mostrar “sem base de comparação”, nunca porcentagem infinita. | agregados das fontes acima |
+
+Dinheiro em centavos inteiros. Indicadores devem trazer fonte e instante de
+apuração. Zero significa consulta bem-sucedida sem ocorrência; indisponível deve
+ser `null`, nunca zero. Uma falha financeira não pode virar um resumo que afirme
+“R$ 0 recebido”. Dados pessoais e links de pagamento não entram no resumo.
+As consultas da etapa 2 precisam escolher a coluna de data válida para cada
+origem (manual, Asaas, Mercado Pago) e testar reemissão, lote consolidado,
+estorno e conciliação tardia antes de produzir totais. Quando não houver data
+confiável, o indicador fica indisponível em vez de receber uma data presumida.
+
+## Próximas etapas
+
+Etapa 2 implementa consultas, resolução de cobranças consolidadas, snapshot e
+prévia. Etapa 3 cria a configuração no painel. Etapa 4 implementa agendamento,
+entrega e histórico. Etapa 5 acrescenta comparação semanal. Até lá, a tabela é
+passiva: nenhuma rota, worker ou envio foi criado.

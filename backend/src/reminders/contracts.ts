@@ -1,0 +1,42 @@
+import { z } from 'zod';
+
+export const reminderSections = [
+  'agenda', 'receivables', 'receipts', 'costs', 'store', 'weekly_growth',
+] as const;
+export type ReminderSection = (typeof reminderSections)[number];
+
+/** ISO: segunda = 1, domingo = 7. A semana segue o fuso do lembrete. */
+export const reminderDefinitionSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  cadence: z.enum(['daily', 'weekly']),
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7)
+    .refine((days) => new Set(days).size === days.length, 'Dias repetidos.'),
+  localTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  timeZone: z.string().max(100).refine((value) => {
+    try { new Intl.DateTimeFormat('pt-BR', { timeZone: value }); return true; }
+    catch { return false; }
+  }, 'Fuso inválido.'),
+  sectionKeys: z.array(z.enum(reminderSections)).min(1)
+    .refine((keys) => new Set(keys).size === keys.length, 'Seções repetidas.'),
+  targetConversationId: z.string().uuid().nullable(),
+  enabled: z.boolean().default(false),
+}).superRefine((value, ctx) => {
+  if (value.cadence === 'weekly' && value.weekdays.length !== 1) {
+    ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Resumo semanal precisa de um dia.' });
+  }
+  if (value.enabled && !value.targetConversationId) {
+    ctx.addIssue({ code: 'custom', path: ['targetConversationId'], message: 'Escolha um grupo antes de ativar.' });
+  }
+});
+
+export type ReminderDefinitionInput = z.infer<typeof reminderDefinitionSchema>;
+
+export interface ReminderIndicator {
+  key: string;
+  label: string;
+  /** null = fonte indisponível; 0 = fonte consultada sem ocorrências. */
+  value: number | null;
+  unit: 'count' | 'cents' | 'percent';
+  source: 'dailies' | 'finance' | 'costs' | 'store' | 'projects';
+  asOf: string;
+}
