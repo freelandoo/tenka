@@ -1,6 +1,6 @@
-import { getPool } from '../db/pool';
-import { asaas } from './asaas';
-import { onlyDigits } from './clientContact';
+import { getPool } from '../../db/pool';
+import { asaas } from '../asaas';
+import { onlyDigits } from '../clientContact';
 
 /**
  * Cobranças do Asaas que não nasceram na Tenka. Cada aviso atualiza uma linha

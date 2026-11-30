@@ -620,21 +620,23 @@ export const resolveContactSuggestion = (id: string, action: 'save' | 'discard')
 /** O que um pagamento recebido fora da Tenka pode explicar no cadastro do cliente. */
 export interface ReconcileContext {
   paymentDate: string | null;
-  projects: Array<{ id: string; name: string; archived: boolean }>;
+  projects: Array<{ id: string; name: string; archived: boolean; value_cents: number; without_stages: boolean }>;
   openStages: Array<{ id: string; project_id: string; project_name: string; name: string;
     amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
-  openMonths: Array<{ id: string; project_id: string; project_name: string; competence: string;
+  openMonths: Array<{ id: string; project_id: string; project_name: string; competence: string; item_name: string;
     amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
   paidStages: Array<{ id: string; project_id: string; project_name: string; name: string;
     amount_cents: number; paid_on: string | null }>;
-  paidMonths: Array<{ id: string; project_id: string; project_name: string; competence: string;
+  paidMonths: Array<{ id: string; project_id: string; project_name: string; competence: string; item_name: string;
     amount_cents: number; paid_on: string | null }>;
   subscriptions: Array<{ id: string; project_id: string; project_name: string;
-    amount_cents: number; service_name: string }>;
+    amount_cents: number; service_name: string; managed: boolean }>;
 }
 
 export interface ReconcileLine {
-  kind: 'existing' | 'settled' | 'created' | 'other';
+  kind: 'existing' | 'settled' | 'created' | 'service' | 'other';
+  updateSubscription?: boolean; subscriptionDescription?: string;
+  serviceName?: string; frequency?: 'once' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
   projectPaymentId?: string; subscriptionPaymentId?: string;
   subscriptionId?: string; competence?: string; projectId?: string;
   amountCents: number; note?: string;

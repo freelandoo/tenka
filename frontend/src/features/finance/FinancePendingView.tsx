@@ -7,7 +7,8 @@ import { useToast } from '../panel/ToastContext';
 import type { BoardProject } from '../projects/services/projectsService';
 import { ProjectFormModal } from '../projects/components/ProjectFormModal';
 import type { ProfileRow } from '../../lib/supabase/database.types';
-import { ReconcileDialog } from './ReconcileDialog';
+import { ReconcileDialog } from './reconcile/ReconcileDialog';
+import { reconcileMessage } from './reconcile/messages';
 import * as finance from './financeService';
 
 const STATUS: Record<string, string> = {
@@ -212,7 +213,10 @@ export function FinancePendingView({ projects, profiles, onProjectsChanged, onCo
             ? `Entrada de ${formatCurrencyFromCents(result.paidCents)} paga pelo Pix; faltam ${formatCurrencyFromCents(result.remainingCents)}.`
             : 'Projeto criado e Pix conciliado.');
           load(); onProjectsChanged();
-        }).catch(() => setReconciling(origin));
+        }).catch((error: unknown) => {
+          toast('error', reconcileMessage(error, 'A entrada não foi registrada. Concilie pelo painel.'));
+          setReconciling(origin);
+        });
       }} />}
 
     {dialog && <ConfirmDialog

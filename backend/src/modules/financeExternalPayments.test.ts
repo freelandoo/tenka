@@ -27,6 +27,7 @@ vi.mock('../finance/asaas', () => ({
 }));
 
 import { financeExternalPaymentRoutes } from './financeExternalPayments';
+import { clientContactSuggestionRoutes } from './clientContactSuggestions';
 import { recordExternalAsaasPayment } from '../finance/externalPayments';
 import { receiptTotals } from '../finance/receipts';
 import { closeResolvedOperations, upcomingDueDate } from '../finance/worker';
@@ -48,6 +49,7 @@ beforeAll(async () => {
   // Decisões da equipe ficam com autor; é isso que as propaga para os meses seguintes.
   app.addHook('preHandler', async (req: FastifyRequest) => { req.userId = admin.rows[0]!.id; });
   await app.register(financeExternalPaymentRoutes);
+  await app.register(clientContactSuggestionRoutes);
 }, 60_000);
 
 afterAll(async () => { await app.close(); await state.db.close(); });
@@ -234,5 +236,61 @@ describe('projeto criado a partir do Pix', () => {
     expect(item.rows[0]!.resolution).toBe('linked');
     const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
     expect(totals).toMatchObject({ projects: 6000, external: 0, unreconciled: 0 });
+  });
+});
+
+describe('Pix que paga etapa, serviço novo e mensalidade reajustada', () => {
+  it('quita a etapa, cancelada ou não, cria o serviço e reajusta a mensalidade numa conciliação só', async () => {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents,monthly_fee_cents) values ('Site','2099-01-01',$1,30000,6000) returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
+       values ($1,'Etapa 1',3000,'cancelled',1,'2026-11-09','synced'), ($1,'Etapa 2',27000,'pending',2,'2026-11-16','local')
+       returning id`, [projectId]);
+    await state.db.query(`update project_payments set asaas_payment_id = 'pay_cancelada' where id = $1`, [stages.rows[0]!.id]);
+    const sub = await state.db.query<{ id: string }>(
+      `insert into project_subscriptions (project_id, amount_cents, due_day, next_due_date, first_due_date,
+         status, app_managed, hosting_status, service_name, frequency, external_reference)
+       values ($1,6000,9,'2026-12-09','2026-11-09','inactive',false,'legacy','','monthly',$2) returning id`,
+      [projectId, `project-subscription:${projectId}`]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 480, paymentDate: '2026-11-18' }), 'RECEIVED');
+    const context = await app.inject({ url: `/finance/external-payments/pay_pix/context?clientId=${clientId}` });
+    expect(context.json().openStages.map((s: { name: string; issued: boolean }) => [s.name, s.issued]))
+      .toEqual([['Etapa 1', false], ['Etapa 2', false]]);
+    const done = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile', payload: { clientId, lines: [
+      { kind: 'settled', projectPaymentId: stages.rows[0]!.id, amountCents: 3000 },
+      { kind: 'settled', projectPaymentId: stages.rows[1]!.id, amountCents: 27000 },
+      { kind: 'service', projectId, serviceName: 'Domínio', frequency: 'annual', amountCents: 8000 },
+      { kind: 'created', subscriptionId: sub.rows[0]!.id, competence: '2026-11', amountCents: 10000,
+        updateSubscription: true, subscriptionDescription: 'Hospedagem + Google Meu Negócio' },
+    ] } });
+    expect(done.statusCode, done.body).toBe(200);
+    const stage1 = await state.db.query<{ status: string; asaas_payment_id: string | null }>(
+      'select status, asaas_payment_id from project_payments where id = $1', [stages.rows[0]!.id]);
+    expect(stage1.rows[0]).toEqual({ status: 'paid', asaas_payment_id: null });
+    const service = await state.db.query<{ name: string; next_due_date: string; status: string }>(
+      'select name, next_due_date::text, status from client_services');
+    expect(service.rows[0]).toEqual({ name: 'Domínio', next_due_date: '2027-11-18', status: 'active' });
+    const updated = await state.db.query<{ amount_cents: number; service_name: string }>(
+      'select amount_cents, service_name from project_subscriptions where id = $1', [sub.rows[0]!.id]);
+    expect(updated.rows[0]).toEqual({ amount_cents: 10000, service_name: 'Hospedagem + Google Meu Negócio' });
+    const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
+    expect(totals).toMatchObject({ projects: 30000, subscriptions: 18000, external: 0, unreconciled: 0 });
+  });
+});
+
+describe('projeto criado com outro cliente (pessoa pagou, projeto é da empresa)', () => {
+  it('adota o cliente do projeto escolhido e monta entrada e restante', async () => {
+    await recordExternalAsaasPayment({ event_at: '2026-11-23T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
+    const company = await state.db.query<{ id: string }>(`insert into clients(name) values ('Empresa') returning id`);
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Site','2099-01-01',$1,40000) returning id`, [company.rows[0]!.id]);
+    const started = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/start-project',
+      payload: { projectId: project.rows[0]!.id } });
+    expect(started.statusCode, started.body).toBe(200);
+    expect(started.json()).toEqual({ paidCents: 6000, remainingCents: 34000 });
+    const item = await state.db.query<{ client_id: string; resolution: string }>('select client_id, resolution from asaas_external_payments');
+    expect(item.rows[0]).toEqual({ client_id: company.rows[0]!.id, resolution: 'linked' });
   });
 });

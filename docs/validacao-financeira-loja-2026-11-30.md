@@ -510,3 +510,26 @@ etapa e uma mensalidade juntas. Contar o Pix e a baixa duplicava o Recebido.
   arquivado como informação).
 - A migração 0062 devolve para "a conciliar" os Pix que tinham sido apenas
   confirmados antes desta versão (o cliente escolhido é mantido).
+
+## Conciliação: casos mistos e organização do código
+
+- Um Pix pode quitar etapa em aberto, etapa **cancelada no Asaas** (paga por
+  fora), competência de mensalidade (com reajuste do valor daqui pra frente,
+  exceto mensalidade cobrada automaticamente no provedor), **serviço
+  recorrente novo** (ex.: domínio anual, com o próximo vencimento já
+  agendado) e avulso. O valor do Asaas é fixo; as linhas é que fecham com ele.
+- Projeto criado a partir do Pix nasce com Entrada paga e Restante em aberto.
+  O cliente escolhido no formulário passa a ser o do Pix (o CPF pode ser da
+  pessoa e o projeto, da empresa). Projeto com valor e sem etapas ganha, na
+  conciliação, o botão "Entrada paga + restante em aberto".
+
+Organização:
+
+| Camada | Onde | Responsabilidade |
+| --- | --- | --- |
+| Ingestão | `backend/src/finance/externalPayments/ingest.ts` | aviso do Asaas → registro externo, identificação do cliente |
+| Contexto | `.../externalPayments/context.ts` | leitura do que o cliente tem |
+| Regras por linha | `.../externalPayments/lineHandlers.ts` | um tratador por tipo (etapa, mensalidade, competência nova, serviço novo, avulso) |
+| Orquestração | `.../externalPayments/reconcile.ts`, `startProject.ts` | transação, soma fechada, alocações, encerramento |
+| Rotas | `backend/src/modules/financeExternalPayments.ts`, `clientContactSuggestions.ts` | validação e delegação |
+| Tela | `frontend/src/features/finance/reconcile/` | `model.ts` (regras puras), `useReconcile.ts` (estado), componentes |
