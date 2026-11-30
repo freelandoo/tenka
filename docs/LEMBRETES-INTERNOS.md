@@ -38,6 +38,15 @@ projeto/mensalidade ainda não é mostrado: as tabelas atuais não guardam de fo
 uniforme a data da transição para pago. A loja usa a data de atualização do
 pagamento aprovado, que pode refletir conciliação tardia.
 
-Etapa 3 cria a configuração no painel. Etapa 4 implementa agendamento,
-entrega e histórico. Etapa 5 acrescenta comparação semanal. Ainda não existe
-worker ou envio automático para lembretes.
+Etapa 3 criou a lista e o formulário de múltiplos lembretes no Atendimento.
+O administrador pode escolher grupo da conexão atual, dias, hora, fuso e seções;
+salvar, editar, duplicar, pausar e solicitar prévia do diário. `GET/POST
+/internal-reminders`, `PUT /internal-reminders/:id`, `POST
+/internal-reminders/:id/duplicate` e `POST /internal-reminders/:id/pause` são
+administrativos. O servidor confere o JID na lista atual antes de vincular um
+novo grupo. Todos os registros novos, inclusive cópias, começam desativados.
+Não existe endpoint de ativação nesta etapa.
+
+Etapa 4 implementa agendamento, entrega e histórico. Etapa 5 acrescenta a
+comparação semanal; sua configuração já pode ser salva como rascunho, mas ainda
+não tem prévia. Ainda não existe worker ou envio automático para lembretes.

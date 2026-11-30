@@ -6,7 +6,7 @@ export const reminderSections = [
 export type ReminderSection = (typeof reminderSections)[number];
 
 /** ISO: segunda = 1, domingo = 7. A semana segue o fuso do lembrete. */
-export const reminderDefinitionSchema = z.object({
+export const reminderDefinitionBaseSchema = z.object({
   name: z.string().trim().min(1).max(120),
   cadence: z.enum(['daily', 'weekly']),
   weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7)
@@ -20,7 +20,9 @@ export const reminderDefinitionSchema = z.object({
     .refine((keys) => new Set(keys).size === keys.length, 'Seções repetidas.'),
   targetConversationId: z.string().uuid().nullable(),
   enabled: z.boolean().default(false),
-}).superRefine((value, ctx) => {
+});
+
+export const reminderDefinitionSchema = reminderDefinitionBaseSchema.superRefine((value, ctx) => {
   if (value.cadence === 'weekly' && value.weekdays.length !== 1) {
     ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Resumo semanal precisa de um dia.' });
   }
