@@ -523,6 +523,10 @@ function checkoutLink(checkout: { id: string; link?: string }): string {
 async function executeProjectCheckout(operation: Operation): Promise<string> {
   const ctx = await projectCheckoutContext(operation);
   if (ctx.asaas_checkout_id) return ctx.asaas_checkout_id;
+  const linked = await getPool().query<{ method: string | null }>(
+    `select method from public.finance_project_payment_links
+      where project_payment_id = $1 and revoked_at is null`, [operation.project_payment_id]);
+  if (linked.rows[0]) throw new Error('Link Tenka ativo; Checkout anterior não deve ser emitido.');
   if (ctx.checkout_status !== 'queued') {
     throw new Error(`Checkout não pode ser criado no estado ${ctx.checkout_status}.`);
   }
@@ -688,12 +692,18 @@ async function executeProjectPaymentOperation(operation: Operation): Promise<str
   if (operation.kind !== 'create_project_charge') {
     throw new Error('Operação de pagamento de projeto ainda não suportada.');
   }
+  const linked = await getPool().query<{ method: string | null }>(
+    `select method from public.finance_project_payment_links
+      where project_payment_id = $1 and revoked_at is null`, [operation.project_payment_id]);
+  if (linked.rows[0] && linked.rows[0].method !== 'pix') {
+    throw new Error('Link Tenka ativo sem escolha de Pix; cobrança Asaas bloqueada.');
+  }
   // Um projeto arquivado sai da visão financeira. Emitir a cobrança agora
   // mandaria um boleto que ninguém no painel conseguiria ver nem cancelar.
   if (ctx.archived_at || ctx.archive_requested_at) {
     throw new Error('O projeto entrou em arquivamento antes da cobrança sair.');
   }
-  if (ctx.financial_plan_status !== 'active' || ctx.status !== 'pending') {
+  if (ctx.financial_plan_status !== 'active' || !['pending', 'overdue'].includes(ctx.status)) {
     throw new Error('O plano e o pagamento precisam estar ativos e pendentes.');
   }
   if (!ctx.due_date) throw new Error('Defina o vencimento antes de gerar a cobrança.');
@@ -707,13 +717,14 @@ async function executeProjectPaymentOperation(operation: Operation): Promise<str
     value: ctx.amount_cents / 100,
     dueDate,
     externalReference,
-    description: `${ctx.project_name} — ${ctx.name}`.slice(0, 500),
+    description: ctx.description.trim().slice(0, 500),
   };
   const existing = ctx.asaas_payment_id
     ? await asaas.getPayment(ctx.asaas_payment_id)
     : await asaas.findPayment(externalReference);
   let payment = existing;
   if (!payment) {
+    if (!ctx.description.trim()) throw new Error('Descrição da cobrança obrigatória antes de emitir no Asaas.');
     await markBillingCreationAttempt(operation);
     try {
       payment = await asaas.createPayment(input);

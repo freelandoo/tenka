@@ -352,6 +352,7 @@ export interface ProjectPaymentRow {
   virtual?: boolean;
   /** Existe uma versao em edicao que ainda nao substituiu o plano publicado. */
   has_payment_plan_draft?: boolean;
+  has_tenka_link?: boolean;
 }
 
 export interface SubscriptionPaymentRow {

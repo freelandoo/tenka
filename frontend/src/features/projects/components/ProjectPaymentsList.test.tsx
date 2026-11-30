@@ -12,6 +12,7 @@ vi.mock('../../finance/financeService', () => ({
   setDefaultProjectPayment: vi.fn(),
   updateProjectPayment: vi.fn(),
   createProjectCharge: vi.fn(),
+  createProjectPaymentLink: vi.fn(),
   previewConsolidatedProjectCharge: vi.fn(),
   createConsolidatedProjectCharge: vi.fn(),
   createDefaultProjectCharge: vi.fn(),
@@ -27,6 +28,7 @@ const fetchOverview = vi.mocked(finance.fetchFinanceOverview);
 const setDefaultPayment = vi.mocked(finance.setDefaultProjectPayment);
 const updatePayment = vi.mocked(finance.updateProjectPayment);
 const createCharge = vi.mocked(finance.createProjectCharge);
+const createLink = vi.mocked(finance.createProjectPaymentLink);
 const previewConsolidatedCharge = vi.mocked(finance.previewConsolidatedProjectCharge);
 const createConsolidatedCharge = vi.mocked(finance.createConsolidatedProjectCharge);
 const createDefaultCharge = vi.mocked(finance.createDefaultProjectCharge);
@@ -108,6 +110,7 @@ beforeEach(() => {
     totalCents: 250000,
   });
   createCharge.mockResolvedValue({ queued: true, dueDate: '2026-09-20' });
+  createLink.mockResolvedValue({ url: 'https://tenka.test/cobrar/token' });
   createConsolidatedCharge.mockResolvedValue({
     queued: true, batchId: 'batch-1', amountCents: 300000, itemCount: 2,
   });
@@ -173,28 +176,25 @@ describe('ProjectPaymentsList', () => {
     await waitFor(() => expect(setDefaultPayment).toHaveBeenCalledWith('project-1', false, '2026-10-15'));
   });
 
-  it('gera cobrança para pagamento local pendente com vencimento', async () => {
-    fetchOverview.mockResolvedValue(overview([payment()]));
+  it('prepara o link Tenka para uma etapa descrita sem emitir cobrança antes da escolha', async () => {
+    fetchOverview.mockResolvedValue(overview([payment({ description: 'Criação do site' })]));
     render(<ProjectPaymentsList isAdmin />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Gerar cobrança — Site Braslar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar link Tenka — Site Braslar' }));
 
-    await waitFor(() => expect(createCharge).toHaveBeenCalledWith('payment-1'));
+    await waitFor(() => expect(createLink).toHaveBeenCalledWith('payment-1'));
+    expect(createCharge).not.toHaveBeenCalled();
     expect(updatePayment).not.toHaveBeenCalled();
   });
 
-  it('gera Checkout sem exigir vencimento e informa as formas disponíveis', async () => {
+  it('pede descrição antes de oferecer link de uma etapa', async () => {
     fetchOverview.mockResolvedValue(overview([payment({ due_date: null })]));
     render(<ProjectPaymentsList isAdmin />);
-
-    const button = await screen.findByRole('button', { name: 'Gerar cobrança — Site Braslar' });
-    expect(button).toHaveAttribute('title', expect.stringContaining('Pix à vista ou cartão em até 6x'));
-    fireEvent.click(button);
-
-    await waitFor(() => expect(createCharge).toHaveBeenCalledWith('payment-1'));
+    expect(await screen.findByText('Descreva esta etapa no plano antes de cobrar.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copiar link Tenka — Site Braslar' })).toBeNull();
   });
 
-  it('gera o Checkout individual mesmo quando há outras pendências do cliente', async () => {
+  it('prepara o link individual mesmo quando há outras pendências do cliente', async () => {
     previewConsolidatedCharge.mockResolvedValue({
       client: { id: 'client-1', name: 'Braslar', cpfCnpj: '12345678901', hasDocument: true },
       target: { kind: 'project_payment', id: 'payment-1' },
@@ -236,25 +236,26 @@ describe('ProjectPaymentsList', () => {
       ],
       totalCents: 300000,
     });
-    fetchOverview.mockResolvedValue(overview([payment()]));
+    fetchOverview.mockResolvedValue(overview([payment({ description: 'Criação do site' })]));
     render(<ProjectPaymentsList isAdmin />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Gerar cobrança — Site Braslar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar link Tenka — Site Braslar' }));
 
-    await waitFor(() => expect(createCharge).toHaveBeenCalledWith('payment-1'));
+    await waitFor(() => expect(createLink).toHaveBeenCalledWith('payment-1'));
+    expect(createCharge).not.toHaveBeenCalled();
     expect(previewConsolidatedCharge).not.toHaveBeenCalled();
     expect(createConsolidatedCharge).not.toHaveBeenCalled();
   });
 
-  it('materializa o pagamento único e gera a cobrança quando ainda é virtual', async () => {
+  it('não emite cobrança de etapa virtual sem descrição', async () => {
     fetchOverview.mockResolvedValue(overview([
       payment({ id: 'virtual:project-1', virtual: true, due_date: null }),
     ]));
     render(<ProjectPaymentsList isAdmin />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Gerar cobrança — Site Braslar' }));
-
-    await waitFor(() => expect(createDefaultCharge).toHaveBeenCalledWith('project-1'));
+    expect(await screen.findByText('Site Braslar')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gerar cobrança — Site Braslar' })).toBeNull();
+    expect(createDefaultCharge).not.toHaveBeenCalled();
     expect(createCharge).not.toHaveBeenCalled();
   });
 

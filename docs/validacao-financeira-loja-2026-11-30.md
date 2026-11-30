@@ -337,3 +337,28 @@ Automático: <https://docs.asaas.com/docs/diferen%C3%A7a-entre-pix-autom%C3%A1ti
 Mercado Pago documenta Checkout Pro com cartão de crédito/débito e Pix:
 <https://www.mercadopago.com.br/developers/pt/docs/woocommerce/payments-configuration/checkout-pro>.
 Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
+
+## Etapa 2, primeira entrega: cobranças avulsas de projeto
+
+- Para etapas de projeto pendentes com descrição, o Financeiro prepara um link
+  Tenka estável. A página pública mostra item, descrição, valor, vencimento e
+  estado. O cliente escolhe Pix (cobrança Asaas) ou cartão de crédito avulso
+  (Checkout Mercado Pago); o nome do provedor não aparece como opção na página.
+- O link escolhe um único método. A criação de cartão concorrente não repete a
+  preferência; uma resposta incerta do Mercado Pago fica retida para revisão,
+  pois uma preferência duplicada permitiria dois pagamentos. O retorno do
+  navegador não dá baixa. Webhook assinado e conciliação usam o mesmo vínculo
+  `project_payments`; avisos repetidos, valor menor, estorno integral/parcial e
+  baixa anterior por outro meio têm tratamento específico.
+- A emissão automática antiga de Checkout Asaas para novas etapas foi suspensa.
+  Cobranças Asaas já existentes e parcelamentos mantêm os fluxos anteriores.
+  O worker também impede nova emissão de etapa sem descrição.
+- **Ainda falta na etapa 2:** link de mensalidade, Pix por competência e
+  autorização de cartão recorrente Mercado Pago. O Checkout Asaas de hospedagem
+  e o agendador de mensalidades continuam como estavam; não ativar assinatura
+  Mercado Pago por fora da Tenka enquanto essa transição não estiver concluída.
+- Esta entrega foi verificada somente por compilação, checagem de tipos e testes
+  de código: 356 testes do backend e 357 do frontend passaram. Sete testes de
+  integração do backend ficaram pulados por exigirem Postgres isolado. Não houve
+  navegação visual nem cobrança real. Publicação e operação em produção dependem
+  do estado do push/deploy registrado na entrega.

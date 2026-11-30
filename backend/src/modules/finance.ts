@@ -421,6 +421,8 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
                   pp.external_reference, pp.payment_url, pp.bank_slip_url,
                   pp.pix_payload, pp.billing_type, pp.provider_status,
                   pp.sync_status, pp.sync_error, pp.payment_date, pp.provider_event_at,
+                  exists (select 1 from public.finance_project_payment_links l
+                           where l.project_payment_id = pp.id and l.revoked_at is null) as has_tenka_link,
                   exists (select 1 from public.project_payment_plan_drafts d
                            where d.project_id = p.id) as has_payment_plan_draft
              from public.project_payments pp
@@ -434,7 +436,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
                   p.value_cents, true, p.created_at,
                   'stage', null::uuid, null::integer, null::integer, '', null::text,
                   null::text, '', '', '', 'UNDEFINED', null::text, 'local', null::text,
-                  null::date, null::timestamptz,
+                  null::date, null::timestamptz, false,
                   exists (select 1 from public.project_payment_plan_drafts d
                            where d.project_id = p.id)
              from public.projects p
@@ -448,7 +450,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
                 installment_number, installment_count, group_label, asaas_payment_id,
                 external_reference, payment_url, bank_slip_url, pix_payload,
                 billing_type, provider_status, sync_status, sync_error,
-                payment_date, provider_event_at, has_payment_plan_draft
+                payment_date, provider_event_at, has_tenka_link, has_payment_plan_draft
            from listed
           order by case status when 'pending' then 0 when 'draft' then 1 when 'paid' then 2 else 3 end,
                    coalesce(due_date, created_at::date), lower(project_name)
@@ -1490,28 +1492,20 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
             [id],
           );
           for (const payment of eligible.rows) {
-            if (payment.kind === 'installment' && payment.installment_number !== 1) continue;
-            const created = payment.kind === 'stage'
-              ? await queueProjectCheckoutOperation(client, id, payment.id)
-              : await queueProjectPaymentOperation(
+            if (payment.kind === 'stage') continue;
+            if (payment.installment_number !== 1) continue;
+            const created = await queueProjectPaymentOperation(
                 client, id, payment.id, 'create_project_charge',
                 { nativeInstallment: true, installmentGroupId: payment.installment_group_id },
-              );
+            );
             if (created) {
               queuedCount += 1;
-              if (payment.kind === 'installment') {
-                await client.query(
+              await client.query(
                   `update public.project_payments
                       set sync_status = 'queued', sync_error = null
                     where project_id = $1 and installment_group_id = $2`,
                   [id, payment.installment_group_id],
-                );
-              } else {
-                await client.query(
-                  "update public.project_payments set sync_status = 'queued', sync_error = null where id = $1",
-                  [payment.id],
-                );
-              }
+              );
             }
           }
         }
@@ -1624,14 +1618,12 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         && parsed.data.dueDate !== row.due_date;
       if (addedDueDate && row.sync_status === 'local'
         && (parsed.data.status ?? row.status) === 'pending'
-        && row.financial_plan_status === 'active') {
+        && row.financial_plan_status === 'active' && row.kind !== 'stage') {
         if (!hasAsaas) billingIssue = 'asaas-nao-configurado';
         else if (!row.client_id) billingIssue = 'cliente-obrigatorio';
         else if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) billingIssue = 'cpf-cnpj-obrigatorio';
         else {
-          queued = row.kind === 'stage'
-            ? await queueProjectCheckoutOperation(client, row.project_id, id)
-            : await queueProjectPaymentOperation(client, row.project_id, id, 'create_project_charge');
+          queued = await queueProjectPaymentOperation(client, row.project_id, id, 'create_project_charge');
           if (queued) {
             await client.query(
               "update public.project_payments set sync_status = 'queued', sync_error = null where id = $1",
@@ -1699,6 +1691,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       );
       const row = payment.rows[0];
       if (!row) return 'missing' as const;
+      if (row.kind === 'stage') return 'use-tenka-link' as const;
       if (row.archive_requested_at) return 'archiving' as const;
       if (!row.client_id) return 'client' as const;
       if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) return 'document' as const;
@@ -1724,12 +1717,10 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         [id],
       )).rows[0]?.due_date;
       if (!dueDate) throw new Error('Falha ao definir o vencimento da cobrança.');
-      const queued = row.kind === 'stage'
-        ? await queueProjectCheckoutOperation(client, row.project_id, operationPaymentId)
-        : await queueProjectPaymentOperation(
+      const queued = await queueProjectPaymentOperation(
           client, row.project_id, operationPaymentId, 'create_project_charge',
           { nativeInstallment: true, installmentGroupId: row.installment_group_id },
-        );
+      );
       if (queued && row.kind === 'installment') {
         await client.query(
           `update public.project_payments set sync_status = 'queued', sync_error = null
@@ -1748,6 +1739,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       missing: [404, 'pagamento-inexistente'], client: [409, 'cliente-obrigatorio'],
       document: [409, 'cpf-cnpj-obrigatorio'],
       'not-pending': [409, 'pagamento-nao-esta-pendente'],
+      'use-tenka-link': [409, 'use-link-tenka'],
       archiving: [409, 'projeto-em-arquivamento'],
       'installment-plan': [409, 'parcelamento-asaas-incompleto'],
       'correction-required': [409, 'correcao-pendente-no-plano'],
@@ -1815,6 +1807,16 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     const amountCents = selected.reduce((sum, item) => sum + Number(item.amount_cents), 0);
     if (amountCents <= 0) return reply.code(409).send({ error: 'sem-itens-para-cobrar' });
     const result = await withActor(req.userId!, async (client) => {
+      const projectPaymentIds = selected
+        .filter((item) => item.kind === 'project_payment')
+        .map((item) => item.id);
+      if (projectPaymentIds.length) {
+        const linked = await client.query(
+          `select 1 from public.finance_project_payment_links
+            where project_payment_id = any($1::uuid[]) and revoked_at is null limit 1`,
+          [projectPaymentIds]);
+        if (linked.rows[0]) return 'tenka-link-active' as const;
+      }
       const batchId = randomUUID();
       const inserted = await client.query<{ id: string }>(
         `insert into public.client_billing_batches
@@ -1838,9 +1840,6 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
             item.amount_cents, item.asaas_payment_id, item.payment_url],
         );
       }
-      const projectPaymentIds = selected
-        .filter((item) => item.kind === 'project_payment')
-        .map((item) => item.id);
       if (projectPaymentIds.length > 0) {
         await client.query(
           `update public.project_payments
@@ -1869,6 +1868,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       );
       return { batchId, amountCents, itemCount: selected.length };
     });
+    if (result === 'tenka-link-active') return reply.code(409).send({ error: 'link-tenka-ja-ativo' });
     financeWorker.kick();
     return reply.code(202).send({ queued: true, ...result });
   });
@@ -2189,6 +2189,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as { id: string };
     const parsed = defaultPaymentSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
+    if (parsed.data.generateCharge) return reply.code(409).send({ error: 'descreva-no-plano-e-use-link-tenka' });
     try {
       const result = await withActor(req.userId!, async (client) => {
         const project = await client.query<{
@@ -2238,25 +2239,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
             paymentDate: parsed.data.paymentDate ?? null,
           })],
         );
-        let queued = false;
-        let billingIssue: string | null = null;
-        if (!parsed.data.paid && effectiveDueDate) {
-          if (!hasAsaas) billingIssue = 'asaas-nao-configurado';
-          else if (!project.rows[0].client_id) billingIssue = 'cliente-obrigatorio';
-          else if (!(project.rows[0].cpf_cnpj ?? '').replace(/\D/g, '')) {
-            billingIssue = 'cpf-cnpj-obrigatorio';
-          } else {
-            queued = await queueProjectCheckoutOperation(client, id, rows[0].id);
-            if (queued) {
-              await client.query(
-                "update public.project_payments set sync_status = 'queued', sync_error = null where id = $1",
-                [rows[0].id],
-              );
-              rows[0].sync_status = 'queued';
-            }
-          }
-        }
-        return { payment: rows[0], queued, billingIssue, dueDate: effectiveDueDate };
+        return { payment: rows[0], queued: false, billingIssue: null, dueDate: effectiveDueDate };
       });
       if (result === 'missing') return reply.code(404).send({ error: 'projeto-inexistente' });
       if (result === 'has-plan') return reply.code(409).send({ error: 'projeto-ja-possui-plano' });

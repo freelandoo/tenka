@@ -270,6 +270,9 @@ export const updateProjectPayment = (
 export const createProjectCharge = (paymentId: string) =>
   apiRequest<{ queued: true; dueDate: string }>(`/project-payments/${paymentId}/charge`, { method: 'POST' });
 
+export const createProjectPaymentLink = (paymentId: string) =>
+  apiRequest<{ url: string }>(`/project-payments/${paymentId}/tenka-link`, { method: 'POST' });
+
 export type ConsolidatedChargeItem = {
   kind: 'subscription' | 'project_payment';
   id: string;

@@ -21,6 +21,7 @@ import {
   type MpPayment,
   type MpPreapproval,
 } from '../payments/mercadopago';
+import { applyMpProjectPayment } from '../finance/mpProjectPayments';
 import { externalReference, parseExternalReference } from './cart';
 import {
   claimEvent,
@@ -74,7 +75,12 @@ async function chargeForReference(deps: PaymentDeps, ref: unknown): Promise<Char
 export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promise<ApplyResult> {
   const log = deps.log ?? noopLog;
   const charge = await chargeForReference(deps, payment.external_reference);
-  if (!charge) return { ignored: true, reason: 'nao-e-da-loja' };
+  if (!charge) {
+    if (String(payment.external_reference ?? '').startsWith('finance-project:')) {
+      return applyMpProjectPayment(payment);
+    }
+    return { ignored: true, reason: 'nao-e-da-loja' };
+  }
 
   const paymentId = String(payment.id);
   const status = String(payment.status ?? '').toLowerCase();

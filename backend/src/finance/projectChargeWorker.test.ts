@@ -6,6 +6,7 @@ const hoisted = vi.hoisted(() => ({
   clientEmail: 'cliente@example.com',
   clientPhone: '11999999999',
   dueDate: '2026-10-10',
+  description: 'Criação e entrega do site',
   nativeInstallment: false,
   asaas: {
     updateCustomer: vi.fn(),
@@ -42,7 +43,7 @@ vi.mock('../db/pool', () => ({
     }] };
     if (sql.includes('from public.project_payment_checkout_sessions cs')) return { rows: [{
       id: '77777777-7777-4777-8777-777777777777',
-      project_id: 'project-1', project_name: 'Site', name: 'Entrada', description: '',
+      project_id: 'project-1', project_name: 'Site', name: 'Entrada', description: hoisted.description,
       amount_cents: 200_000, due_date: hoisted.dueDate, status: 'pending',
       billing_type: 'UNDEFINED', sync_status: 'queued', external_reference: null,
       asaas_payment_id: null, financial_plan_status: 'active', archived_at: null,
@@ -62,7 +63,7 @@ vi.mock('../db/pool', () => ({
     ] };
     if (sql.includes('from public.project_payments pp')) return { rows: [{
       id: '77777777-7777-4777-8777-777777777777',
-      project_id: 'project-1', project_name: 'Site', name: 'Entrada', description: '',
+      project_id: 'project-1', project_name: 'Site', name: 'Entrada', description: hoisted.description,
       amount_cents: 200_000, due_date: hoisted.dueDate, status: 'pending',
       billing_type: 'PIX', sync_status: 'queued', external_reference: null,
       asaas_payment_id: hoisted.asaasPaymentId, financial_plan_status: 'active', client_id: 'client-1',
@@ -103,6 +104,7 @@ describe('worker de cobranças de projeto', () => {
     hoisted.clientEmail = 'cliente@example.com';
     hoisted.clientPhone = '11999999999';
     hoisted.dueDate = '2026-10-10';
+    hoisted.description = 'Criação e entrega do site';
     hoisted.nativeInstallment = false;
     vi.clearAllMocks();
     hoisted.asaas.updateCustomer.mockResolvedValue({ id: 'cus_1' });
@@ -170,6 +172,13 @@ describe('worker de cobranças de projeto', () => {
     expect(hoisted.queries.some((query) =>
       query.sql.startsWith('update public.project_payments') && query.values.includes('pay_1'),
     )).toBe(true);
+  });
+
+  it('não emite cobrança nova sem descritivo', async () => {
+    hoisted.description = '  ';
+    await expect(executeOperation(operation('create_project_charge')))
+      .rejects.toThrow('Descrição da cobrança obrigatória');
+    expect(hoisted.asaas.createPayment).not.toHaveBeenCalled();
   });
 
   it('cria um único parcelamento nativo e vincula todas as parcelas locais', async () => {

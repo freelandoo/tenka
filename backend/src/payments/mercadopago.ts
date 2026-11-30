@@ -133,6 +133,7 @@ async function call<T = Record<string, unknown>>(
 export interface MpPayment {
   id: number | string;
   status: string;
+  date_approved?: string | null;
   status_detail?: string;
   external_reference?: string | null;
   transaction_amount?: number;

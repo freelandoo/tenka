@@ -48,6 +48,7 @@ export async function queueProjectPaymentOperation(
     | 'receive_project_payment_in_cash',
   requestPayload: Record<string, unknown> = {},
   reason: string | null = null,
+  allowFinanceLink = false,
 ): Promise<boolean> {
   const result = await client.query(
     `insert into public.asaas_operations
@@ -55,13 +56,16 @@ export async function queueProjectPaymentOperation(
         requested_by, request_reason)
      select $1 || ':' || gen_random_uuid()::text, $2, $3, $1, $4::jsonb,
             public.current_user_id(), $5
-      where not exists (
+      where ($6::boolean or $1 not in ('create_project_charge','create_project_checkout')
+        or not exists (select 1 from public.finance_project_payment_links l
+          where l.project_payment_id = $3 and l.revoked_at is null))
+        and not exists (
         select 1 from public.asaas_operations
          where project_payment_id = $3 and kind = $1
            and (status in ('pending', 'processing', 'uncertain')
              or (status = 'failed' and attempts < 5))
       )`,
-    [kind, projectId, projectPaymentId, JSON.stringify(requestPayload), reason],
+    [kind, projectId, projectPaymentId, JSON.stringify(requestPayload), reason, allowFinanceLink],
   );
   return (result.rowCount ?? 0) > 0;
 }

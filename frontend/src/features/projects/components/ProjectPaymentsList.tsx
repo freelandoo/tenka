@@ -342,6 +342,17 @@ export function ProjectPaymentsList({ isAdmin }: ProjectPaymentsListProps) {
     }
   };
 
+  const copyTenkaLink = async (item: ProjectPaymentRow) => {
+    setBusyId(item.id);
+    try {
+      const link = await finance.createProjectPaymentLink(item.id);
+      if (item.due_date) await copyLink(link.url);
+      else toast('success', 'Link preparado. Defina o vencimento antes de copiá-lo.');
+    } catch (caught) {
+      toast('error', caught instanceof Error ? caught.message : 'Não foi possível preparar o link da Tenka.');
+    } finally { setBusyId(null); }
+  };
+
   const renderPaymentActions = (item: ProjectPaymentRow, label: string) => {
     const busy = busyId === item.id;
     const integrated = item.sync_status !== 'local';
@@ -375,13 +386,19 @@ export function ProjectPaymentsList({ isAdmin }: ProjectPaymentsListProps) {
       }
       const chargeTitle = 'Gerar Checkout no Asaas: Pix à vista ou cartão em até 6x.';
       return <span className="project-payments__actions">
-        {item.status === 'pending' && (
+        {['pending', 'overdue'].includes(item.status) && item.kind === 'stage' && !item.virtual
+          && item.description?.trim() && <button type="button" className="panel-iconbtn fees__billing-icon"
+            aria-label={`Copiar link Tenka — ${label}`} title="Copiar link de pagamento da Tenka"
+            disabled={!isAdmin || busy} onClick={() => void copyTenkaLink(item)}><Copy size={14} /></button>}
+        {item.status === 'pending' && item.kind !== 'stage' && (
           <button type="button" className="panel-iconbtn fees__billing-icon"
             aria-label={`Gerar cobrança — ${label}`} title={chargeTitle}
             disabled={!isAdmin || busy} onClick={() => void generateCharge(item)}>
             <ReceiptText size={14} />
           </button>
         )}
+        {['pending', 'overdue'].includes(item.status) && item.kind === 'stage' && !item.virtual && !item.description?.trim()
+          && <small className="finance-warning">Descreva esta etapa no plano antes de cobrar.</small>}
         {item.status === 'pending' && <button type="button" className="panel-iconbtn fees__billing-icon"
           disabled={!isAdmin || busy} aria-label={`Marcar como pago — ${label}`}
           title="Marcar como pago na Tenka; não altera nenhuma cobrança no Asaas."
@@ -389,6 +406,10 @@ export function ProjectPaymentsList({ isAdmin }: ProjectPaymentsListProps) {
       </span>;
     }
     return <span className="project-payments__actions">
+      {item.has_tenka_link && ['pending', 'overdue'].includes(item.status) && <button type="button"
+        className="panel-iconbtn fees__billing-icon" disabled={!isAdmin || busy}
+        aria-label={`Copiar link Tenka — ${label}`} title="Copiar link de pagamento da Tenka"
+        onClick={() => void copyTenkaLink(item)}><Copy size={14} /></button>}
       {item.payment_url && <>
         <a className="panel-iconbtn fees__billing-icon" href={item.payment_url}
           target="_blank" rel="noreferrer" aria-label={`Abrir cobrança — ${label}`} title="Abrir cobrança">
@@ -398,7 +419,7 @@ export function ProjectPaymentsList({ isAdmin }: ProjectPaymentsListProps) {
           aria-label={`Copiar link — ${label}`} title="Copiar link"
           onClick={() => void copyLink(item.payment_url)}><Copy size={14} /></button>
       </>}
-      {item.sync_status === 'failed' && !item.asaas_payment_id && (
+      {item.sync_status === 'failed' && !item.asaas_payment_id && item.kind !== 'stage' && (
         <button type="button" className="panel-iconbtn fees__billing-icon"
           aria-label={`Tentar gerar cobrança novamente — ${label}`}
           title="Tentar gerar novamente: Pix à vista ou cartão em até 6x."

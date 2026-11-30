@@ -45,6 +45,7 @@ const PrecosPage = lazyWithRetry(() => import('./pages/PrecosPage'));
 // /loja: vitrine com cards 3D (o three só baixa no desktop, dentro dela).
 const LojaPage = lazyWithRetry(() => import('./pages/LojaPage'));
 const LojaPedidoPage = lazyWithRetry(() => import('./pages/LojaPedidoPage'));
+const FinancePaymentPage = lazyWithRetry(() => import('./pages/FinancePaymentPage'));
 const LojaPagarPage = lazyWithRetry(() => import('./pages/LojaPagarPage'));
 const LojaClienteLinkPage = lazyWithRetry(() => import('./pages/LojaClienteLinkPage'));
 const LojaConvitePage = lazyWithRetry(() => import('./pages/LojaConvitePage'));
@@ -187,6 +188,7 @@ export default function App() {
           }
         />
         {/* Link de pagamento de um ou mais produtos (gerado no painel, noindex). */}
+        <Route path="/cobrar/:token" element={<Suspense fallback={<TechnologyFallback />}><FinancePaymentPage /></Suspense>} />
         <Route
           path="/loja/pagar"
           element={
