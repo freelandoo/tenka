@@ -19,6 +19,7 @@ import { webhookRoutes } from './modules/webhooks';
 import { meetingRoutes } from './modules/meetings';
 import { financeRoutes } from './modules/finance';
 import { financePaymentLinkRoutes } from './modules/financePaymentLinks';
+import { financeSubscriptionLinkRoutes } from './modules/financeSubscriptionLinks';
 import { cardAuthorizationRoutes } from './modules/cardAuthorizations';
 import { storeReconcileJob, storeRoutes } from './modules/store';
 import { storeAdminRoutes } from './modules/storeAdmin';
@@ -57,6 +58,7 @@ async function main(): Promise<void> {
   await app.register(meetingRoutes);
   await app.register(financeRoutes);
   await app.register(financePaymentLinkRoutes);
+  await app.register(financeSubscriptionLinkRoutes);
   // Link publico de autorizacao financeira; rotas administrativas continuam
   // protegidas por JWT e a tokenizacao real fica bloqueada fora do Sandbox.
   await app.register(cardAuthorizationRoutes);

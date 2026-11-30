@@ -39,6 +39,7 @@ import { AuthError, login } from '../auth/service';
 import { SITE_URL } from '../store/checkout';
 import { readCardFeeBps } from '../db/settings';
 import { reconcileMpProjectPayments } from '../finance/mpProjectPayments';
+import { reconcileMpSubscriptionPayments } from '../finance/mpSubscriptionPayments';
 
 const checkoutSchema = z.object({
   items: z.array(z.string().trim().min(1).max(60)).min(1).max(8),
@@ -333,6 +334,8 @@ export const storeReconcileJob = {
         if (r.changed) app.log.info(r, 'loja.conciliacao');
         const finance = await reconcileMpProjectPayments(mercadoPago);
         if (finance.changed) app.log.info(finance, 'financeiro.mp.conciliacao');
+        const subscriptions = await reconcileMpSubscriptionPayments(mercadoPago);
+        if (subscriptions.changed) app.log.info(subscriptions, 'financeiro.mp.mensalidades');
         const cancelled = await runDueCancels(getPool(), (preId) => mercadoPago.cancelPreapproval(preId));
         if (cancelled) app.log.info({ cancelled }, 'loja.assinaturas.canceladas');
         // Vínculo do portal que falhou no webhook: refaz aqui.

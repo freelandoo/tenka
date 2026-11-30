@@ -22,6 +22,8 @@ import {
   type MpPreapproval,
 } from '../payments/mercadopago';
 import { applyMpProjectPayment } from '../finance/mpProjectPayments';
+import { applyMpSubscriptionAuthorized, applyMpSubscriptionPayment,
+  applyMpSubscriptionPreapproval } from '../finance/mpSubscriptionPayments';
 import { externalReference, parseExternalReference } from './cart';
 import {
   claimEvent,
@@ -79,6 +81,12 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
     if (String(payment.external_reference ?? '').startsWith('finance-project:')) {
       return applyMpProjectPayment(payment);
     }
+    // O webhook da conta MP também recebe pagamentos de outros produtos.
+    // Só consultamos o Financeiro quando a referência identifica a mensalidade.
+    if (String(payment.external_reference ?? '').startsWith('finance-subscription:')
+      && await applyMpSubscriptionPayment(payment)) {
+      return { ok: true, detail: 'mensalidade conciliada' };
+    }
     return { ignored: true, reason: 'nao-e-da-loja' };
   }
 
@@ -121,7 +129,11 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
 
 export async function applyPreapproval(deps: PaymentDeps, pre: MpPreapproval): Promise<ApplyResult> {
   const charge = (await chargeForReference(deps, pre.external_reference)) ?? (await findChargeByProviderRef(deps.db, String(pre.id)));
-  if (!charge || charge.kind !== 'subscription') return { ignored: true, reason: 'nao-e-da-loja' };
+  if (!charge || charge.kind !== 'subscription') {
+    return await applyMpSubscriptionPreapproval(pre)
+      ? { ok: true, detail: 'assinatura financeira conciliada' }
+      : { ignored: true, reason: 'nao-e-da-loja' };
+  }
   const status = String(pre.status ?? '').toLowerCase();
   if (status) await setSubscriptionStatus(deps.db, charge.id, status);
   if (status === 'cancelled') {
@@ -135,7 +147,12 @@ export async function applyPreapproval(deps: PaymentDeps, pre: MpPreapproval): P
 export async function applyAuthorizedPayment(deps: PaymentDeps, ap: MpAuthorizedPayment): Promise<ApplyResult> {
   if (!ap.preapproval_id) return { ignored: true, reason: 'sem-preapproval' };
   const charge = await findChargeByProviderRef(deps.db, String(ap.preapproval_id));
-  if (!charge || charge.kind !== 'subscription') return { ignored: true, reason: 'nao-e-da-loja' };
+  if (!charge || charge.kind !== 'subscription') {
+    const payment = ap.payment?.id ? await deps.mp.getPayment(String(ap.payment.id)) : null;
+    return await applyMpSubscriptionAuthorized(ap, payment)
+      ? { ok: true, detail: 'ciclo financeiro conciliado' }
+      : { ignored: true, reason: 'nao-e-da-loja' };
+  }
 
   const status = String(ap.status ?? '').toLowerCase();
   const paymentId = String(ap.payment?.id ?? ap.id);

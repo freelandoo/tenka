@@ -309,6 +309,47 @@ export function SubscriptionList({
     }
   };
 
+  const createMonthlyLink = async () => {
+    if (!manageProject) return;
+    setManageBusy(true);
+    try {
+      const link = await financeService.createSubscriptionLink(manageProject.id);
+      await copyLink(link.url);
+      setManageFinance(await financeService.fetchProjectFinance(manageProject.id));
+      onChanged();
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Falha ao criar o link da mensalidade.');
+    } finally { setManageBusy(false); }
+  };
+
+  const cancelMonthlyCard = async () => {
+    if (!manageProject) return;
+    const confirmed = window.prompt(`Digite ${manageProject.name} para cancelar a cobrança automática no cartão.`);
+    if (confirmed !== manageProject.name) return;
+    setManageBusy(true);
+    try {
+      await financeService.cancelSubscription(manageProject.id, confirmed);
+      toast('success', 'Cobrança automática cancelada.');
+      setManageFinance(await financeService.fetchProjectFinance(manageProject.id));
+      onChanged();
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Falha ao cancelar a mensalidade.');
+    } finally { setManageBusy(false); }
+  };
+
+  const toggleMonthlyPix = async (activate: boolean) => {
+    if (!manageProject) return;
+    setManageBusy(true);
+    try {
+      await financeService.subscriptionAction(manageProject.id, activate ? 'reactivate' : 'pause');
+      toast('success', activate ? 'Próximas mensalidades reativadas.' : 'Próximas mensalidades pausadas.');
+      setManageFinance(await financeService.fetchProjectFinance(manageProject.id));
+      onChanged();
+    } catch (error) {
+      toast('error', error instanceof Error ? error.message : 'Falha ao alterar a mensalidade.');
+    } finally { setManageBusy(false); }
+  };
+
   const copyAuthorizationLink = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -333,6 +374,8 @@ export function SubscriptionList({
         'mensalidade-nao-configurada': 'Este projeto não tem mensalidade configurada.',
         'cobranca-mensal-sincronizada-deve-ser-registrada-no-asaas':
           'Esta competência tem cobrança no Asaas. Use o botão da cobrança emitida.',
+        'mensalidade-cartao-automatico':
+          'Esta mensalidade está no cartão automático. Cancele a recorrência antes de registrar um pagamento por fora.',
       };
       toast('error', friendly[code] ?? (code || 'Falha ao registrar o pagamento recebido.'));
     } finally {
@@ -620,6 +663,52 @@ export function SubscriptionList({
             ) : manageFinance?.subscription ? (
               (() => {
                 const subscription = manageFinance.subscription;
+                const monthlyLink = manageFinance.subscriptionLink;
+                const priorCheckout = manageFinance.hostingCheckout;
+                const hasOldCheckout = Boolean(priorCheckout &&
+                  ['queued', 'active', 'uncertain', 'paid'].includes(priorCheckout.status));
+                const tenkaFlow = Boolean(monthlyLink || (!hasOldCheckout
+                  && !subscription.asaas_subscription_id
+                  && (subscription.hosting_status !== 'legacy' || subscription.status !== 'active')));
+                if (tenkaFlow) return <>
+                  <div>
+                    <p className="panel-eyebrow">Mensalidade · {manageProject.name}</p>
+                    <h2 id="subscription-status-title">{monthlyLink?.method === 'card' && subscription.status === 'active'
+                      ? 'Cartão autorizado' : monthlyLink?.method === 'pix'
+                        ? 'Pix mensal ativo' : 'Link da mensalidade'}</h2>
+                  </div>
+                  <div className="subscription-confirm__impact">
+                    <strong>{subscription.service_name || 'Descrição pendente'}</strong>
+                    <p>{formatCurrencyFromCents(subscription.amount_cents)} por mês.
+                      Primeiro vencimento: {formatDateLabel(monthlyLink?.first_due_date
+                        ?? subscription.first_due_date ?? subscription.next_due_date)}.</p>
+                    <p>O cliente escolhe Pix ou cartão de crédito com cobrança automática no link da TENKA.
+                      Cada pagamento confirmado entra no histórico da competência correspondente.</p>
+                  </div>
+                  {!manageProject.finalized_at && subscription.hosting_status !== 'legacy'
+                    ? <p role="status">O link fica disponível depois da entrega do projeto.</p>
+                    : subscription.status === 'cancelled' && !monthlyLink
+                      ? <p role="status">Esta mensalidade foi cancelada. Uma nova contratação requer revisão do contrato.</p>
+                    : monthlyLink ? <div className="subscription-confirm__actions">
+                      <a className="panel-btn panel-btn--primary" href={monthlyLink.url} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Abrir link TENKA</a>
+                      <button type="button" className="panel-btn panel-btn--ghost" onClick={() => void copyLink(monthlyLink.url)}><Copy size={14} /> Copiar link</button>
+                    </div> : <button type="button" className="panel-btn panel-btn--primary"
+                      disabled={manageBusy || !subscription.service_name?.trim()}
+                      onClick={() => void createMonthlyLink()}>Criar e copiar link da mensalidade</button>}
+                  {monthlyLink?.checkout_state === 'uncertain' &&
+                    <p className="finance-warning" role="alert">A criação da cobrança precisa de revisão antes de outro envio.</p>}
+                  {monthlyLink?.method === 'card' && monthlyLink.mp_preapproval_id &&
+                    <button type="button" className="panel-btn panel-btn--danger" disabled={manageBusy}
+                      onClick={() => void cancelMonthlyCard()}>Cancelar cobrança automática</button>}
+                  {monthlyLink?.method === 'pix' && ['active', 'inactive'].includes(subscription.status) &&
+                    <button type="button" className="panel-btn panel-btn--ghost" disabled={manageBusy}
+                      onClick={() => void toggleMonthlyPix(subscription.status !== 'active')}>
+                      {subscription.status === 'active' ? 'Pausar próximas cobranças' : 'Reativar próximas cobranças'}
+                    </button>}
+                  <div className="subscription-confirm__actions">
+                    <button type="button" className="panel-btn panel-btn--ghost" onClick={() => setManageProject(null)}>Fechar</button>
+                  </div>
+                </>;
                 if (subscription.hosting_status && subscription.hosting_status !== 'legacy') {
                   const checkout = manageFinance.hostingCheckout;
                   const labels: Record<string, string> = {
@@ -633,18 +722,14 @@ export function SubscriptionList({
                     cancelled: 'Hospedagem cancelada',
                     error: 'Atenção necessária',
                   };
-                  const canRegenerate = Boolean(manageProject.finalized_at
-                    && ['pending_delivery', 'checkout_expired', 'checkout_cancelled', 'cancelled', 'error']
-                      .includes(subscription.hosting_status)
-                    && (!checkout || ['failed', 'expired', 'cancelled'].includes(checkout.status)));
                   return <>
                     <div>
                       <p className="panel-eyebrow">Hospedagem · {manageProject.name}</p>
                       <h2 id="subscription-status-title">{labels[subscription.hosting_status] ?? subscription.hosting_status}</h2>
                     </div>
                     <div className="subscription-confirm__impact">
-                      <strong>Novo fluxo de autorização</strong>
-                      <p>A hospedagem é contratada junto com o projeto, mas a recorrência só é autorizada pelo cliente no Checkout do Asaas depois da entrega.</p>
+                      <strong>Checkout já emitido</strong>
+                      <p>Este contrato segue o Checkout emitido antes da mudança para o link da TENKA.</p>
                       <p>Primeiro vencimento: {subscription.delivery_triggered_at
                         ? formatDateLabel(subscription.first_due_date ?? subscription.next_due_date)
                         : 'um mês após a entrega real'}.</p>
@@ -666,17 +751,6 @@ export function SubscriptionList({
                           .finally(() => setManageBusy(false));
                       }}><Trash2 size={14} /> Cancelar Checkout</button>}
                     </div>}
-                    {canRegenerate && <button type="button" className="panel-btn panel-btn--primary" disabled={manageBusy} onClick={() => {
-                      setManageBusy(true);
-                      void financeService.regenerateHostingCheckout(manageProject.id)
-                        .then(() => {
-                          toast('success', 'Novo Checkout enviado para criação.');
-                          setManageProject(null);
-                          onChanged();
-                        })
-                        .catch((error: unknown) => toast('error', error instanceof Error ? error.message : 'Falha ao gerar o Checkout.'))
-                        .finally(() => setManageBusy(false));
-                    }}>Gerar novo Checkout</button>}
                     <div className="subscription-confirm__actions">
                       <button type="button" className="panel-btn panel-btn--ghost" disabled={manageBusy} onClick={() => setManageProject(null)}>Fechar</button>
                     </div>

@@ -367,7 +367,10 @@ export interface SubscriptionPaymentRow {
   billing_type: string | null;
   provider_status: string | null;
   paid_at: string | null;
-  source: 'asaas' | 'manual';
+  source: 'asaas' | 'manual' | 'mercadopago';
+  mp_authorized_payment_id?: string | null;
+  mp_payment_id?: string | null;
+  mp_preapproval_id?: string | null;
   payment_date: string | null;
   received_at?: string | null;
   credit_date: string | null;

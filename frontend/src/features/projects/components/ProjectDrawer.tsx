@@ -108,7 +108,7 @@ export function ProjectDrawer({
       };
       toast(finalizeResult?.checkoutIssue ? 'error' : 'success', action === 'finalize'
         ? finalizeResult?.checkoutIssue
-          ? `Projeto entregue, mas o Checkout da hospedagem não foi gerado: ${checkoutIssue[finalizeResult.checkoutIssue] ?? finalizeResult.checkoutIssue}.`
+          ? `Projeto entregue. Para gerar o link da mensalidade, ${checkoutIssue[finalizeResult.checkoutIssue] ?? finalizeResult.checkoutIssue}.`
           : finalizeResult?.checkoutSessionId
             ? `Projeto "${project.name}" entregue. O Checkout da hospedagem está sendo preparado.`
             : `Projeto "${project.name}" entregue.`
@@ -125,17 +125,16 @@ export function ProjectDrawer({
     }
   };
 
-  const regenerateHostingCheckout = async () => {
+  const createMonthlyLink = async () => {
     setBusy(true);
     try {
-      await financeService.regenerateHostingCheckout(project.id);
-      toast('success', 'Novo Checkout da hospedagem enviado para criação.');
+      const link = await financeService.createSubscriptionLink(project.id);
+      await navigator.clipboard.writeText(link.url);
+      toast('success', 'Link da mensalidade copiado.');
       await loadFinance();
     } catch (error) {
-      toast('error', error instanceof Error ? error.message : 'Falha ao gerar o Checkout.');
-    } finally {
-      setBusy(false);
-    }
+      toast('error', error instanceof Error ? error.message : 'Falha ao criar o link da mensalidade.');
+    } finally { setBusy(false); }
   };
 
   const cancelHostingCheckout = async () => {
@@ -164,15 +163,15 @@ export function ProjectDrawer({
     }
   };
 
-  const hostingStatus = finance?.subscription?.hosting_status;
   const storedRecurringDueDay = finance?.subscription?.due_day ?? project.due_day;
   const displayedRecurringBilling = recurringBilling ?? (storedRecurringDueDay
     ? { dueDay: storedRecurringDueDay, billingType: 'CREDIT_CARD' as const }
     : null);
-  const canRegenerateCheckout = Boolean(project.finalized_at && hostingStatus
-    && ['pending_delivery', 'checkout_expired', 'checkout_cancelled', 'cancelled', 'error']
-      .includes(hostingStatus)
-    && (!finance?.hostingCheckout
+  const canCreateMonthlyLink = Boolean(project.finalized_at && finance?.subscription
+    && !finance.subscriptionLink && !finance.subscription.asaas_subscription_id
+    && ['inactive', 'draft'].includes(finance.subscription.status)
+    && finance.subscription.service_name?.trim()
+    && (!finance.hostingCheckout
       || ['failed', 'cancelled', 'expired'].includes(finance.hostingCheckout.status)));
 
   const requestLifecycle = (action: 'finalize' | 'archive') => {
@@ -426,15 +425,27 @@ export function ProjectDrawer({
             <RecurringBillingDueDay billing={displayedRecurringBilling} />
           </>}
         </dl>
-        {isAdmin && finance?.subscription && (finance.hostingCheckout?.checkout_url || canRegenerateCheckout || finance.hostingCheckout?.sync_error) && <div className="project-drawer__subscription">
+        {isAdmin && finance?.subscription && (finance.subscriptionLink || canCreateMonthlyLink || !finance.subscription.service_name?.trim() || finance.hostingCheckout?.checkout_url || finance.hostingCheckout?.sync_error) && <div className="project-drawer__subscription">
+          {!finance.subscription.service_name?.trim() && !finance.subscriptionLink && <div>
+            <small>Descreva a mensalidade antes de gerar o link para o cliente.</small>
+            <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+              onClick={() => onEdit(project)}><Pencil size={14} /> Preencher descrição</button>
+          </div>}
+          {finance.subscriptionLink && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <a className="panel-btn panel-btn--sm" href={finance.subscriptionLink.url} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Abrir link TENKA</a>
+            <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+              onClick={() => void navigator.clipboard.writeText(finance.subscriptionLink!.url).then(
+                () => toast('success', 'Link da mensalidade copiado.'),
+                () => toast('error', 'Não foi possível copiar o link.'),
+              )}><Copy size={14} /> Copiar link</button>
+          </div>}
+          {canCreateMonthlyLink && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+            disabled={busy} onClick={() => void createMonthlyLink()}>Criar e copiar link da mensalidade</button>}
           {finance.hostingCheckout?.checkout_url && ['active', 'paid'].includes(finance.hostingCheckout.status) && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <a className="panel-btn panel-btn--sm" href={finance.hostingCheckout.checkout_url} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Abrir Checkout</a>
             <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={() => void copyCheckoutLink()}><Copy size={14} /> Copiar link</button>
             {finance.hostingCheckout.status === 'active' && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void cancelHostingCheckout()}><X size={14} /> Cancelar Checkout</button>}
           </div>}
-          {canRegenerateCheckout && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void regenerateHostingCheckout()}>
-            <RotateCcw size={14} /> Gerar novo Checkout
-          </button>}
           {finance.hostingCheckout?.sync_error && <small className="panel-field__error">{finance.hostingCheckout.sync_error}</small>}
         </div>}
       </section>

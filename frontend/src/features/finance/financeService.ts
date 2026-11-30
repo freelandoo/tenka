@@ -79,6 +79,9 @@ export interface ProjectFinance {
   projectPayments: ProjectPaymentRow[];
   subscriptionPayments: SubscriptionPaymentRow[];
   hostingCheckout?: HostingCheckoutSession | null;
+  subscriptionLink?: { url: string; method: 'pix' | 'card' | null;
+    checkout_state: 'open' | 'creating' | 'ready' | 'uncertain';
+    first_due_date: string; description: string; mp_preapproval_id: string | null } | null;
   paymentPlanDraft: PaymentPlanDraft | null;
 }
 
@@ -160,10 +163,8 @@ export const classifyHistoricalReview = (
 export const fetchProjectFinance = (projectId: string) =>
   apiRequest<ProjectFinance>(`/projects/${projectId}/finance`);
 
-export const regenerateHostingCheckout = (projectId: string) =>
-  apiRequest<{ queued: boolean; checkoutSessionId: string }>(
-    `/projects/${projectId}/hosting-checkout`, { method: 'POST' },
-  );
+export const createSubscriptionLink = (projectId: string) =>
+  apiRequest<{ url: string }>(`/projects/${projectId}/subscription/tenka-link`, { method: 'POST' });
 
 export const cancelHostingCheckout = (projectId: string, reason: string) =>
   apiRequest<{ cancelled: true }>(`/projects/${projectId}/hosting-checkout/cancel`, {

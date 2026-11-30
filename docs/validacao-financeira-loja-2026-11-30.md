@@ -356,12 +356,24 @@ Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
 - A emissão automática antiga de Checkout Asaas para novas etapas foi suspensa.
   Cobranças Asaas já existentes e parcelamentos mantêm os fluxos anteriores.
   O worker usa o mesmo descritivo derivado no link e na cobrança Pix.
-- **Ainda falta na etapa 2:** link de mensalidade, Pix por competência e
-  autorização de cartão recorrente Mercado Pago. O Checkout Asaas de hospedagem
-  e o agendador de mensalidades continuam como estavam; não ativar assinatura
-  Mercado Pago por fora da Tenka enquanto essa transição não estiver concluída.
-- Esta entrega foi verificada somente por compilação, checagem de tipos e testes
-  de código: 356 testes do backend e 357 do frontend passaram. Sete testes de
-  integração do backend ficaram pulados por exigirem Postgres isolado. Não houve
-  navegação visual nem cobrança real. Publicação e operação em produção dependem
-  do estado do push/deploy registrado na entrega.
+- **Etapa 2, mensalidades:** após a entrega, a Tenka cria um link próprio com
+  descritivo e primeiro vencimento. O cliente escolhe Pix ou cartão de crédito
+  com cobrança automática. A primeira cobrança Pix é individual no Asaas e o
+  agendador avança para a competência seguinte; cartão autoriza uma assinatura
+  Mercado Pago e cada pagamento autorizado alimenta `subscription_payments`.
+  O retorno do navegador não confirma pagamento. Webhook assinado e conciliação
+  consultam o provedor. A escolha é travada para impedir emissões concorrentes.
+- Novos projetos entregues não criam Checkout Asaas de hospedagem. Contratos e
+  Checkouts Asaas já emitidos continuam no fluxo anterior. Links novos recusam
+  assinatura Asaas, fatura, lote ou Checkout em aberto na mesma competência.
+  Edição de cliente, descrição ou vencimento do contrato vinculado ao link fica
+  bloqueada para preservar a cobrança que o cliente recebeu.
+- Cancelar cartão no painel cancela a assinatura no provedor antes de encerrar
+  a recorrência local. Arquivar um projeto com assinatura MP ativa exige esse
+  cancelamento. Pagamento duplicado ou de valor divergente é retido em
+  `finance_subscription_payment_conflicts` para revisão, sem somar duas receitas.
+- Testes de código e migração PGlite cobrem link estável, descrição obrigatória,
+  Pix único, autorização MP, competência, estorno e bloqueio de duplicata. A
+  validação visual foi dispensada pelo operador; não houve cobrança real nem
+  teste de ponta a ponta em conta dos provedores. A transição dos contratos
+  ativos de um método para outro continua na etapa 4.

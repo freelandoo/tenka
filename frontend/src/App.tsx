@@ -189,6 +189,7 @@ export default function App() {
         />
         {/* Link de pagamento de um ou mais produtos (gerado no painel, noindex). */}
         <Route path="/cobrar/:token" element={<Suspense fallback={<TechnologyFallback />}><FinancePaymentPage /></Suspense>} />
+        <Route path="/mensalidade/:token" element={<Suspense fallback={<TechnologyFallback />}><FinancePaymentPage /></Suspense>} />
         <Route
           path="/loja/pagar"
           element={

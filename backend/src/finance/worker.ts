@@ -1736,7 +1736,13 @@ async function processSubscriptionPaymentWebhook(
        from public.subscription_payments where asaas_payment_id = $1`,
     [String(payment.id)],
   );
-  if (!payment.subscription && !exactPayment.rows[0]) {
+  const pixLinkId = /^finance-subscription-pix:([0-9a-f-]{36})$/i.exec(
+    String(payment.externalReference ?? ''))?.[1] ?? null;
+  const pixLink = pixLinkId ? await getPool().query<{ subscription_id: string; project_id: string }>(
+    `select l.subscription_id, ps.project_id from public.finance_subscription_links l
+      join public.project_subscriptions ps on ps.id = l.subscription_id
+      where l.id::text = $1 and l.method = 'pix'`, [pixLinkId]) : { rows: [] };
+  if (!payment.subscription && !exactPayment.rows[0] && !pixLink.rows[0]) {
     throw new WebhookNeedsReviewError('Cobrança sem referência de assinatura reconhecida.');
   }
   const status = paymentStatus(providerStatus);
@@ -1771,7 +1777,8 @@ async function processSubscriptionPaymentWebhook(
   if (!dueDate) throw new WebhookNeedsReviewError('Cobrança sem vencimento reconhecido.');
   let linked = exactPayment.rows[0]
     ? { id: exactPayment.rows[0].subscription_id, project_id: exactPayment.rows[0].project_id }
-    : null;
+    : pixLink.rows[0] ? { id: pixLink.rows[0].subscription_id,
+      project_id: pixLink.rows[0].project_id } : null;
   if (!linked) {
     const subscriptionRef = String(payment.subscription);
     const subscription = await getPool().query<{ id: string; project_id: string }>(
@@ -2292,7 +2299,7 @@ async function processWebhook(event: WebhookEvent): Promise<void> {
               externalReference || `project-payment:${projectByProviderId.rows[0].id}`,
               providerStatus,
             );
-          } else if (payment.subscription || (await getPool().query(
+          } else if (payment.subscription || externalReference.startsWith('finance-subscription-pix:') || (await getPool().query(
             'select 1 from public.subscription_payments where asaas_payment_id = $1',
             [String(payment.id)],
           )).rows[0]) {

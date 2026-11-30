@@ -1,6 +1,4 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { PoolClient } from 'pg';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getPool, withActor } from '../db/pool';
 import { staffOnly, adminOnly } from '../auth/middleware';
@@ -17,12 +15,10 @@ import { hasAsaas } from '../env';
 import { financeWorker } from '../finance/worker';
 import { firstHostingDueDate } from '../finance/dueDate';
 import { centralDueOnOrAfter } from '../finance/clientRecurringBilling';
-import { hostingCheckoutReference } from '../finance/hostingCheckout';
 import { blocksClientChange, clientChangeMessage } from '../finance/clientChange';
 import { projectValueChangeError } from '../finance/projectValueChange';
 import {
   queueProjectPaymentOperation,
-  queueHostingCheckoutOperation,
   queueSubscriptionOperation,
   queueSubscriptionPaymentOperation,
 } from '../finance/queue';
@@ -99,42 +95,6 @@ const projectLifecycleSchema = z.object({
 
 function isAdmin(req: FastifyRequest): boolean {
   return req.profile?.role === 'admin';
-}
-
-async function createHostingCheckoutSession(
-  client: PoolClient,
-  projectId: string,
-  subscriptionId: string,
-  amountCents: number,
-  firstDueDate: string,
-  actorId: string,
-): Promise<{ id: string; queued: boolean }> {
-  const sessionId = randomUUID();
-  const inserted = await client.query<{ id: string }>(
-    `insert into public.asaas_checkout_sessions
-       (id, project_id, subscription_id, amount_cents, first_due_date,
-        external_reference, created_by)
-     values ($1,$2,$3,$4,$5::date,$6,$7)
-     on conflict (project_id, purpose)
-       where status in ('queued','active','uncertain') do nothing
-     returning id`,
-    [sessionId, projectId, subscriptionId, amountCents, firstDueDate,
-      hostingCheckoutReference(projectId, sessionId), actorId],
-  );
-  const checkoutId = inserted.rows[0]?.id ?? (await client.query<{ id: string }>(
-    `select id from public.asaas_checkout_sessions
-      where project_id = $1 and purpose = 'hosting'
-        and status in ('queued','active','uncertain')
-      order by created_at desc limit 1`,
-    [projectId],
-  )).rows[0]?.id;
-  if (!checkoutId) throw new Error('Falha ao preparar o Checkout da hospedagem.');
-  const queued = inserted.rows[0]
-    ? await queueHostingCheckoutOperation(
-      client, projectId, checkoutId, 'Checkout recorrente após a entrega do projeto',
-    )
-    : false;
-  return { id: checkoutId, queued };
 }
 
 /** Garante que o usuário enxerga o projeto (admin ou atribuído). */
@@ -384,6 +344,11 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       if (row.archive_requested_at) return 'archiving' as const;
       const amountCents = Number(row.subscription_amount_cents ?? row.monthly_fee_cents);
       if (!Number.isInteger(amountCents) || amountCents <= 0) return 'no-subscription' as const;
+      const automaticCard = row.subscription_id ? await client.query(
+        `select 1 from public.finance_subscription_links
+          where subscription_id = $1 and method = 'card' and revoked_at is null limit 1`,
+        [row.subscription_id]) : { rows: [] };
+      if (automaticCard.rows[0]) return 'automatic-card' as const;
 
       const competenceDate = `${parsed.data.competence}-01`;
       const existing = await client.query<{
@@ -520,6 +485,10 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
     if (result === 'missing') return reply.code(404).send({ error: 'projeto-inexistente' });
     if (result === 'archiving') return reply.code(409).send({ error: 'projeto-em-arquivamento' });
     if (result === 'no-subscription') return reply.code(409).send({ error: 'mensalidade-nao-configurada' });
+    if (result === 'automatic-card') return reply.code(409).send({
+      error: 'mensalidade-cartao-automatico',
+      message: 'Esta mensalidade é confirmada pelo cartão; registre ajustes após cancelar a recorrência.',
+    });
     if (result === 'already-paid') return reply.code(409).send({ error: 'mensalidade-ja-paga' });
     if (result === 'asaas-open') return reply.code(409).send({
       error: 'cobranca-mensal-sincronizada-deve-ser-registrada-no-asaas',
@@ -786,6 +755,11 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
           const before = current.rows[0]?.client_id ?? null;
           const after = (body.client_id as string | null) ?? null;
           if (current.rows[0] && before !== after) {
+            const linked = await client.query(
+              `select 1 from public.finance_subscription_links l
+                join public.project_subscriptions ps on ps.id = l.subscription_id
+               where ps.project_id = $1 and l.revoked_at is null limit 1`, [id]);
+            if (linked.rows[0]) return 'tenka-link-active' as const;
             const [subscription, charges, checkout] = await Promise.all([
               client.query<{ status: string; asaas_subscription_id: string | null }>(
                 `select status, asaas_subscription_id
@@ -819,9 +793,17 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
           }
         }
         if (description) {
-          const currentDescription = await client.query<{ service_name: string }>(
-            `select service_name from public.project_subscriptions where project_id = $1 for update`, [id]);
+          const currentDescription = await client.query<{ service_name: string; linked: boolean }>(
+            `select ps.service_name, exists (
+               select 1 from public.finance_subscription_links l
+                where l.subscription_id = ps.id and l.revoked_at is null
+             ) as linked
+               from public.project_subscriptions ps where ps.project_id = $1 for update`, [id]);
           if (!currentDescription.rows[0]) return 'subscription-missing' as const;
+          if (currentDescription.rows[0].linked
+            && description.data !== currentDescription.rows[0].service_name) {
+            return 'tenka-link-active' as const;
+          }
           if (!description.data && currentDescription.rows[0].service_name.trim()) {
             return 'description-required' as const;
           }
@@ -836,6 +818,10 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
         return null;
       });
       if (blocked) {
+        if (blocked === 'tenka-link-active') {
+          return reply.code(409).send({ error: 'link-tenka-ativo',
+            message: 'Cancele o link da mensalidade antes de trocar cliente ou descrição.' });
+        }
         if (blocked === 'invalid-value') {
           return reply.code(400).send({ error: 'valor-total-invalido' });
         }
@@ -908,6 +894,11 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       const row = project.rows[0];
       if (!row) return 'missing' as const;
       if (row.archive_requested_at) return 'in-progress' as const;
+      const mpLink = row.subscription_id ? await client.query(
+        `select 1 from public.finance_subscription_links
+          where subscription_id = $1 and method = 'card' and revoked_at is null limit 1`,
+        [row.subscription_id]) : { rows: [] };
+      if (mpLink.rows[0]) return 'mp-subscription-active' as const;
       const openCheckout = await client.query(
         `select 1
            from public.asaas_checkout_sessions cs
@@ -994,7 +985,7 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       // Cancelar a assinatura já encerra as cobranças abertas no mesmo worker.
       // Ao pausar (ou ao arquivar uma assinatura já inativa), cada cobrança
       // emitida precisa de seu próprio cancelamento exato.
-      if (action !== 'cancel') for (const charge of openMonthlyCharges.rows) {
+      if (action !== 'cancel' || row.app_managed) for (const charge of openMonthlyCharges.rows) {
         const queued = await queueSubscriptionPaymentOperation(
           client, id, charge.id, 'cancel_subscription_payment', {},
           parsed.data.reason ?? 'Arquivamento do projeto',
@@ -1043,6 +1034,10 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
     });
     if (result === 'missing') return reply.code(404).send({ error: 'projeto-inexistente' });
     if (result === 'in-progress') return reply.code(409).send({ error: 'arquivamento-em-andamento' });
+    if (result === 'mp-subscription-active') return reply.code(409).send({
+      error: 'assinatura-mp-ativa',
+      message: 'Cancele a mensalidade no cartão antes de arquivar o projeto.',
+    });
     if (result === 'action-required') return reply.code(409).send({
       error: 'acao-da-assinatura-obrigatoria',
       message: 'Escolha se a assinatura deve continuar, ser pausada ou ser cancelada.',
@@ -1175,16 +1170,9 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
           );
         }
         if (!row.service_name?.trim()) checkoutIssue = 'descricao-mensalidade-obrigatoria';
-        else if (!hasAsaas) checkoutIssue = 'asaas-nao-configurado';
         else if (!row.client_id) checkoutIssue = 'cliente-obrigatorio';
-        else if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) checkoutIssue = 'cpf-cnpj-obrigatorio';
-        else {
-          const checkout = await createHostingCheckoutSession(
-            client, id, row.subscription_id, Number(row.amount_cents), firstDueDate, req.userId!,
-          );
-          checkoutSessionId = checkout.id;
-          queued = checkout.queued;
-        }
+        // A entrega libera o link Tenka. O cliente escolhe Pix ou cartão nele;
+        // gerar Checkout Asaas aqui criaria uma segunda autorização concorrente.
         await client.query(
           `insert into public.project_activity (project_id, actor_id, action, metadata)
            values ($1,$2,'projeto_entregue',$3::jsonb)`,
@@ -1203,74 +1191,9 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ ok: true, ...result });
   });
 
-  app.post('/projects/:id/hosting-checkout', adminOnly, async (req, reply) => {
-    if (!hasAsaas) return reply.code(503).send({ error: 'asaas-nao-configurado' });
-    const { id } = req.params as { id: string };
-    const result = await withActor(req.userId!, async (client) => {
-      const found = await client.query<{
-        subscription_id: string | null; amount_cents: number | null;
-        first_due_date: string | null; hosting_status: string | null;
-        service_name: string | null;
-        finalized_at: string | null; client_id: string | null; cpf_cnpj: string | null;
-        today: string;
-      }>(
-        `select ps.id as subscription_id, ps.amount_cents, ps.first_due_date,
-                ps.hosting_status, ps.service_name, p.finalized_at, p.client_id, c.cpf_cnpj,
-                timezone('America/Sao_Paulo', now())::date::text as today
-           from public.projects p
-           left join public.project_subscriptions ps on ps.project_id = p.id
-           left join public.clients c on c.id = p.client_id and c.archived_at is null
-          where p.id = $1 for update of p`,
-        [id],
-      );
-      const row = found.rows[0];
-      if (!row) return 'missing' as const;
-      if (!row.finalized_at) return 'not-finalized' as const;
-      if (!row.subscription_id || !row.amount_cents || !row.first_due_date
-          || row.hosting_status === 'legacy') return 'not-contracted' as const;
-      if (!row.service_name?.trim()) return 'description-required' as const;
-      if (!row.client_id) return 'client' as const;
-      if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) return 'document' as const;
-      if (['checkout_pending', 'checkout_uncertain', 'authorized', 'active']
-        .includes(row.hosting_status ?? '')) {
-        return 'already-open' as const;
-      }
-      const firstDueDate = row.hosting_status === 'cancelled' || row.first_due_date < row.today
-        ? firstHostingDueDate(row.today)
-        : row.first_due_date;
-      const checkout = await createHostingCheckoutSession(
-        client, id, row.subscription_id, Number(row.amount_cents),
-        firstDueDate, req.userId!,
-      );
-      await client.query(
-        `update public.project_subscriptions
-            set hosting_status = 'pending_delivery', status = 'inactive',
-                asaas_subscription_id = null, app_managed = false,
-                first_due_date = $2::date, next_due_date = $2::date,
-                due_day = extract(day from $2::date)::int,
-                cancelled_at = null, contracted_at = case
-                  when hosting_status = 'cancelled' then now() else contracted_at end,
-                sync_error = null
-          where id = $1`,
-        [row.subscription_id, firstDueDate],
-      );
-      return checkout;
-    });
-    const errors: Record<string, [number, string]> = {
-      missing: [404, 'projeto-inexistente'],
-      'not-finalized': [409, 'projeto-ainda-nao-entregue'],
-      'not-contracted': [409, 'hospedagem-nao-contratada'],
-      'description-required': [409, 'descricao-mensalidade-obrigatoria'],
-      client: [409, 'cliente-obrigatorio'],
-      document: [409, 'cpf-cnpj-obrigatorio'],
-      'already-open': [409, 'checkout-ou-hospedagem-ja-ativo'],
-    };
-    if (typeof result === 'string') {
-      const [status, error] = errors[result] ?? [409, 'checkout-nao-pode-ser-gerado'];
-      return reply.code(status).send({ error });
-    }
-    if (result.queued) financeWorker.kick();
-    return reply.code(202).send({ queued: result.queued, checkoutSessionId: result.id });
+  app.post('/projects/:id/hosting-checkout', adminOnly, async (_req, reply) => {
+    // Frontends antigos recebem orientação segura durante a transição.
+    return reply.code(409).send({ error: 'use-link-tenka-mensalidade' });
   });
 
   app.post('/projects/:id/reopen', adminOnly, async (req, reply) => {

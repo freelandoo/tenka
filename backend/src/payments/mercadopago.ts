@@ -154,6 +154,8 @@ export interface MpAuthorizedPayment {
   id: number | string;
   status: string;
   preapproval_id?: string;
+  debit_date?: string | null;
+  date_created?: string | null;
   transaction_amount?: number;
   payment?: { id?: number | string; status?: string } | null;
 }
@@ -228,11 +230,19 @@ export function getAuthorizedPayment(id: string) {
 }
 
 export async function searchAuthorizedPayments(preapprovalId: string): Promise<MpAuthorizedPayment[]> {
-  const data = await call<{ results?: MpAuthorizedPayment[] }>(
-    'GET',
-    `/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}`,
-  );
-  return Array.isArray(data.results) ? data.results : [];
+  const all: MpAuthorizedPayment[] = [];
+  const limit = 100;
+  for (let offset = 0; offset < 10_000; offset += limit) {
+    const data = await call<{ results?: MpAuthorizedPayment[];
+      paging?: { total?: number } }>(
+      'GET',
+      `/authorized_payments/search?preapproval_id=${encodeURIComponent(preapprovalId)}&limit=${limit}&offset=${offset}`,
+    );
+    const rows = Array.isArray(data.results) ? data.results : [];
+    all.push(...rows);
+    if (rows.length < limit || (data.paging?.total != null && all.length >= data.paging.total)) break;
+  }
+  return all;
 }
 
 // --------------------------------------------------- assinatura do webhook

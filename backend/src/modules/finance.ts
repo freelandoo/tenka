@@ -20,6 +20,8 @@ import {
   blocksDirectPaidPaymentChange,
 } from '../finance/projectPaymentPolicy';
 import { runReconciliation } from '../finance/reconciliationRun';
+import { SITE_URL } from '../store/checkout';
+import { cancelPreapproval } from '../payments/mercadopago';
 import {
   queueClientBillingBatchOperation,
   queueProjectCheckoutOperation,
@@ -337,6 +339,8 @@ async function consolidatedChargeCandidates(paymentId: string, dueDate: string) 
           and sp.due_date is not null
           and sp.due_date <= tc.due_date
           and sp.status in ('pending','overdue','failed')
+          and not exists (select 1 from public.finance_subscription_links l
+            where l.subscription_id = sp.subscription_id and l.revoked_at is null)
      ),
      project_items as (
        select 'project_payment'::text as kind, pp.id, pp.project_id, p.name as project_name,
@@ -538,7 +542,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/projects/:id/finance', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const [project, subscription, payments, monthly, planDraft, hostingCheckout] = await Promise.all([
+    const [project, subscription, payments, monthly, planDraft, hostingCheckout, subscriptionLink] = await Promise.all([
       getPool().query(
         `select p.*, c.cpf_cnpj, c.asaas_customer_id
            from public.projects p left join public.clients c on c.id = p.client_id
@@ -562,6 +566,12 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         `select * from public.asaas_checkout_sessions
           where project_id = $1 and purpose = 'hosting'
           order by created_at desc limit 1`, [id]),
+      getPool().query(
+        `select l.token, l.method, l.checkout_state, l.first_due_date::text,
+                l.mp_preapproval_id, l.description
+           from public.finance_subscription_links l
+           join public.project_subscriptions ps on ps.id = l.subscription_id
+          where ps.project_id = $1 and l.revoked_at is null limit 1`, [id]),
     ]);
     if (!project.rows[0]) return reply.code(404).send({ error: 'projeto-inexistente' });
     return reply.send({
@@ -572,6 +582,9 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       projectPayments: payments.rows,
       subscriptionPayments: monthly.rows,
       hostingCheckout: hostingCheckout.rows[0] ?? null,
+      subscriptionLink: subscriptionLink.rows[0]
+        ? { ...subscriptionLink.rows[0], url: `${SITE_URL}/mensalidade/${subscriptionLink.rows[0].token}` }
+        : null,
       paymentPlanDraft: planDraft.rows[0]
         ? { payments: planDraft.rows[0].payments, updatedAt: planDraft.rows[0].updated_at }
         : null,
@@ -928,6 +941,12 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           service_name: string;
         }>('select * from public.project_subscriptions where project_id = $1 for update', [id]);
         const previous = previousResult.rows[0] ?? null;
+        if (previous) {
+          const link = await client.query(
+            `select 1 from public.finance_subscription_links
+              where subscription_id = $1 and revoked_at is null limit 1`, [previous.id]);
+          if (link.rows[0]) return 'tenka-link-active' as const;
+        }
         if (parsed.data.activate && !(parsed.data.serviceName ?? previous?.service_name)?.trim()) {
           return 'description-required' as const;
         }
@@ -936,10 +955,11 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           if (parsed.data.activate) return 'hosting-activates-on-delivery' as const;
           await client.query(
             `update public.project_subscriptions
-                set amount_cents = $2, due_day = $3, status = 'inactive',
+                set amount_cents = $2, due_day = $3,
+                    service_name = coalesce($4, service_name), status = 'inactive',
                     hosting_status = 'pending_delivery', cancelled_at = null, sync_error = null
               where project_id = $1`,
-            [id, parsed.data.amountCents, parsed.data.dueDay],
+            [id, parsed.data.amountCents, parsed.data.dueDay, parsed.data.serviceName ?? null],
           );
           await client.query(
             `update public.projects
@@ -1080,6 +1100,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       if (result === 'client-required') return reply.code(409).send({ error: 'cliente-obrigatorio-para-ativacao' });
       if (result === 'document-required') return reply.code(409).send({ error: 'cpf-cnpj-obrigatorio-para-ativacao' });
       if (result === 'description-required') return reply.code(409).send({ error: 'descricao-mensalidade-obrigatoria' });
+      if (result === 'tenka-link-active') return reply.code(409).send({ error: 'link-tenka-ativo' });
       if (result === 'past-start-date') return reply.code(409).send({ error: 'vencimento-inicial-no-passado' });
       if (result === 'current-payment-not-synced') {
         return reply.code(409).send({ error: 'cobranca-atual-nao-sincronizada' });
@@ -1118,6 +1139,10 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           `select id, status, due_day, asaas_subscription_id, app_managed, service_name
              from public.project_subscriptions where project_id = $1 for update`, [id]);
         if (!rows[0]) return null;
+        const mpLink = await client.query(
+          `select 1 from public.finance_subscription_links where subscription_id = $1
+            and method = 'card' and revoked_at is null limit 1`, [rows[0].id]);
+        if (mpLink.rows[0]) return 'mercadopago-managed' as const;
         if (action === 'reactivate' && !rows[0].service_name.trim()) return 'description-required' as const;
         if (rows[0].app_managed) {
           if (action === 'sync') return rows[0];
@@ -1160,6 +1185,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!result) return reply.code(404).send({ error: 'assinatura-inexistente' });
       if (result === 'description-required') return reply.code(409).send({ error: 'descricao-mensalidade-obrigatoria' });
+      if (result === 'mercadopago-managed') return reply.code(409).send({ error: 'assinatura-gerenciada-no-cartao' });
       if (result === 'not-synced') return reply.code(409).send({ error: 'assinatura-nao-sincronizada' });
       financeWorker.kick();
       return reply.code(202).send({ queued: true });
@@ -1167,10 +1193,44 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
   }
 
   app.post('/projects/:id/subscription/cancel', adminOnly, async (req, reply) => {
-    if (!hasAsaas) return reply.code(503).send({ error: 'asaas-nao-configurado' });
     const { id } = req.params as { id: string };
     const parsed = subscriptionCancelSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
+    const mp = await getPool().query<{ id: string; mp_preapproval_id: string | null;
+      subscription_id: string; project_name: string }>(
+      `select l.id, l.mp_preapproval_id, l.subscription_id, p.name as project_name
+         from public.finance_subscription_links l
+         join public.project_subscriptions ps on ps.id = l.subscription_id
+         join public.projects p on p.id = ps.project_id
+        where p.id = $1 and l.method = 'card' and l.revoked_at is null limit 1`, [id]);
+    if (mp.rows[0]) {
+      const link = mp.rows[0];
+      if (parsed.data.confirmation !== link.project_name) {
+        return reply.code(409).send({ error: 'confirmacao-incorreta' });
+      }
+      if (!link.mp_preapproval_id) {
+        return reply.code(409).send({ error: 'assinatura-mp-em-revisao' });
+      }
+      try {
+        await cancelPreapproval(link.mp_preapproval_id);
+        await withActor(req.userId!, async (db) => {
+          await db.query('select id from public.projects where id = $1 for update', [id]);
+          await db.query(
+            `update public.finance_subscription_links set revoked_at = now()
+              where id = $1 and mp_preapproval_id = $2`, [link.id, link.mp_preapproval_id]);
+          await db.query(
+            `update public.project_subscriptions set status = 'cancelled', cancelled_at = now(),
+                hosting_status = case when hosting_status = 'legacy' then hosting_status else 'cancelled' end
+              where id = $1`, [link.subscription_id]);
+          await db.query('update public.projects set subscription_active = false where id = $1', [id]);
+        });
+        return reply.send({ queued: false, cancelled: true });
+      } catch (error) {
+        req.log.error({ err: error, projectId: id }, 'finance.subscription.mp_cancel_failed');
+        return reply.code(502).send({ error: 'cancelamento-mp-nao-confirmado' });
+      }
+    }
+    if (!hasAsaas) return reply.code(503).send({ error: 'asaas-nao-configurado' });
     const result = await withActor(req.userId!, async (client) => {
       await client.query('select id from public.projects where id = $1 for update', [id]);
       const subscription = await client.query<{
@@ -1237,6 +1297,10 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           'update public.projects set monthly_fee_cents = 0, subscription_active = false where id = $1', [id]);
         return updated.rowCount ? 'cleared' as const : 'missing' as const;
       }
+      const activeLink = await client.query(
+        `select 1 from public.finance_subscription_links
+          where subscription_id = $1 and revoked_at is null limit 1`, [row.id]);
+      if (activeLink.rows[0]) return 'tenka-link-active' as const;
       if (row.hosting_status !== 'legacy' && !row.delivery_triggered_at) {
         await client.query(
           `update public.project_subscriptions
@@ -1272,6 +1336,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     });
     if (result === 'missing') return reply.code(404).send({ error: 'projeto-inexistente' });
     if (result === 'asaas') return reply.code(503).send({ error: 'asaas-nao-configurado' });
+    if (result === 'tenka-link-active') return reply.code(409).send({ error: 'link-tenka-ativo' });
     if (result === 'hosting-delivery-locked') {
       return reply.code(409).send({ error: 'hospedagem-ja-entregue' });
     }
@@ -2408,6 +2473,8 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
              from public.project_subscriptions ps
              join public.projects p on p.id = ps.project_id
             where p.client_id = $1
+              and not exists (select 1 from public.finance_subscription_links l
+                where l.subscription_id = ps.id and l.revoked_at is null)
               and not exists (
                 select 1 from public.subscription_payments sp
                  where sp.subscription_id = ps.id
