@@ -44,12 +44,14 @@ describe('configurações de lembretes', () => {
     db = new PGlite();
     await db.exec(`
       create table public.profiles (id uuid primary key);
-      create table public.wa_conversations (id uuid primary key, remote_jid text, push_name text);
+      create table public.wa_conversations (id uuid primary key, instance_id uuid,
+        remote_jid text, push_name text, is_group boolean default true);
       create function public.touch_updated_at() returns trigger language plpgsql as $$
       begin new.updated_at := now(); return new; end $$;
       insert into public.profiles values ('${actorId}');
     `);
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0051_internal_reminders.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0052_internal_reminder_delivery.sql'), 'utf8'));
     await app.register(reminderRoutes);
   });
   afterAll(async () => { await app.close(); await db.close(); });
@@ -77,5 +79,46 @@ describe('configurações de lembretes', () => {
     const wrongWeek = await app.inject({ method: 'POST', url: '/internal-reminders',
       payload: { ...input, cadence: 'weekly', weekdays: [1, 2] } });
     expect(wrongWeek.statusCode).toBe(400);
+  });
+
+  it('ativa só diário com grupo da instância, pausa na edição e expõe histórico', async () => {
+    await db.query('update public.wa_conversations set instance_id = $1 where id = $1', [groupId]);
+    const created = await app.inject({ method: 'POST', url: '/internal-reminders', payload: input });
+    const id = created.json().id as string;
+    const activated = await app.inject({ method: 'POST', url: `/internal-reminders/${id}/activate` });
+    expect(activated.json()).toEqual({ ok: true });
+    const active = await db.query<{ enabled: boolean; enabled_at: Date }>(
+      'select enabled, enabled_at from public.internal_reminders where id = $1', [id]);
+    expect(active.rows[0]?.enabled).toBe(true);
+    expect(active.rows[0]?.enabled_at).toBeTruthy();
+
+    expect((await app.inject({ method: 'PUT', url: `/internal-reminders/${id}`,
+      payload: { ...input, name: 'Nova manhã' } })).statusCode).toBe(200);
+    const paused = await db.query<{ enabled: boolean; enabled_at: Date | null }>(
+      'select enabled, enabled_at from public.internal_reminders where id = $1', [id]);
+    expect(paused.rows[0]).toMatchObject({ enabled: false, enabled_at: null });
+
+    const weekly = await app.inject({ method: 'POST', url: '/internal-reminders', payload: {
+      ...input, cadence: 'weekly', weekdays: [1], sectionKeys: ['weekly_growth'],
+    } });
+    expect((await app.inject({ method: 'POST',
+      url: `/internal-reminders/${weekly.json().id}/activate` })).json().error).toBe('weekly-not-ready');
+
+    await db.query(`insert into public.internal_reminder_deliveries
+      (reminder_id, reminder_name, local_date, local_time, time_zone, group_jid, group_name, status)
+      values ($1, 'Nova manhã', '2026-11-30', '08:00', 'America/Sao_Paulo', $2, 'Equipe Tenka', 'sent')`, [id, jid]);
+    const history = await app.inject({ method: 'GET', url: '/internal-reminders/history' });
+    expect(history.statusCode).toBe(200);
+    expect(history.json().deliveries[0]).toMatchObject({ reminderId: id, status: 'sent' });
+  });
+
+  it('recusa ativar um destino que saiu da instância da Tenka', async () => {
+    const created = await app.inject({ method: 'POST', url: '/internal-reminders', payload: input });
+    const other = '33333333-3333-4333-8333-333333333333';
+    await db.query('update public.wa_conversations set instance_id = $1 where id = $2', [other, groupId]);
+    const activated = await app.inject({ method: 'POST',
+      url: `/internal-reminders/${created.json().id}/activate` });
+    expect(activated.json()).toEqual({ error: 'group-from-other-instance' });
+    await db.query('update public.wa_conversations set instance_id = $1 where id = $1', [groupId]);
   });
 });

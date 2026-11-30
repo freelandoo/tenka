@@ -47,6 +47,26 @@ administrativos. O servidor confere o JID na lista atual antes de vincular um
 novo grupo. Todos os registros novos, inclusive cópias, começam desativados.
 Não existe endpoint de ativação nesta etapa.
 
-Etapa 4 implementa agendamento, entrega e histórico. Etapa 5 acrescenta a
-comparação semanal; sua configuração já pode ser salva como rascunho, mas ainda
-não tem prévia. Ainda não existe worker ou envio automático para lembretes.
+Etapa 4 implementou a ativação administrativa, o worker diário e o histórico.
+As rotas administrativas novas são `POST /internal-reminders/:id/activate` e
+`GET /internal-reminders/history` (últimas 50 ocorrências).
+Ativar exige WhatsApp conectado, grupo ainda presente na instância da Tenka e
+um resumo diário sem a seção semanal. Editar um lembrete ativo o pausa para
+revisão. Todos os registros criados nas etapas anteriores continuam desativados;
+o deploy não ativa nem envia nada sozinho.
+
+O worker verifica cada lembrete no seu fuso a cada 30 segundos. A tabela
+`internal_reminder_deliveries` reserva uma ocorrência única por lembrete e data
+local antes de chamar a Evolution, guarda snapshot e texto e registra `sent`,
+`failed` ou `uncertain`. Outra réplica ou reinício não envia a mesma ocorrência
+duas vezes. Uma falha após iniciar o envio é incerta e não recebe retry
+automático, porque a Evolution pode ter aceitado a mensagem sem devolver
+confirmação. O histórico expõe esse estado ao administrador. Uma ocorrência
+com mais de 60 minutos de atraso é marcada como falha, sem disparar um resumo
+da manhã fora de hora. Ativação depois do horário só começa no próximo dia
+elegível; dias inteiros perdidos durante uma indisponibilidade não são repostos.
+
+Etapa 5 acrescenta a comparação semanal. Sua configuração pode ser salva como
+rascunho, mas ainda não tem prévia nem pode ser ativada. A validação visual das
+telas e do fluxo real de envio será feita apenas depois da última etapa, como
+solicitado pelo operador.

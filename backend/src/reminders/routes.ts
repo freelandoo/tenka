@@ -118,7 +118,7 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
         await db.query(
           `update public.internal_reminders set name=$2, cadence=$3, weekdays=$4::smallint[],
             local_time=$5::time, time_zone=$6, section_keys=$7::text[],
-            target_conversation_id=$8, updated_by=$9 where id=$1`,
+            target_conversation_id=$8, updated_by=$9, enabled=false, enabled_at=null where id=$1`,
           [id, input.name, input.cadence, input.weekdays, input.localTime,
             input.timeZone, input.sectionKeys,
             sameGroup ? existing.target_conversation_id : conversation?.id ?? null, req.userId],
@@ -150,9 +150,72 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as { id: string };
     if (!z.string().uuid().safeParse(id).success) return reply.code(400).send({ error: 'invalid-id' });
     const { rows } = await getPool().query<{ id: string }>(
-      `update public.internal_reminders set enabled = false, updated_by = $2 where id = $1 returning id`, [id, req.userId]);
+      `update public.internal_reminders set enabled = false, enabled_at = null,
+        updated_by = $2 where id = $1 returning id`, [id, req.userId]);
     if (!rows[0]) return reply.code(404).send({ error: 'reminder-not-found' });
     return reply.send({ ok: true });
+  });
+
+  app.post('/internal-reminders/:id/activate', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!z.string().uuid().safeParse(id).success) return reply.code(400).send({ error: 'invalid-id' });
+    const { rows } = await getPool().query<ReminderRow & {
+      updated_version: string; target_instance_id: string | null; target_is_group: boolean | null;
+    }>(
+      `select r.*, r.updated_at::text as updated_version,
+              c.remote_jid as target_group_jid, c.instance_id as target_instance_id,
+              c.is_group as target_is_group
+         from public.internal_reminders r
+         left join public.wa_conversations c on c.id = r.target_conversation_id
+        where r.id = $1`, [id]);
+    const reminder = rows[0];
+    if (!reminder) return reply.code(404).send({ error: 'reminder-not-found' });
+    if (reminder.enabled) return reply.send({ ok: true });
+    if (reminder.cadence === 'weekly' || reminder.section_keys.includes('weekly_growth')) {
+      return reply.code(409).send({ error: 'weekly-not-ready' });
+    }
+    if (!reminder.target_conversation_id || !reminder.target_is_group || !reminder.target_group_jid) {
+      return reply.code(409).send({ error: 'group-required' });
+    }
+    try {
+      const { cfg, instance } = await requireConnectedInstance();
+      if (reminder.target_instance_id !== instance.id) {
+        return reply.code(409).send({ error: 'group-from-other-instance' });
+      }
+      const group = (await listGroups(cfg, instance.evolution_instance))
+        .find((item) => item.jid === reminder.target_group_jid);
+      if (!group) return reply.code(409).send({ error: 'grupo-indisponivel' });
+      const result = await withActor(req.userId!, (db) => db.query(
+        `update public.internal_reminders
+            set enabled = true, enabled_at = now(), updated_by = $2
+          where id = $1 and updated_at::text = $3 and not enabled returning id`,
+        [id, req.userId, reminder.updated_version]));
+      if (!result.rows[0]) return reply.code(409).send({ error: 'reminder-changed' });
+      return reply.send({ ok: true });
+    } catch (err) {
+      req.log.warn({ err }, 'lembretes.ativar.falha');
+      return reply.code(503).send({ error: 'whatsapp-unavailable' });
+    }
+  });
+
+  app.get('/internal-reminders/history', adminOnly, async () => {
+    const { rows } = await getPool().query<{
+      id: string; reminder_id: string | null; reminder_name: string; local_date: string;
+      local_time: string; time_zone: string; group_name: string; status: string;
+      message_text: string | null; error_code: string | null;
+      claimed_at: Date; finished_at: Date | null;
+    }>(
+      `select id, reminder_id, reminder_name, local_date::text as local_date,
+              local_time, time_zone,
+              group_name, status, message_text, error_code, claimed_at, finished_at
+         from public.internal_reminder_deliveries
+        order by claimed_at desc limit 50`);
+    return { deliveries: rows.map((row) => ({
+      id: row.id, reminderId: row.reminder_id, reminderName: row.reminder_name,
+      date: row.local_date, time: row.local_time.slice(0, 5), timeZone: row.time_zone,
+      groupName: row.group_name, status: row.status, text: row.message_text,
+      errorCode: row.error_code, claimedAt: row.claimed_at, finishedAt: row.finished_at,
+    })) };
   });
 
   app.post('/internal-reminders/preview', adminOnly, async (req, reply) => {

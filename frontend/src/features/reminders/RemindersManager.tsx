@@ -17,6 +17,17 @@ interface Reminder extends ReminderForm {
   targetGroupName: string | null;
   enabled: boolean;
 }
+interface Delivery {
+  id: string;
+  reminderName: string;
+  date: string;
+  time: string;
+  timeZone: string;
+  groupName: string;
+  status: 'preparing' | 'sent' | 'failed' | 'uncertain';
+  text: string | null;
+  errorCode: string | null;
+}
 
 const days = [
   [1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [7, 'Dom'],
@@ -40,6 +51,17 @@ function saveError(err: unknown): string {
   if (err instanceof ApiError && err.code === 'invalid-body') return 'Confira nome, dias, horário, fuso e informações selecionadas.';
   return 'Não foi possível salvar o lembrete. Tente novamente.';
 }
+function actionError(err: unknown): string {
+  const code = err instanceof ApiError ? err.code : '';
+  if (code === 'grupo-indisponivel' || code === 'group-from-other-instance') {
+    return 'O grupo não pertence mais ao número conectado. Escolha outro grupo e salve novamente.';
+  }
+  if (code === 'group-required') return 'Escolha um grupo de destino antes de ativar.';
+  if (code === 'weekly-not-ready') return 'O resumo semanal será liberado na etapa 5.';
+  if (code === 'reminder-changed') return 'O lembrete mudou. Atualize a lista e tente novamente.';
+  if (code === 'whatsapp-unavailable') return 'Conecte o WhatsApp e tente novamente.';
+  return 'Não foi possível atualizar o lembrete. Tente novamente.';
+}
 
 export function RemindersManager() {
   const [items, setItems] = useState<Reminder[]>([]);
@@ -51,6 +73,10 @@ export function RemindersManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [groupError, setGroupError] = useState('');
+  const [history, setHistory] = useState<Delivery[]>([]);
+  const [historyError, setHistoryError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [actionFailure, setActionFailure] = useState('');
 
   const load = async () => {
     try {
@@ -67,7 +93,16 @@ export function RemindersManager() {
     try { setGroups(await fetchGroups()); setGroupError(''); }
     catch { setGroupError('Conecte o WhatsApp para carregar os grupos.'); }
   };
-  useEffect(() => { void load(); void loadGroups(); }, []);
+  const loadHistory = async () => {
+    setHistoryLoading(true);
+    try {
+      const result = await apiRequest<{ deliveries: Delivery[] }>('/internal-reminders/history');
+      setHistory(result.deliveries);
+      setHistoryError('');
+    } catch { setHistoryError('Não foi possível carregar o histórico.'); }
+    finally { setHistoryLoading(false); }
+  };
+  useEffect(() => { void load(); void loadGroups(); void loadHistory(); }, []);
 
   const update = <K extends keyof ReminderForm>(key: K, value: ReminderForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -94,13 +129,13 @@ export function RemindersManager() {
       setError(saveError(err));
     } finally { setBusy(false); }
   };
-  const action = async (id: string, kind: 'pause' | 'duplicate') => {
-    setBusy(true); setError('');
+  const action = async (id: string, kind: 'pause' | 'duplicate' | 'activate') => {
+    setBusy(true); setActionFailure('');
     try {
       await apiRequest(`/internal-reminders/${id}/${kind}`, { method: 'POST' });
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível atualizar.');
+      setActionFailure(actionError(err));
     } finally { setBusy(false); }
   };
   const showPreview = async () => {
@@ -114,13 +149,13 @@ export function RemindersManager() {
     finally { setBusy(false); }
   };
 
-  return (
+  return (<>
     <section className="panel-card" style={{ marginBottom: 20 }} aria-label="Lembretes internos">
       <div className="panel-card__head">
         <h2 className="panel-card__title">Lembretes internos</h2>
         {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Novo lembrete</button>}
       </div>
-      <p className="panel-card__text">Prepare resumos para um grupo da equipe. O envio agendado será ativado na próxima etapa.</p>
+      <p className="panel-card__text">Configure as mensagens e salve o rascunho. Depois, ative o lembrete para enviar nos dias e no horário escolhidos.</p>
       <div style={{ marginTop: 18, display: 'grid', gap: 14 }}>
         <h3 className="panel-card__title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h3>
         <label style={fieldStyle}>Nome<input className="panel-input" value={form.name} maxLength={120} onChange={(e) => update('name', e.target.value)} /></label>
@@ -160,6 +195,8 @@ export function RemindersManager() {
         </select></label>
         {groupError && <p className="panel-card__note">{groupError} <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={() => void loadGroups()}>Atualizar grupos</button></p>}
         {form.cadence === 'weekly' && <p className="panel-card__note">A comparação semanal e sua prévia chegam na etapa 5.</p>}
+        {editingId && items.find((item) => item.id === editingId)?.enabled &&
+          <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
         {error && <p role="alert" style={{ color: '#ff8a87' }}>{error}</p>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="panel-btn panel-btn--sm" disabled={busy || !form.name.trim() || !form.weekdays.length || !form.sectionKeys.length} onClick={() => void save()}>{busy ? 'Aguarde…' : 'Salvar rascunho'}</button>
@@ -171,6 +208,7 @@ export function RemindersManager() {
 
       <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>
         <h3 className="panel-card__title">Lembretes salvos</h3>
+        {actionFailure && <p role="alert" style={{ color: '#ff8a87', marginTop: 8 }}>{actionFailure}</p>}
         {loading ? <p style={{ marginTop: 12 }}>Carregando lembretes…</p> : items.length ? (
           <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
             {items.map((item) => (
@@ -181,12 +219,52 @@ export function RemindersManager() {
                   <button type="button" className="panel-btn panel-btn--sm" disabled={busy} onClick={() => edit(item)}>Editar</button>
                   <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'duplicate')}>Duplicar</button>
                   {item.enabled && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'pause')}>Pausar</button>}
+                  {!item.enabled && item.cadence === 'daily' &&
+                    <button type="button" className="panel-btn panel-btn--sm"
+                      disabled={busy || !item.targetGroupJid || item.sectionKeys.includes('weekly_growth')}
+                      onClick={() => void action(item.id, 'activate')}>Ativar</button>}
                 </div>
+                {!item.enabled && item.cadence === 'weekly' &&
+                  <p className="panel-card__note">Ativação do resumo semanal disponível na etapa 5.</p>}
+                {!item.enabled && item.cadence === 'daily' && !item.targetGroupJid &&
+                  <p className="panel-card__note">Escolha um grupo de destino para poder ativar.</p>}
               </div>
             ))}
           </div>
         ) : <p className="panel-card__text" style={{ marginTop: 12 }}>Nenhum lembrete configurado.</p>}
       </div>
     </section>
-  );
+    <section className="panel-card" aria-label="Histórico de lembretes">
+      <div className="panel-card__head">
+        <h2 className="panel-card__title">Histórico de envios</h2>
+        <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+          onClick={() => void loadHistory()}>Atualizar</button>
+      </div>
+      {historyLoading && <p className="panel-card__text" style={{ marginTop: 12 }}>Carregando histórico…</p>}
+      {historyError && <p role="alert" className="panel-card__text">{historyError}</p>}
+      {!historyLoading && !historyError && history.length === 0 &&
+        <p className="panel-card__text" style={{ marginTop: 12 }}>Nenhum envio registrado ainda.</p>}
+      {history.length > 0 && <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
+        {history.map((delivery) => <article key={delivery.id}
+          style={{ border: '1px solid var(--panel-line)', borderRadius: 10, padding: 12 }}>
+          <strong>{delivery.reminderName}</strong>
+          <p className="panel-card__text">
+            {delivery.date.split('-').reverse().join('/')} · {delivery.time} · {delivery.groupName || 'Grupo sem nome'} ·
+            {' '}{delivery.status === 'sent' ? 'Enviado' : delivery.status === 'failed' ? 'Falhou' :
+              delivery.status === 'uncertain' ? 'Envio não confirmado' : 'Preparando'}
+          </p>
+          {delivery.status === 'uncertain' &&
+            <p className="panel-card__note">Não será reenviado automaticamente para evitar duplicidade.</p>}
+          {delivery.status === 'failed' &&
+            <p className="panel-card__note">{delivery.errorCode === 'horario-perdido'
+              ? 'O horário passou há mais de uma hora. A mensagem não foi enviada com atraso.'
+              : 'Confira a conexão, o grupo e os dados antes do próximo horário.'}</p>}
+          {delivery.text && <details style={{ marginTop: 8 }}>
+            <summary style={{ cursor: 'pointer' }}>Ver mensagem</summary>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit', lineHeight: 1.6, marginTop: 8 }}>{delivery.text}</pre>
+          </details>}
+        </article>)}
+      </div>}
+    </section>
+  </>);
 }

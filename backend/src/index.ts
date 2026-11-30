@@ -25,6 +25,7 @@ import { financeWorker } from './finance/worker';
 import { reconciliationJob } from './finance/reconciliationJob';
 import { realtimeBus } from './realtime/bus';
 import { reminderRoutes } from './reminders/routes';
+import { reminderWorker } from './reminders/worker';
 
 const app = Fastify({
   logger: { level: env.nodeEnv === 'production' ? 'info' : 'debug' },
@@ -89,8 +90,9 @@ async function main(): Promise<void> {
     message: 'API do TENKA — esqueleto (fase F1). Rotas de domínio chegam nas próximas fases.',
   }));
 
-  const startFinanceJobs = () => {
+  const startBackgroundJobs = () => {
     financeWorker.start();
+    reminderWorker.start((err) => app.log.error({ err }, 'Falha no worker de lembretes internos'));
     // Loja (Mercado Pago): independente do Asaas; só liga com o MP configurado.
     storeReconcileJob.start(app);
     reconciliationJob.start((err) => {
@@ -103,11 +105,11 @@ async function main(): Promise<void> {
     // versão existe. Uma migration inválida derruba o deploy em vez de deixar
     // `/ready` verde com rotas financeiras quebradas.
     await runMigrations();
-    startFinanceJobs();
+    startBackgroundJobs();
   } else if (!hasDatabase) {
     app.log.warn('DATABASE_URL ausente — servidor no ar, mas sem banco.');
   } else {
-    startFinanceJobs();
+    startBackgroundJobs();
   }
 
   await app.listen({ host: '0.0.0.0', port: env.port });
@@ -128,6 +130,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     app.log.info(`${sig} recebido — encerrando.`);
     await realtimeBus.stop().catch(() => {});
     financeWorker.stop();
+    reminderWorker.stop();
     reconciliationJob.stop();
     storeReconcileJob.stop();
     await app.close().catch(() => {});
