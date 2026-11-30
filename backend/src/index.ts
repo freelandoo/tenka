@@ -24,6 +24,7 @@ import { storeAdminRoutes } from './modules/storeAdmin';
 import { financeWorker } from './finance/worker';
 import { reconciliationJob } from './finance/reconciliationJob';
 import { realtimeBus } from './realtime/bus';
+import { reminderRoutes } from './reminders/routes';
 
 const app = Fastify({
   logger: { level: env.nodeEnv === 'production' ? 'info' : 'debug' },
@@ -50,6 +51,7 @@ async function main(): Promise<void> {
   await app.register(costRoutes);
   await app.register(eventRoutes);
   await app.register(whatsappRoutes);
+  await app.register(reminderRoutes);
   await app.register(meetingRoutes);
   await app.register(financeRoutes);
   // Link publico de autorizacao financeira; rotas administrativas continuam

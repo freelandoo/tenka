@@ -29,7 +29,7 @@ async function canWrite(req: FastifyRequest, projectId: string | null): Promise<
 function nextCompetence(competence: string): string { const [year, month] = competence.split('-').map(Number); return `${month === 12 ? year! + 1 : year}-${String(month === 12 ? 1 : month! + 1).padStart(2, '0')}-01`; }
 
 /** `ends_on` é a primeira competência excluída; exceções só suprimem uma competência. */
-function competencePredicate(startParam: string, endParam: string, alias = 'c'): string {
+export function competencePredicate(startParam: string, endParam: string, alias = 'c'): string {
   return `and (
     (${alias}.kind = 'unico' and ${alias}.incurred_on >= ${startParam}::date and ${alias}.incurred_on < ${endParam}::date)
     or (${alias}.kind <> 'unico' and ${alias}.incurred_on < ${endParam}::date

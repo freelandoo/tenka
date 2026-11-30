@@ -29,7 +29,15 @@ confiável, o indicador fica indisponível em vez de receber uma data presumida.
 
 ## Próximas etapas
 
-Etapa 2 implementa consultas, resolução de cobranças consolidadas, snapshot e
-prévia. Etapa 3 cria a configuração no painel. Etapa 4 implementa agendamento,
-entrega e histórico. Etapa 5 acrescenta comparação semanal. Até lá, a tabela é
-passiva: nenhuma rota, worker ou envio foi criado.
+Etapa 2 implementou `POST /internal-reminders/preview` (admin): recebe `date`
+opcional, `timeZone` e `sectionKeys`, e devolve o snapshot da consulta junto do
+texto. A prévia é somente leitura. O snapshot fica na resposta; o histórico
+persistente será criado junto da entrega na etapa 4. A seção `weekly_growth`
+permanece indisponível até a etapa 5. “Registrado hoje” para pagamentos de
+projeto/mensalidade ainda não é mostrado: as tabelas atuais não guardam de forma
+uniforme a data da transição para pago. A loja usa a data de atualização do
+pagamento aprovado, que pode refletir conciliação tardia.
+
+Etapa 3 cria a configuração no painel. Etapa 4 implementa agendamento,
+entrega e histórico. Etapa 5 acrescenta comparação semanal. Ainda não existe
+worker ou envio automático para lembretes.

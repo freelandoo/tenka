@@ -1,0 +1,66 @@
+import { PGlite } from '@electric-sql/pglite';
+import type { Pool } from 'pg';
+import { describe, expect, it } from 'vitest';
+import { collectReminderSnapshot, localDate, renderReminderPreview } from './preview';
+
+describe('prévia diária', () => {
+  it('usa a data civil do fuso escolhido', () => {
+    expect(localDate(new Date('2026-12-01T01:00:00Z'), 'America/Sao_Paulo')).toBe('2026-11-30');
+  });
+  it('não duplica itens de lote e distingue custo previsto de custo cadastrado', async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(`
+        create table daily_tasks (day date, row_key text);
+        create table project_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz);
+        create table subscription_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz, received_at timestamptz);
+        create table client_billing_batches (id int, status text, due_date date, payment_date date, amount_cents bigint);
+        create table client_billing_batch_items (batch_id int, project_payment_id int, subscription_payment_id int, status text);
+        create table costs (id int, kind text, incurred_on date, ends_on date, active boolean, amount_cents bigint, created_at timestamptz);
+        create table cost_occurrence_exceptions (cost_id int, competence date);
+        create table store_orders (status text, paid_at timestamptz);
+        create table store_charge_payments (status text, updated_at timestamptz, amount_cents bigint);
+        insert into daily_tasks values ('2026-11-30','planejamento'), ('2026-11-30','execucao'), ('2026-11-27','planejamento');
+        insert into client_billing_batches values (1,'synced','2026-11-30',null,10000), (2,'paid','2026-11-20','2026-11-30',8000);
+        insert into project_payments (id,status,due_date,payment_date,amount_cents) values
+          (1,'pending','2026-11-30',null,4000), (2,'pending','2026-11-30',null,3000),
+          (3,'paid','2026-11-20','2026-11-30',3000), (4,'paid','2026-11-20','2026-11-30',7000);
+        insert into project_payments values (5,'paid','2026-11-20',null,100,'2026-11-30 12:00+00');
+        insert into subscription_payments (id,status,due_date,payment_date,amount_cents) values
+          (1,'pending','2026-11-30',null,6000), (2,'overdue','2026-11-29',null,2000),
+          (3,'received','2026-11-20','2026-11-30',5000), (4,'received','2026-11-20','2026-11-30',9000);
+        insert into subscription_payments values (5,'legacy_paid','2026-11-20',null,200,null,'2026-11-30 12:00+00');
+        insert into client_billing_batch_items values (1,1,null,'active'), (1,null,1,'active'),
+          (2,3,null,'paid'), (2,null,3,'paid');
+        insert into costs values (1,'mensal','2026-10-01',null,true,1000,'2026-10-01 12:00+00'),
+          (2,'unico','2026-11-30',null,true,500,'2026-11-30 12:00+00'),
+          (3,'trimestral','2026-08-01',null,true,300,'2026-08-01 12:00+00');
+        insert into cost_occurrence_exceptions values (3,'2026-11-01');
+        insert into store_orders values ('paid','2026-11-30 12:00+00');
+        insert into store_charge_payments values ('approved','2026-11-30 12:00+00',1234);
+      `);
+      const snapshot = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
+        '2026-11-30', 'America/Sao_Paulo',
+        ['agenda', 'receivables', 'receipts', 'costs', 'store'], new Date('2026-11-30T13:00:00Z'));
+      const values = Object.fromEntries(snapshot.indicators.map((item) => [item.key, item.value]));
+      expect(values).toMatchObject({
+        planning_today: 1, execution_today: 1, overdue_planning: 1,
+        due_today_cents: 13000, overdue_cents: 2000,
+        project_received_cents: 7100, subscription_received_cents: 9200,
+        consolidated_received_cents: 8000, store_received_cents: 1234,
+        costs_registered_today_cents: 500, monthly_projected_cents: 1500,
+        orders_paid_today: 1,
+      });
+      expect(renderReminderPreview(snapshot)).toMatch(/R\$\s130,00/);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('marca fonte indisponível sem inventar zero', async () => {
+    const db = { query: async () => { throw new Error('offline'); } } as unknown as Pick<Pool, 'query'>;
+    const snapshot = await collectReminderSnapshot(db, '2026-11-30', 'America/Sao_Paulo', ['receivables']);
+    expect(snapshot.indicators.map((item) => item.value)).toEqual([null, null]);
+    expect(renderReminderPreview(snapshot)).toContain('indisponível');
+  });
+});
