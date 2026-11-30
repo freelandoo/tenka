@@ -466,6 +466,36 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  app.get('/admin/finance/subscription-history', adminOnly, async (req, reply) => {
+    const parsed = z.object({
+      competence: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+      client: z.string().trim().max(80).optional(),
+      status: z.enum(['pending', 'confirmed', 'received', 'overdue', 'cancelled',
+        'refunded', 'chargeback', 'failed', 'legacy_paid', 'refund_requested',
+        'dunning', 'awaiting_risk_analysis']).optional(),
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+    }).safeParse(req.query);
+    if (!parsed.success) return reply.code(400).send({ error: 'filtros-invalidos' });
+    const { competence, client, status, page } = parsed.data;
+    const values = [competence ? `${competence}-01` : null, client || null, status || null];
+    const fromWhere = `from public.subscription_payments sp
+      join public.projects p on p.id = sp.project_id
+      left join public.clients c on c.id = p.client_id
+      where ($1::date is null or sp.competence = $1::date)
+        and ($2::text is null or coalesce(c.name, p.client_name) ilike '%' || $2 || '%')
+        and ($3::text is null or sp.status = $3)`;
+    const [total, payments] = await Promise.all([
+      getPool().query<{ total: number }>(`select count(*)::int as total ${fromWhere}`, values),
+      getPool().query(`select sp.*, p.name as project_name,
+        coalesce(c.name, p.client_name) as client_name, p.archived_at
+        ${fromWhere}
+        order by sp.competence desc, sp.provider_event_at desc nulls last,
+          sp.updated_at desc, sp.id desc
+        limit 50 offset $4`, [...values, (page - 1) * 50]),
+    ]);
+    return reply.send({ payments: payments.rows, total: total.rows[0]?.total ?? 0, page, pageSize: 50 });
+  });
+
   app.get('/admin/finance/queue', adminOnly, async (_req, reply) =>
     reply.send({ queue: await financeQueueHealth() }));
 
@@ -2402,10 +2432,10 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           const nextDueDate = centralDueOnOrAfter(data.dueDay, eligibility);
           await client.query(
             `update public.project_subscriptions
-                set due_day = $2, billing_type = 'CREDIT_CARD', next_due_date = $3::date,
-                    first_due_date = case when delivery_triggered_at is not null then $3::date else first_due_date end
+                set due_day = $2, billing_type = $3, next_due_date = $4::date,
+                    first_due_date = case when delivery_triggered_at is not null then $4::date else first_due_date end
               where id = $1`,
-            [subscription.id, data.dueDay, nextDueDate],
+            [subscription.id, data.dueDay, data.billingType, nextDueDate],
           );
         }
         // `projects.due_day` ainda alimenta telas e fluxos legados. Mantemos

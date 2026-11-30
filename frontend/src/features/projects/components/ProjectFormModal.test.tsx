@@ -86,6 +86,7 @@ function financeDetail(over: Record<string, unknown> = {}) {
     project: { cpf_cnpj: '12345678909' },
     subscription: {
       amount_cents: 30_000, due_day: 10, status: 'active',
+      billing_type: 'PIX',
       asaas_subscription_id: 'sub-1',
     },
     projectPayments: [],
@@ -255,6 +256,7 @@ describe('ProjectFormModal — mensalidade simplificada', () => {
     vi.mocked(finance.fetchProjectFinance).mockResolvedValue(financeDetail({
       subscription: {
         amount_cents: 30_000, due_day: 10, status: 'inactive',
+        billing_type: 'PIX',
         asaas_subscription_id: null, hosting_status: 'pending_delivery',
         delivery_triggered_at: null,
       },
@@ -280,7 +282,7 @@ describe('ProjectFormModal — mensalidade simplificada', () => {
     expect(finance.saveSubscription).not.toHaveBeenCalled();
     expect(finance.configureProjectRecurringBilling).toHaveBeenCalledWith('project-1', {
       dueDay: 9,
-      billingType: 'CREDIT_CARD',
+      billingType: 'PIX',
     });
   });
 

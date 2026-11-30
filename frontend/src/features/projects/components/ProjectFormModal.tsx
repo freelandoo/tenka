@@ -43,6 +43,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
     useState<{
       amountCents: number;
       dueDay: number;
+      billingType: 'UNDEFINED' | 'BOLETO' | 'CREDIT_CARD' | 'PIX';
       exists: boolean;
       hostingStatus: string | null;
       deliveryTriggered: boolean;
@@ -110,7 +111,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
       if (!detail.subscription) {
         setSubscriptionIsActive(false);
         setSubscriptionBaseline({
-          amountCents: 0, dueDay: 0, exists: false,
+          amountCents: 0, dueDay: 0, billingType: 'UNDEFINED', exists: false,
           hostingStatus: null, deliveryTriggered: false,
         });
         return;
@@ -122,6 +123,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
       setSubscriptionBaseline({
         amountCents: detail.subscription.amount_cents,
         dueDay: detail.subscription.due_day,
+        billingType: detail.subscription.billing_type,
         exists: true,
         hostingStatus: detail.subscription.hosting_status ?? 'legacy',
         deliveryTriggered: Boolean(detail.subscription.delivery_triggered_at),
@@ -246,10 +248,11 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
           // desliga a assinatura e zera o valor do projeto.
           await finance.clearSubscription(project.id);
         }
-        if (dueDayChanged) {
+        if (dueDayChanged && subscriptionBaseline?.billingType
+          && subscriptionBaseline.billingType !== 'UNDEFINED') {
           await finance.configureProjectRecurringBilling(project.id, {
             dueDay,
-            billingType: 'CREDIT_CARD',
+            billingType: subscriptionBaseline.billingType,
           });
         }
         // Sincroniza responsáveis: adiciona novos, remove ausentes.

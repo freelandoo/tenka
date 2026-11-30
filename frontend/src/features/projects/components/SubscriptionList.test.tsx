@@ -394,52 +394,45 @@ describe('SubscriptionList', () => {
     expect(within(breakdown).getByText(/Anual · Aguardando autorização/i)).toBeInTheDocument();
   });
 
-  it('prepara automaticamente o link quando o cartão ainda não foi autorizado', async () => {
-    mockedFetchAuthorization
-      .mockResolvedValueOnce(makeAuthorization({
-        authorization: null, authorizationCurrent: false, linkRequired: true,
-      }))
-      .mockResolvedValueOnce(makeAuthorization({
-        authorization: null, authorizationCurrent: false, linkRequired: true,
-        latestLink: {
-          id: 'link-1', status: 'active', state: 'active',
-          expires_at: '2026-08-02T00:00:00Z', created_at: '2026-08-01T00:00:00Z',
-          url: 'https://painel.tenka.com/autorizar-cobrancas/link-seguro',
-        },
-      }));
+  it('mostra o diagnóstico sem criar link de cartão Asaas ao abrir a lista', async () => {
+    mockedFetchAuthorization.mockResolvedValueOnce(makeAuthorization({
+      authorization: null, authorizationCurrent: false, linkRequired: true,
+    }));
     render(<SubscriptionList {...defaultProps} projects={[makeProject({ id: 'a' })]}
       isAdmin onChanged={vi.fn()} />);
 
-    expect(await screen.findByText('Aguardando autorização')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copiar autorização' })).toBeInTheDocument();
-    expect(mockedCreateAuthorizationLink).toHaveBeenCalledWith('a');
+    expect(await screen.findByText('Link indisponível')).toBeInTheDocument();
+    expect(mockedCreateAuthorizationLink).not.toHaveBeenCalled();
   });
 
-  it('aproveita o vencimento da mensalidade ativa para completar a configuração do cartão', async () => {
-    mockedFetchAuthorization
-      .mockResolvedValueOnce(makeAuthorization({
-        authorization: null, authorizationCurrent: false, linkRequired: false,
-        linkIssue: 'cobranca-recorrente-nao-configurada',
-      }))
-      .mockResolvedValueOnce(makeAuthorization({
-        authorization: null, authorizationCurrent: false, linkRequired: true,
-      }))
-      .mockResolvedValueOnce(makeAuthorization({
-        authorization: null, authorizationCurrent: false, linkRequired: true,
-        latestLink: {
-          id: 'link-1', status: 'active', state: 'active',
-          expires_at: '2026-08-02T00:00:00Z', created_at: '2026-08-01T00:00:00Z',
-          url: 'https://painel.tenka.com/autorizar-cobrancas/link-seguro',
-        },
-      }));
+  it('não muda o método de cobrança ao consultar mensalidade ativa', async () => {
+    mockedFetchAuthorization.mockResolvedValueOnce(makeAuthorization({
+      authorization: null, authorizationCurrent: false, linkRequired: false,
+      linkIssue: 'cobranca-recorrente-nao-configurada',
+    }));
     render(<SubscriptionList {...defaultProps} projects={[makeProject({ id: 'a', due_day: 10 })]}
       isAdmin onChanged={vi.fn()} />);
 
-    expect(await screen.findByText('Aguardando autorização')).toBeInTheDocument();
-    expect(mockedConfigureRecurringBilling).toHaveBeenCalledWith('a', {
-      dueDay: 10, billingType: 'CREDIT_CARD',
-    });
-    expect(mockedCreateAuthorizationLink).toHaveBeenCalledWith('a');
+    expect(await screen.findByText('Cartão não autorizado')).toBeInTheDocument();
+    expect(mockedConfigureRecurringBilling).not.toHaveBeenCalled();
+    expect(mockedCreateAuthorizationLink).not.toHaveBeenCalled();
+  });
+
+  it('mostra pagamento histórico mesmo sem autorização de cartão', async () => {
+    mockedFetchPayments.mockResolvedValue([makePayment({ status: 'legacy_paid', source: 'manual' })]);
+    mockedFetchAuthorization.mockResolvedValueOnce(makeAuthorization({
+      authorization: null, authorizationCurrent: false, linkRequired: false,
+    }));
+    render(<SubscriptionList {...defaultProps} projects={[makeProject({ id: 'a' })]}
+      isAdmin onChanged={vi.fn()} />);
+    expect(await screen.findByText('Pago manual')).toBeInTheDocument();
+  });
+
+  it('mantém pagamento histórico visível quando o valor atual da mensalidade foi zerado', async () => {
+    mockedFetchPayments.mockResolvedValue([makePayment({ status: 'legacy_paid', source: 'manual' })]);
+    render(<SubscriptionList {...defaultProps}
+      projects={[makeProject({ id: 'a', monthly_fee_cents: 0 })]} isAdmin onChanged={vi.fn()} />);
+    expect(await screen.findByText('Pago manual')).toBeInTheDocument();
   });
 
   it('não chama falha de consulta de cartão de não configurado', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CircleCheck, RefreshCw, RotateCw, ScanSearch, ShieldCheck, XCircle } from 'lucide-react';
 import { formatCurrencyFromCents, formatDate } from '../panel/format';
 import { useToast } from '../panel/ToastContext';
@@ -27,6 +27,14 @@ const DIVERGENCE: Record<finance.ReconciliationRow['divergence'], string> = {
 export function AdminBillingView() {
   const { toast } = useToast();
   const [overview, setOverview] = useState<finance.FinanceOverview | null>(null);
+  const [history, setHistory] = useState<finance.SubscriptionHistory | null>(null);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyMonth, setHistoryMonth] = useState('');
+  const [historyClient, setHistoryClient] = useState('');
+  const [historyStatus, setHistoryStatus] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const historyRequest = useRef(0);
   const [reconciliation, setReconciliation] = useState<finance.ReconciliationResult | null>(null);
   const [historicalReview, setHistoricalReview] = useState<finance.HistoricalReviewResult | null>(null);
   const [reconciling, setReconciling] = useState(false);
@@ -39,6 +47,28 @@ export function AdminBillingView() {
   }, [toast]);
 
   useEffect(() => { void load(); }, [load]);
+  const loadHistory = useCallback(async () => {
+    const request = ++historyRequest.current;
+    setHistoryLoading(true);
+    try {
+      const result = await finance.fetchSubscriptionHistory({
+        competence: historyMonth || undefined,
+        client: historyClient || undefined,
+        status: historyStatus || undefined,
+        page: historyPage,
+      });
+      if (request !== historyRequest.current) return;
+      setHistory(result);
+      setHistoryError(false);
+    } catch {
+      if (request !== historyRequest.current) return;
+      setHistory(null);
+      setHistoryError(true);
+    } finally {
+      if (request === historyRequest.current) setHistoryLoading(false);
+    }
+  }, [historyMonth, historyClient, historyStatus, historyPage]);
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
   const loadAttention = useCallback(() => {
     finance.fetchAttentionQueue().then(setAttention).catch(() => {});
   }, []);
@@ -50,8 +80,8 @@ export function AdminBillingView() {
   }, [loadAttention]);
   useEffect(() => subscribeRealtime(
     ['project_subscriptions', 'project_payments', 'subscription_payments'],
-    () => void load(),
-  ), [load]);
+    () => { void load(); void loadHistory(); },
+  ), [load, loadHistory]);
 
   const activeTotal = useMemo(() => overview?.subscriptions
     .filter((item) => item.status === 'active')
@@ -119,7 +149,9 @@ export function AdminBillingView() {
 
     <div className="finance-admin__overview-head">
       <p>Ative ou desative mensalidades na lista acima. Aqui ficam os dados técnicos e a conciliação.</p>
-      <button className="panel-iconbtn" type="button" onClick={() => void load()} aria-label="Atualizar financeiro"><RefreshCw size={16} /></button>
+      <button className="panel-iconbtn" type="button" onClick={() => {
+        void load(); void loadHistory();
+      }} aria-label="Atualizar financeiro"><RefreshCw size={16} /></button>
     </div>
 
     {overview?.queue && <section className={`cart-panel finance-queue finance-queue--${overview.queue.level}`}>
@@ -291,14 +323,48 @@ export function AdminBillingView() {
     </section>
 
     <section className="cart-panel">
-      <header className="cart-panel__head"><h2 className="cart-panel__title">Últimas mensalidades</h2></header>
-      <div className="finance-table-wrap"><table className="finance-table">
-        <thead><tr><th>Projeto</th><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Status</th></tr></thead>
-        <tbody>{overview?.subscriptionPayments.slice(0, 30).map((item) => <tr key={`${item.project_id}-${item.competence}`}>
-          <td>{item.project_name}</td><td>{item.competence.slice(0, 7)}</td><td>{item.due_date ? formatDate(item.due_date) : '—'}</td>
-          <td>{formatCurrencyFromCents(item.amount_cents)}</td><td><span className={`finance-badge finance-badge--${item.status}`}>{STATUS[item.status] ?? item.status}</span></td>
-        </tr>)}{!overview?.subscriptionPayments.length && <tr><td colSpan={5}>Nenhuma mensalidade recebida do Asaas ainda.</td></tr>}</tbody>
+      <header className="cart-panel__head"><h2 className="cart-panel__title">Histórico de mensalidades</h2></header>
+      <div className="finance-filters">
+        <label>Mês <input type="month" value={historyMonth} onChange={(e) => {
+          setHistoryMonth(e.target.value); setHistoryPage(1);
+        }} /></label>
+        <label>Cliente <input type="search" value={historyClient} placeholder="Buscar cliente"
+          onChange={(e) => { setHistoryClient(e.target.value); setHistoryPage(1); }} /></label>
+        <label>Status <select value={historyStatus} onChange={(e) => {
+          setHistoryStatus(e.target.value); setHistoryPage(1);
+        }}>
+          <option value="">Todos</option>
+          <option value="received">Recebido</option>
+          <option value="confirmed">Confirmado</option>
+          <option value="legacy_paid">Pago manualmente</option>
+          <option value="pending">Pendente</option>
+          <option value="overdue">Em atraso</option>
+          <option value="refunded">Estornado</option>
+        </select></label>
+      </div>
+      {historyError && <p role="alert">Não foi possível consultar o histórico.</p>}
+      <div className="finance-table-wrap"><table className="finance-table finance-history-table">
+        <thead><tr><th>Projeto / cliente</th><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Pagamento</th><th>Método</th><th>Status</th></tr></thead>
+        <tbody>{history?.payments.map((item) => <tr key={item.id}>
+          <td>{item.project_name}<small>{item.client_name || '—'}{item.archived_at ? ' · Arquivado' : ''}</small></td>
+          <td>{item.competence.slice(0, 7)}</td><td>{item.due_date ? formatDate(item.due_date) : '—'}</td>
+          <td>{formatCurrencyFromCents(item.amount_cents)}</td>
+          <td>{item.payment_date || item.client_payment_date || item.received_at || item.paid_at
+            ? formatDate((item.payment_date || item.client_payment_date || item.received_at || item.paid_at)!.slice(0, 10))
+            : '—'}</td>
+          <td>{item.source === 'manual' ? 'Não identificado' : item.billing_type === 'PIX' ? 'Pix'
+            : item.billing_type === 'CREDIT_CARD' ? 'Cartão de crédito'
+              : item.billing_type === 'BOLETO' ? 'Boleto' : 'Não identificado'}</td>
+          <td><span className={`finance-badge finance-badge--${item.status}`}>{STATUS[item.status] ?? item.status}</span></td>
+        </tr>)}{!historyLoading && !history?.payments.length && <tr><td colSpan={7}>Nenhuma mensalidade encontrada para os filtros.</td></tr>}</tbody>
       </table></div>
+      <div className="finance-filters">
+        <span>{historyLoading ? 'Consultando…' : `${history?.total ?? 0} registro(s)`}</span>
+        <button type="button" disabled={historyLoading || historyPage === 1} onClick={() => setHistoryPage((p) => p - 1)}>Anterior</button>
+        <span>Página {historyPage}</span>
+        <button type="button" disabled={historyLoading || !history || historyPage * history.pageSize >= history.total}
+          onClick={() => setHistoryPage((p) => p + 1)}>Próxima</button>
+      </div>
     </section>
   </div>;
 }

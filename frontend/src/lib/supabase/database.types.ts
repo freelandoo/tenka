@@ -367,6 +367,7 @@ export interface SubscriptionPaymentRow {
   paid_at: string | null;
   source: 'asaas' | 'manual';
   payment_date: string | null;
+  received_at?: string | null;
   credit_date: string | null;
   client_payment_date: string | null;
   provider_event_at: string | null;

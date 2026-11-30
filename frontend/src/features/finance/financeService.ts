@@ -27,6 +27,19 @@ export interface FinanceOverview {
   queue?: FinanceQueueHealth;
 }
 
+export interface SubscriptionHistory {
+  payments: Array<SubscriptionPaymentRow & { archived_at: string | null }>;
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const fetchSubscriptionHistory = (filters: {
+  competence?: string; client?: string; status?: string; page: number;
+}) => apiRequest<SubscriptionHistory>('/admin/finance/subscription-history', {
+  query: filters,
+});
+
 /** Um webhook que chegou sem alvo reconhecido e parou esperando decisão. */
 export interface AttentionEvent {
   id: string;

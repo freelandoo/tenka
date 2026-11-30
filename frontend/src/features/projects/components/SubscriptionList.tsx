@@ -218,7 +218,8 @@ export function SubscriptionList({
   const linhas = useMemo(
     () =>
       projects
-        .filter((p) => cents(p.monthly_fee_cents) > 0 || servicesByProject.has(p.id))
+        .filter((p) => cents(p.monthly_fee_cents) > 0 || servicesByProject.has(p.id)
+          || payments.some((payment) => payment.project_id === p.id))
         .sort(
           (a, b) =>
             Number(expectedAmount(b) > 0) - Number(expectedAmount(a) > 0)
@@ -241,22 +242,7 @@ export function SubscriptionList({
     setAuthorizationLoading(true);
     const entries = await Promise.all(authorizationProjects.map(async ([clientId, project]) => {
       try {
-        let summary = await financeService.fetchProjectCardAuthorization(project.id);
-        if (isAdmin && project.subscription_active && project.due_day
-          && summary.linkIssue === 'cobranca-recorrente-nao-configurada') {
-          await financeService.configureProjectRecurringBilling(project.id, {
-            dueDay: project.due_day,
-            billingType: 'CREDIT_CARD',
-          });
-          summary = await financeService.fetchProjectCardAuthorization(project.id);
-        }
-        const hasCurrentLink = summary.latestLink?.state === 'active' && Boolean(summary.latestLink.url);
-        if (isAdmin && summary.linkRequired && !hasCurrentLink && !summary.linkIssue) {
-          try {
-            await financeService.createProjectCardAuthorizationLink(project.id);
-            summary = await financeService.fetchProjectCardAuthorization(project.id);
-          } catch { /* Mantém o diagnóstico consultado; não confunde falha do link com falta de cadastro. */ }
-        }
+        const summary = await financeService.fetchProjectCardAuthorization(project.id);
         return [clientId, summary] as const;
       } catch {
         return [clientId, 'error'] as const;
@@ -265,7 +251,7 @@ export function SubscriptionList({
     if (request !== authorizationRequest.current) return;
     setAuthorizationByClient(Object.fromEntries(entries));
     setAuthorizationLoading(false);
-  }, [authorizationProjects, isAdmin]);
+  }, [authorizationProjects]);
 
   useEffect(() => { void loadAuthorizations(); }, [loadAuthorizations]);
 
@@ -498,23 +484,7 @@ export function SubscriptionList({
                 {formatCurrencyFromCents(amountForMonth)}
               </span>
               <span className="fees__billing">
-                {authorizationLoading ? <span className="finance-badge finance-badge--not-issued">
-                  Consultando cartão
-                </span> : !authorizationReady ? <span className="fees__authorization">
-                  {authorizationPending && authorizationLink ? <button type="button"
-                    className="panel-btn panel-btn--ghost panel-btn--sm fees__authorization-link"
-                    onClick={() => void copyAuthorizationLink(authorizationLink)}>
-                    <Copy size={13} aria-hidden="true" /> Copiar autorização
-                  </button> : null}
-                  <span className={`finance-badge finance-badge--${authorizationPending ? 'pending' : 'not-issued'}`}>
-                    <ShieldOff size={12} aria-hidden="true" />
-                    {authorizationPending ? 'Aguardando autorização' : authorizationError
-                      ? 'Consulta indisponível' : authorization?.linkIssue === 'assinatura-fixa-existente'
-                      ? 'Migração necessária' : authorization?.linkIssue === 'cobranca-recorrente-nao-configurada'
-                        ? 'Cartão não autorizado' : authorization?.linkRequired ? 'Link indisponível'
-                          : authorization ? 'Autorização indisponível' : 'Não configurado'}
-                  </span>
-                </span> : projectPayments.length > 0 ? projectPayments.map((currentPayment, index) => {
+                {projectPayments.length > 0 ? projectPayments.map((currentPayment, index) => {
                   const canRegisterOutside = Boolean(
                     isAdmin && currentPayment.asaas_payment_id && currentPayment.source === 'asaas'
                     && ['pending', 'overdue', 'failed'].includes(currentPayment.status),
@@ -537,7 +507,23 @@ export function SubscriptionList({
                       {PAYMENT_STATUS[currentPayment.status]}
                     </span>
                   </span>;
-                }) : <span className="fees__authorization">
+                }) : authorizationLoading ? <span className="finance-badge finance-badge--not-issued">
+                  Consultando cartão
+                </span> : !authorizationReady ? <span className="fees__authorization">
+                  {authorizationPending && authorizationLink ? <button type="button"
+                    className="panel-btn panel-btn--ghost panel-btn--sm fees__authorization-link"
+                    onClick={() => void copyAuthorizationLink(authorizationLink)}>
+                    <Copy size={13} aria-hidden="true" /> Copiar autorização
+                  </button> : null}
+                  <span className={`finance-badge finance-badge--${authorizationPending ? 'pending' : 'not-issued'}`}>
+                    <ShieldOff size={12} aria-hidden="true" />
+                    {authorizationPending ? 'Aguardando autorização' : authorizationError
+                      ? 'Consulta indisponível' : authorization?.linkIssue === 'assinatura-fixa-existente'
+                      ? 'Assinatura Asaas já ativa' : authorization?.linkIssue === 'cobranca-recorrente-nao-configurada'
+                        ? 'Cartão não autorizado' : authorization?.linkRequired ? 'Link indisponível'
+                          : authorization ? 'Autorização indisponível' : 'Não configurado'}
+                  </span>
+                </span> : <span className="fees__authorization">
                   <span className="finance-badge finance-badge--active"><ShieldCheck size={12} aria-hidden="true" /> Cartão autorizado</span>
                   <span className="finance-badge finance-badge--not-issued">
                     {paymentsLoading ? 'Consultando' : activeForMonth ? 'Não emitida' : 'Sem cobrança'}

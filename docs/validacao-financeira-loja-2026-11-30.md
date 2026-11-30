@@ -176,10 +176,11 @@ seção descreve a implementação planejada, não uma função disponível hoje
   **emitir nova cobrança, ativar nova recorrência ou compartilhar novo link**
   sem descrição não vazia e validada no backend. Nenhum texto genérico será
   inventado automaticamente para preencher contratos legados.
-- Se a mensalidade existente não tiver descrição, o Financeiro mostra
-  “Descrição pendente” e um botão **Completar descrição**. O botão abre o
-  projeto no formulário de edição, na seção Mensalidade, com o campo destacado
-  e foco nele. Depois de salvar, volta ao Financeiro e permite a emissão.
+- Se a mensalidade existente não tiver descrição, ao clicar em **Ativar** no
+  Financeiro o projeto abre diretamente no formulário de edição, na seção
+  Mensalidade, com o campo destacado e foco nele. Enquanto estiver vazio,
+  clicar em Ativar repetirá esse caminho. Depois de salvar, volta ao
+  Financeiro e permite a emissão.
   O bloqueio vale também para o agendador/worker, com alerta operacional;
   cobranças já emitidas não são apagadas ou reescritas.
 
@@ -187,7 +188,8 @@ seção descreve a implementação planejada, não uma função disponível hoje
 
 - O operador cadastra uma obrigação única com cliente, item, competência,
   valor, vencimento e descrição. A página Tenka exibe esses dados antes de
-  oferecer as formas de pagamento. Para mensalidade, a opção principal se chama
+  oferecer as formas de pagamento, sem nomes de provedores para o cliente.
+  Para mensalidade, a opção principal se chama
   **“Cartão de crédito com cobrança automática”**; a outra é **“Pix”**.
 - Pix cria/abre cobrança Asaas daquela competência. Cartão de crédito avulso
   abre Checkout Mercado Pago; a modalidade automática abre autorização de
@@ -202,9 +204,10 @@ seção descreve a implementação planejada, não uma função disponível hoje
 
 - Para cada competência, manter uma linha de obrigação e os eventos de
   pagamento vinculados, preservando ID do provedor, meio utilizado, valor,
-  data efetiva, status, estornos e origem (Loja ou Financeiro). Exibir
-  “Mercado Pago · cartão de crédito” ou “Asaas · Pix” quando confirmados;
-  históricos sem prova do método mostram “Não identificado”.
+  data efetiva, status, estornos e origem (Loja ou Financeiro). O painel
+  mostra valor, data, status e método; o provedor fica registrado para
+  conciliação, sem precisar ocupar a listagem. Históricos sem prova do método
+  mostram “Não identificado”.
 - O painel distingue **previsto**, **a receber**, **recebido**, **atrasado** e
   **estornado**, sem somar pedido e pagamento duas vezes. A página do cliente
   passa de pendente a pago somente após webhook ou conciliação confirmada;
@@ -256,8 +259,8 @@ seção descreve a implementação planejada, não uma função disponível hoje
 
 ### Critérios de aceite da implementação
 
-1. O operador consegue localizar e completar a descrição de uma mensalidade
-   antiga a partir do Financeiro, sem redigitar cliente, valor ou vencimento.
+1. Ao ativar uma mensalidade antiga sem descrição, o operador chega ao campo
+   destacado no projeto, sem redigitar cliente, valor ou vencimento.
 2. Nenhum caminho de emissão, inclusive automático, produz nova cobrança sem
    descritivo; o bloqueio é visível e não apaga cobranças anteriores.
 3. Cada pagamento confirmado aparece uma vez no histórico com competência,
@@ -265,6 +268,35 @@ seção descreve a implementação planejada, não uma função disponível hoje
    arquivado; a ausência de evidência aparece como “Não identificado”.
 4. Uma troca de método não cria cobrança Asaas e Mercado Pago para o mesmo
    ciclo. Lembretes e indicadores usam o mesmo registro confirmado.
+
+## Início da implementação em 30/11/2026
+
+- Corrigida no código a precedência visual: uma mensalidade já registrada
+  aparece mesmo quando a autorização do cartão Asaas está ausente ou falha.
+  Consultar a lista não cria mais link nem muda automaticamente o método para
+  cartão Asaas. Alterar o vencimento preserva o método da assinatura; a
+  configuração central deixou de forçar `CREDIT_CARD` em assinaturas Pix.
+- Criada consulta paginada de mensalidades para o Financeiro, com filtros por
+  mês, cliente e status, incluindo projetos arquivados. Ela lê os registros
+  existentes e não cria pagamentos.
+- A conexão CLI com o projeto Railway `tenka` permitiu conferir a base de
+  produção em transações `READ ONLY`, sem consultar nomes de clientes nem
+  alterar dados. Há 28 registros em `subscription_payments`: 15 `legacy_paid`,
+  1 `received`, 1 `overdue`, 7 `pending` e 4 `cancelled`. Os 16 registros
+  pagos/recebidos continuam presentes, com data; todos pertencem a projetos
+  não arquivados e todos esses projetos estão hoje com a mensalidade inativa.
+  Há zero autorizações em `card_authorizations`, condição que escondia o status
+  dos pagamentos na listagem principal anterior. A tabela técnica mostrava
+  apenas 30 linhas e não servia como histórico pesquisável.
+- Duas competências de projetos contêm duas linhas cada; ambas são cobranças
+  Asaas canceladas, não pagamentos pagos duplicados. A base possui 14
+  `project_subscriptions`, todas com `service_name` vazio; uma está ativa.
+  Por isso, a trava de nova emissão sem descrição exige primeiro disponibilizar
+  a edição e tratar esse contrato ativo de modo explícito.
+- Descrição obrigatória, redirecionamento ao formulário, link Tenka e roteamento
+  Asaas/Mercado Pago continuam nas etapas seguintes. A trava de emissão só deve
+  entrar após inventário dos contratos ativos sem descrição, para evitar
+  interromper cobrança externa sem diagnóstico.
 
 ## Evidência de validação nesta sessão
 
