@@ -3723,8 +3723,6 @@ a.fees__billing-icon { text-decoration: none; }
 }
 
 /* Financeiro administrativo — operação real separada das projeções antigas. */
-.finance-admin { display: grid; gap: 18px; margin-bottom: 24px; }
-.finance-admin > * { min-width: 0; }
 .finance-admin__status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .finance-admin__status > div {
   display: grid; gap: 6px; padding: 16px; border: 1px solid var(--panel-border);
@@ -3799,24 +3797,11 @@ a.fees__billing-icon { text-decoration: none; }
 .finance-filters label { display: grid; gap: 5px; }
 .finance-filters input, .finance-filters select, .finance-filters button { min-height: 34px; padding: 5px 9px; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--panel-surface); color: var(--panel-text); font: inherit; }
 .finance-filters button:disabled { opacity: .5; cursor: default; }
-.finance-history-table td:first-child small { color: var(--panel-text-faint); }
 .finance-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid var(--panel-border); border-radius: 999px; white-space: nowrap; }
 .finance-badge--icon { padding: 4px; border-radius: 999px; cursor: help; }
 .finance-badge--active, .finance-badge--received, .finance-badge--paid, .finance-badge--confirmed, .finance-badge--legacy_paid { color: #7bd7a0; border-color: color-mix(in srgb, #7bd7a0 35%, transparent); }
 .finance-badge--error, .finance-badge--overdue, .finance-badge--chargeback { color: #ef8f8f; border-color: color-mix(in srgb, #ef8f8f 35%, transparent); }
 .finance-badge--pending_activation, .finance-badge--pending { color: #f4bd68; }
-.finance-queue { display: grid; gap: 14px; border-color: color-mix(in srgb, #7bd7a0 24%, var(--panel-border)); }
-.finance-queue--attention { border-color: color-mix(in srgb, #f0b35d 46%, var(--panel-border)); }
-.finance-queue--critical { border-color: color-mix(in srgb, #ef8f8f 50%, var(--panel-border)); }
-.finance-queue .cart-panel__head p { margin: 5px 0 0; color: var(--panel-text-dim); font-size: 12px; }
-.finance-queue__state { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid currentColor; border-radius: 999px; color: #7bd7a0; font-size: 11px; white-space: nowrap; }
-.finance-queue__state.is-attention { color: #f0b35d; }
-.finance-queue__state.is-critical { color: #ef8f8f; }
-.finance-queue__reasons { margin: 0; padding-left: 20px; color: var(--panel-text); font-size: 12px; line-height: 1.6; }
-.finance-queue__empty { margin: 0; color: var(--panel-text-dim); font-size: 12px; }
-.finance-queue__meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.finance-queue__meta span { display: grid; gap: 5px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--panel-surface-2) 76%, transparent); color: var(--panel-text-faint); font-size: 10px; }
-.finance-queue__meta strong { color: var(--panel-text); font-size: 12px; font-weight: 600; }
 /* Confirmação de ação financeira — o que vai acontecer, antes de acontecer. */
 .confirm-dialog__details { display: grid; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--panel-surface-2) 76%, transparent); }
 .confirm-dialog__detail { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
@@ -3828,48 +3813,15 @@ a.fees__billing-icon { text-decoration: none; }
 .confirm-dialog__warning svg { flex: none; margin-top: 1px; }
 
 /* Fila de atenção: o que parou e precisa de gente. */
-.finance-attention { display: grid; gap: 14px; }
-.finance-attention__group { display: grid; gap: 8px; }
-.finance-attention__group > h4 { margin: 0; color: var(--panel-text-faint); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.finance-attention__item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 11px 13px; border: 1px solid var(--panel-border); border-radius: 10px; }
-.finance-attention__item > div { display: grid; gap: 3px; min-width: 0; }
-.finance-attention__item strong { color: var(--panel-text); font-size: 12.5px; font-weight: 600; }
-.finance-attention__item small { color: var(--panel-text-dim); font-size: 11px; overflow-wrap: anywhere; }
-.finance-attention__actions { display: flex; gap: 7px; }
 
 /* Alerta da fila fora do acordeão: crítico só serve se aparecer sozinho. */
 .finance-alert { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 18px; padding: 13px 15px; border-radius: 12px; border: 1px solid color-mix(in srgb, #f0b35d 46%, var(--panel-border)); background: color-mix(in srgb, #f0b35d 8%, transparent); }
-.finance-alert--critical { border-color: color-mix(in srgb, #ef8f8f 50%, var(--panel-border)); background: color-mix(in srgb, #ef8f8f 8%, transparent); }
 .finance-alert > svg { flex: none; margin-top: 2px; color: #f0b35d; }
-.finance-alert--critical > svg { color: #ef8f8f; }
 .finance-alert__body { display: grid; gap: 5px; min-width: 0; }
 .finance-alert__body strong { color: var(--panel-text); font-size: 13px; }
 .finance-alert__body ul { margin: 0; padding-left: 18px; color: var(--panel-text-dim); font-size: 12px; line-height: 1.6; }
 
-.finance-review { display: grid; gap: 14px; }
-.finance-review .cart-panel__head { align-items: center; }
-.finance-review .cart-panel__head p { margin: 5px 0 0; color: var(--panel-text-dim); font-size: 12px; }
-.finance-review .finance-table td:first-child small { color: var(--panel-text-faint); }
-.finance-reconciliation { display: grid; gap: 14px; }
-.finance-reconciliation .cart-panel__head { align-items: center; }
-.finance-reconciliation .cart-panel__head p { margin: 5px 0 0; color: var(--panel-text-dim); font-size: 12px; }
-.finance-reconciliation__controls { display: grid; grid-template-columns: minmax(150px, 220px) minmax(150px, 220px) auto; gap: 10px; align-items: end; }
-.finance-reconciliation__result { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 1px solid color-mix(in srgb, #7bd7a0 35%, transparent); border-radius: 999px; color: #7bd7a0; font-size: 11px; white-space: nowrap; }
-.finance-reconciliation__result.has-errors { color: #ef8f8f; border-color: color-mix(in srgb, #ef8f8f 35%, transparent); }
-.finance-reconciliation__time { margin: 0; color: var(--panel-text-faint); font-size: 11px; }
-.finance-admin__details { margin-top: 22px; }
-.finance-admin__details > summary {
-  margin-bottom: 18px;
-  padding: 12px 14px;
-  border: 1px solid var(--panel-border);
-  border-radius: 10px;
-  color: var(--panel-text-dim);
-  background: var(--panel-surface);
-  cursor: pointer;
-  font-size: 13px;
-}
 
-.finance-admin__overview-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--panel-text-dim); font-size: 13px; }
 .project-form__finance { margin: 0; display: grid; gap: 14px; }
 .project-form__finance-heading small { display: block; margin-top: 5px; color: var(--panel-text-faint); font-size: 12px; }
 .project-form__finance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; }
@@ -3961,10 +3913,8 @@ a.fees__billing-icon { text-decoration: none; }
 }
 @media (max-width: 640px) {
   .card-authorization-admin__details, .card-authorization-admin__link { grid-template-columns: 1fr; }
-  .finance-queue__meta { grid-template-columns: 1fr; }
-  .finance-queue .cart-panel__head { align-items: flex-start; }
   .finance-admin__status { grid-template-columns: minmax(0, 1fr); width: 100%; }
-  .finance-admin__status > div, .finance-admin__overview-head > * { min-width: 0; }
+  .finance-admin__status > div { min-width: 0; }
   .finance-editor__grid { grid-template-columns: 1fr; }
   .finance-plan__row { grid-template-columns: 1fr 1fr; }
   .project-plan-drawer__header { grid-template-columns: auto 1fr auto; }
@@ -3980,6 +3930,4 @@ a.fees__billing-icon { text-decoration: none; }
   .finance-installments__preview li { grid-template-columns: 1fr auto; }
   .finance-installments__preview time { grid-column: 1 / -1; }
   .project-form__finance-grid { grid-template-columns: 1fr; }
-  .finance-reconciliation__controls { grid-template-columns: 1fr; }
-  .finance-reconciliation__result { align-self: start; }
 }

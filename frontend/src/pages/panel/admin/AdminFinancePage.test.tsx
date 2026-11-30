@@ -9,9 +9,6 @@ vi.mock('../../../features/admin/useAdminBoardData', () => ({
 vi.mock('../../../features/projects/components/CarteiraView', () => ({
   CarteiraView: () => <div data-testid="carteira">Carteira e extrato</div>,
 }));
-vi.mock('../../../features/finance/AdminBillingView', () => ({
-  AdminBillingView: () => <div data-testid="integracao">Configurações da integração</div>,
-}));
 vi.mock('../../../features/finance/FinanceLedgerView', () => ({
   FinanceLedgerView: () => <div data-testid="recebimentos">Recebimentos e cobranças</div>,
 }));
@@ -36,11 +33,9 @@ describe('AdminFinancePage', () => {
     render(<AdminFinancePage />);
 
     const carteira = screen.getByTestId('carteira');
-    const details = screen.getByText('Integração, assinaturas e últimas mensalidades').closest('details');
-    expect(details).not.toHaveAttribute('open');
+    expect(carteira).toBeInTheDocument();
     expect(screen.queryByTestId('recebimentos')).not.toBeInTheDocument();
-    expect(carteira.compareDocumentPosition(details as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId('integracao')).toBeInTheDocument();
+    expect(screen.queryByText('Integração, assinaturas e últimas mensalidades')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Histórico financeiro' }));
     expect(screen.getByTestId('recebimentos')).toBeInTheDocument();
     expect(screen.queryByTestId('carteira')).not.toBeInTheDocument();
@@ -51,31 +46,19 @@ describe('AdminFinancePage', () => {
   it('não mostra alerta quando a fila está saudável', async () => {
     render(<AdminFinancePage />);
     await waitFor(() => expect(fetchQueue).toHaveBeenCalled());
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('mostra a fila parada fora do acordeão, onde o alerta é visto', async () => {
+  it('mostra o aviso da integração sem botão para a fila técnica', async () => {
     fetchQueue.mockResolvedValue(queue({
       level: 'critical', exhaustedOperations: 2,
       reasons: ['2 operação(ões) desistiram após todas as tentativas.'],
     }));
     render(<AdminFinancePage />);
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('2 operação(ões) desistiram após todas as tentativas.');
-    // Fora do <details>: um aviso crítico dentro de um acordeão fechado não avisa.
-    expect(alert.closest('details')).toBeNull();
-  });
-
-  it('abre o painel técnico a partir do alerta, que é onde estão os botões', async () => {
-    fetchQueue.mockResolvedValue(queue({
-      level: 'critical', needsReviewEvents: 1,
-      reasons: ['1 webhook(s) sem alvo reconhecido aguardando revisão.'],
-    }));
-    render(<AdminFinancePage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Abrir a fila de atenção' }));
-    const details = screen.getByText('Integração, assinaturas e últimas mensalidades').closest('details');
-    expect(details).toHaveAttribute('open');
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent('2 operação(ões) desistiram após todas as tentativas.');
+    expect(notice).not.toHaveClass('finance-alert--critical');
+    expect(screen.queryByRole('button', { name: 'Abrir a fila de atenção' })).toBeNull();
   });
 });

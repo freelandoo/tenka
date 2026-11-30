@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { CarteiraView } from '../../../features/projects/components/CarteiraView';
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
-import { AdminBillingView } from '../../../features/finance/AdminBillingView';
 import { FinanceQueueAlert } from '../../../features/finance/FinanceQueueAlert';
 import { FinanceLedgerView } from '../../../features/finance/FinanceLedgerView';
 import { ProjectDrawer } from '../../../features/projects/components/ProjectDrawer';
@@ -20,13 +19,9 @@ type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; foc
  */
 export default function AdminFinancePage() {
   const { status, projects, profiles, refresh } = useAdminBoardData();
-  // O painel técnico continua recolhido por padrão; o alerta é que passou a
-  // conseguir abri-lo, porque é dentro dele que estão os botões de resolver.
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [tab, setTab] = useState<'payments' | 'history'>('payments');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
-  const detailsRef = useRef<HTMLDetailsElement>(null);
   const selectedProject = selectedProjectId
     ? projects.find((project) => project.id === selectedProjectId) ?? null
     : null;
@@ -72,12 +67,7 @@ export default function AdminFinancePage() {
 
       {tab === 'payments' && status === 'ready' && (
         <div role="tabpanel" id="finance-panel-payments" aria-labelledby="finance-tab-payments">
-          <FinanceQueueAlert onOpenDetails={() => {
-            setDetailsOpen(true);
-            requestAnimationFrame(() => {
-              detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            });
-          }} />
+          <FinanceQueueAlert />
           <CarteiraView
             projects={projects}
             profiles={profiles}
@@ -86,15 +76,6 @@ export default function AdminFinancePage() {
             onOpenProject={(project) => setSelectedProjectId(project.id)}
             onEditSubscription={(project) => setForm({ mode: 'edit', project, focusMonthlyDescription: true })}
           />
-          <details
-            ref={detailsRef}
-            className="finance-admin__details"
-            open={detailsOpen}
-            onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
-          >
-            <summary>Integração, assinaturas e últimas mensalidades</summary>
-            <AdminBillingView />
-          </details>
           {selectedProject && (
             <ProjectDrawer
               project={selectedProject}

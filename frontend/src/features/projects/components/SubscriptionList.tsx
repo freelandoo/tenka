@@ -663,8 +663,11 @@ export function SubscriptionList({
                   <LoaderCircle size={18} aria-hidden="true" /> Consultando mensalidade…
                 </div>
               </>
-            ) : manageFinance?.subscription ? (
-              (() => {
+            ) : manageFinance?.subscription ? (<>
+              {(manageFinance.subscription.sync_error || manageFinance.subscription.operation_error) &&
+                <p className="finance-warning" role="alert">
+                  {manageFinance.subscription.sync_error || manageFinance.subscription.operation_error}</p>}
+              {(() => {
                 const subscription = manageFinance.subscription;
                 const monthlyLink = manageFinance.subscriptionLink;
                 const linkedStore = manageFinance.storeSubscriptions?.find((item) => item.project_id === manageProject.id);
@@ -887,7 +890,7 @@ export function SubscriptionList({
                   </button>
                 </div>
               </>;
-              })()
+              })()}</>
             ) : (
               <>
                 <h2 id="subscription-status-title">Mensalidade indisponível</h2>
