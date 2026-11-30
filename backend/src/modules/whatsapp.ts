@@ -14,6 +14,7 @@ import { staffOnly, adminOnly } from '../auth/middleware';
 import { withActor } from '../db/pool';
 import {
   EvolutionError,
+  applyWebhook,
   connect,
   connectionState,
   createInstance,
@@ -61,7 +62,9 @@ export async function whatsappRoutes(app: FastifyInstance): Promise<void> {
     const cfg = evolutionConfig();
     if (!cfg) return reply.code(503).send({ error: 'WhatsApp não configurado no servidor.' });
     try {
-      await createInstance(cfg, cfg.instance);
+      const existing = await currentInstance();
+      if (existing) await applyWebhook(cfg, cfg.instance);
+      else await createInstance(cfg, cfg.instance);
       const instance = await upsertInstance(cfg.instance, 'TENKA');
       return reply.send({ instance });
     } catch (e) {

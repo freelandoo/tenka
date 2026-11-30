@@ -8,6 +8,7 @@
 
 import type { PoolClient } from 'pg';
 import { getPool, withActor } from '../db/pool';
+import { env } from '../env';
 import { isGroupJid, phoneFromJid, phoneKey } from './phone';
 import type { MediaType } from './payload';
 
@@ -45,10 +46,11 @@ export const UNNAMED_GROUP = 'Grupo do WhatsApp';
 // Instância
 // ---------------------------------------------------------------------------
 
-/** A UI expõe uma instância; pega a mais recente se houver várias. */
+/** A UI e os envios usam somente a instância configurada para a Tenka. */
 export async function currentInstance(): Promise<WaInstance | null> {
   const { rows } = await getPool().query<WaInstance>(
-    'select * from public.wa_instances order by created_at desc limit 1',
+    'select * from public.wa_instances where evolution_instance = $1 limit 1',
+    [env.evolutionInstance],
   );
   return rows[0] ?? null;
 }

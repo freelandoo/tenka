@@ -48,7 +48,7 @@ export const env = {
   // --- WhatsApp / Evolution API (F9) ---------------------------------------
   // Ausentes, o painel roda igual: a aba Atendimento mostra "WhatsApp não
   // configurado" e as rotas devolvem 503. Nada quebra.
-  /** URL interna da Evolution no Railway (nunca pública). */
+  /** URL da Evolution; projetos Railway distintos usam o domínio HTTPS do serviço. */
   evolutionUrl: (process.env.EVOLUTION_URL ?? '').trim(),
   evolutionApiKey: (process.env.EVOLUTION_API_KEY ?? '').trim(),
   /** Nome técnico da instância dentro da Evolution. */

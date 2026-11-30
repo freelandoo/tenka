@@ -115,8 +115,8 @@ function webhookConfig(cfg: EvolutionConfig) {
 }
 
 /**
- * Cria a instância. Idempotente: se já existe na Evolution (403/409/"already in
- * use"), segue em frente e só reaplica o webhook.
+ * Cria uma instância nova. Não adota uma instância preexistente: num servidor
+ * compartilhado, reaplicar o webhook dela roubaria os eventos de outro app.
  */
 export async function createInstance(cfg: EvolutionConfig, name: string): Promise<void> {
   const instance = validInstanceName(name);
@@ -130,19 +130,21 @@ export async function createInstance(cfg: EvolutionConfig, name: string): Promis
 
   const alreadyExists =
     r.status === 403 || r.status === 409 || /already in use|exists/i.test(errorMessage(r.data));
-  if (r.status >= 400 && !alreadyExists) throw new EvolutionError(errorMessage(r.data), r.status);
+  if (alreadyExists) {
+    throw new EvolutionError('Nome de instância já existe na Evolution. Escolha outro nome.', 409);
+  }
+  ensureOk(r);
 
   await applyWebhook(cfg, instance);
 }
 
-/** Reaplicar o webhook é seguro e cobre instância criada fora do painel. */
+/** Reaplica o webhook somente de uma instância já registrada na Tenka. */
 export async function applyWebhook(cfg: EvolutionConfig, name: string): Promise<void> {
   const webhook = webhookConfig(cfg);
   if (!webhook) return;
-  // Webhook é reaplicado a cada conexão; falha aqui não trava o QR.
-  await call(cfg, 'POST', `/webhook/set/${encodeURIComponent(validInstanceName(name))}`, {
+  ensureOk(await call(cfg, 'POST', `/webhook/set/${encodeURIComponent(validInstanceName(name))}`, {
     webhook,
-  }).catch(() => undefined);
+  }));
 }
 
 export interface Pairing {

@@ -49,29 +49,28 @@ aplica. O colaborador continua conversando com o cliente dele pelo post-it.
 ## Arquitetura
 
 ```
-┌──────────────┐  interno   ┌───────────────┐   Baileys    ┌──────────┐
+┌──────────────┐   HTTPS    ┌───────────────┐   Baileys    ┌──────────┐
 │ tenka-backend│──────────▶ │ evolution-api │ ◀──────────▶ │ WhatsApp │
-│  (Fastify)   │  HTTP      │    v2.3.7     │              └──────────┘
+│  (Fastify)   │            │    Coliseu    │              └──────────┘
 └──────────────┘            └───────────────┘
       ▲                         │      │
       │ webhook HTTPS público   │      │ cache de sessão
       └─────────────────────────┘      ▼
                                 ┌───────────────┐
-   ambos ──▶ Postgres           │     redis     │
-   (schemas separados)          └───────────────┘
+   bancos separados: Tenka      │     redis     │
+   e Evolution (Coliseu)         └───────────────┘
 ```
 
-- **evolution-api**: `evoapicloud/evolution-api:v2.3.7`, volume em
-  `/evolution/instances`. **Nunca exposta publicamente** — só rede interna.
-- **redis**: cache de sessão do Baileys (`CACHE_REDIS_ENABLED=true`). É o que
-  segura reconexão estável sem repareamento por QR. **O backend do TENKA não usa
-  Redis** — a ingestão é síncrona e idempotente, sem fila.
-- **Postgres**: a Evolution usa o mesmo banco em `?schema=evolution`; o TENKA
-  continua em `public`. Não colidem, e evita um quarto serviço.
+- **evolution-api**: serviço compartilhado no projeto Railway `Coliseu`. Cada
+  aplicativo usa uma instância própria; `fun` pertence ao Atendimento Views e
+  `tenka` fica reservada para a Tenka. A chave da API nunca vai ao frontend.
+- **redis e Postgres da Evolution**: serviços do projeto `Coliseu`. O backend
+  da Tenka mantém seu próprio Postgres no projeto `tenka`.
 
 Direções de tráfego:
 
-- TENKA → Evolution: `http://evolution-api.railway.internal:8080`, header `apikey`.
+- TENKA → Evolution: `https://evolution-api-production-2f87.up.railway.app`,
+  header `apikey`. O endereço `.railway.internal` não liga projetos distintos.
 - Evolution → TENKA: `POST https://<backend>/webhooks/whatsapp`, header
   `x-webhook-secret`. Eventos: `MESSAGES_UPSERT`, `CONNECTION_UPDATE`,
   `QRCODE_UPDATED`.
@@ -122,37 +121,16 @@ Os triggers estão em `backend/migrations/0012_whatsapp.sql`.
 
 ## Deploy no Railway
 
-No projeto `resourceful-unity` (o mesmo do backend), criar **dois** serviços.
+O serviço compartilhado `evolution-api` já existe no projeto `Coliseu` e tem
+domínio HTTPS próprio. Não crie outro serviço Evolution para a Tenka.
 
-### 1. `redis`
-
-Imagem `redis:7-alpine`. Sem porta pública, sem variáveis.
-
-### 2. `evolution-api`
-
-Imagem `evoapicloud/evolution-api:v2.3.7`. Volume montado em
-`/evolution/instances` (**sem ele, todo restart pede QR de novo**). Sem porta
-pública. Variáveis:
+No serviço `tenka` (backend), configure:
 
 ```
-SERVER_URL=http://evolution-api.railway.internal:8080
-AUTHENTICATION_API_KEY=<gerar 32+ bytes aleatórios>
-DATABASE_ENABLED=true
-DATABASE_PROVIDER=postgresql
-DATABASE_CONNECTION_URI=${{Postgres.DATABASE_URL}}?schema=evolution
-DATABASE_CONNECTION_CLIENT_NAME=evolution
-CACHE_REDIS_ENABLED=true
-CACHE_REDIS_URI=redis://redis.railway.internal:6379
-CACHE_REDIS_PREFIX_KEY=evolution
-```
-
-### 3. No serviço `tenka` (backend), adicionar
-
-```
-EVOLUTION_URL=http://evolution-api.railway.internal:8080
-EVOLUTION_API_KEY=<a MESMA chave do AUTHENTICATION_API_KEY>
+EVOLUTION_URL=https://evolution-api-production-2f87.up.railway.app
+EVOLUTION_API_KEY=<a MESMA chave do AUTHENTICATION_API_KEY de Coliseu/evolution-api>
 EVOLUTION_INSTANCE=tenka
-WHATSAPP_WEBHOOK_SECRET=<gerar>
+WHATSAPP_WEBHOOK_SECRET=<segredo exclusivo da Tenka>
 PUBLIC_API_URL=https://tenka-production.up.railway.app
 PANEL_URL=https://tenka-brown.vercel.app
 GOOGLE_CLIENT_ID=<do Google Cloud>
@@ -161,6 +139,11 @@ GOOGLE_REDIRECT_URI=https://tenka-production.up.railway.app/google/callback
 ```
 
 A migration `0012` roda sozinha no boot (`RUN_MIGRATIONS_ON_BOOT`).
+
+Ao criar a instância `tenka` pelo painel, o backend registra apenas o webhook
+dela em `/webhooks/whatsapp`. Uma instância já existente na Evolution não é
+adotada automaticamente: isso impediria sobrescrever o webhook de outro
+aplicativo. O webhook da Tenka ignora eventos de qualquer outra instância.
 
 ### 4. Google Cloud (uma vez)
 

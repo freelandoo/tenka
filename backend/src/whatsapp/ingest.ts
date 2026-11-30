@@ -10,6 +10,7 @@
  */
 
 import { withActor } from '../db/pool';
+import { env } from '../env';
 import { isConnectionOpen, messagesOfEvent, readMessage } from './payload';
 import { formatPhone, isConversationJid, isGroupJid, phoneFromJid, redactPhone } from './phone';
 import {
@@ -69,6 +70,9 @@ function senderLabel(msg: { pushName: string; participant: string }): string {
  * Erro real (banco fora) sobe para o caller logar.
  */
 export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestResult> {
+  if (event.instance !== env.evolutionInstance) {
+    return { kind: 'ignored', reason: 'instância diferente da configurada' };
+  }
   const kind = String(event.event ?? '').toLowerCase();
 
   if (kind === 'connection.update') return handleConnection(event);
