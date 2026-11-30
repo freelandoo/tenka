@@ -1,0 +1,159 @@
+# Validação técnica: Financeiro, Loja e lembretes
+
+Data: 30/11/2026. Escopo: leitura do código atual e testes locais, sem cobrança,
+mensagem a cliente, acesso a dados de produção ou validação visual de telas.
+O arquivo `diagnostico-comercial-financeiro.md` já existente é um rascunho
+anterior, de 17/11; este relatório reavalia os pontos materiais no código atual.
+
+## Resultado direto
+
+O fluxo que o operador quer é: cadastrar cliente, projeto e serviço uma vez;
+gerar uma cobrança com descrição, valor, vencimento e método explícitos; entregar
+um link Tenka para pagar; conciliar pelo provedor; atualizar financeiro e
+lembretes sem novo lançamento manual. A Loja fica com o catálogo e as vendas
+Mercado Pago. O Financeiro administra contratos, custos e cobranças do Asaas.
+O código ainda não oferece esse percurso como uma única operação.
+
+## Caminhos atuais confirmados no código
+
+| Caminho | Origem do registro | Provedor e retorno | Destino atual |
+| --- | --- | --- | --- |
+| Produto avulso da Loja | `products` → `store_orders` → `store_charges` | Checkout Mercado Pago; webhook e conciliação atualizam `store_charge_payments` | Pedido/portal; não cria cobrança ou contrato Asaas |
+| Assinatura da Loja | `products` → pedido → `store_charges(kind='subscription')` | `preapproval` Mercado Pago com cartão e pagamentos por ciclo | Pedido/portal; não cria `project_subscriptions` |
+| Etapa ou parcela de projeto | Projeto/plano → `project_payments` | Checkout ou cobrança Asaas, com link após sincronização | Carteira/projeto; webhook Asaas atualiza pagamento |
+| Mensalidade e serviços | `project_subscriptions`/`client_services` → `subscription_payments` → lote | Agendador e worker Asaas por competência | Carteira/projeto; webhook/conciliação atualizam pagamento |
+| Lembretes | Leitura de pagamentos, lotes, loja, tarefas e custos | Envio pela instância WhatsApp Tenka | Resumo diário ou semanal; não cria nem altera cobrança |
+
+Fontes: `backend/src/store/checkout.ts`, `store/payments.ts`, `store/portal.ts`,
+`finance/monthlyScheduler.ts`, `modules/finance.ts`, `reminders/receipts.ts` e
+`frontend/src/pages/panel/admin/AdminFinancePage.tsx`.
+
+## Achados por prioridade
+
+### P0 — Mudança para Pix pode interromper a mensalidade
+
+`PUT /projects/:id/recurring-billing` aceita `PIX`, mas atualiza
+`project_subscriptions.billing_type` para `CREDIT_CARD` sem considerar o método
+selecionado (`backend/src/modules/finance.ts`, trecho da atualização de
+`project_subscriptions`). O agendador, em
+`backend/src/finance/monthlyScheduler.ts`, só escolhe uma assinatura quando o
+método e o vencimento da assinatura coincidem com os ajustes centrais do
+cliente. Após mudar a configuração central para Pix, essa assinatura pode
+ficar fora da seleção sem erro explícito. A implementação precisa manter a
+configuração coerente e emitir alerta quando houver divergência; exige teste
+Postgres com a transição cartão → Pix antes de qualquer alteração em produção.
+
+### P0 — Autorização de cartão nova ainda é de sandbox
+
+`backend/src/modules/cardAuthorizations.ts` devolve `sandboxOnly: true`, só
+anuncia tokenização quando `asaasEnvironment === 'sandbox'` e responde 503 ao
+POST de tokenização em produção. Portanto, o novo link Tenka de autorização
+do cartão não pode ser apresentado como fluxo operacional de produção. O
+pagamento por Checkout Asaas é outro caminho e deve ser distinguido na UI.
+
+### P1 — Loja e Financeiro não compartilham contrato de recorrência
+
+O pagamento da Loja cria cliente e acesso ao portal, mas `linkBuyerToPortal` não
+cria vínculo financeiro com `project_subscriptions`/`client_services`. O painel
+financeiro resume projetos, mensalidades e custos; a receita de assinaturas
+Mercado Pago não participa dessa visão. Registrar manualmente a mesma
+hospedagem no Financeiro pode criar segunda recorrência. A ponte futura deve
+ter identidade de contratação e provedor responsável explícitos, com trava
+contra duas cobranças vivas para o mesmo serviço e competência.
+
+### P1 — “Receita do mês” na Carteira é previsão, não caixa recebido
+
+`frontend/src/features/team/financeService.ts::summarize` atribui valor de
+projeto ao mês de `due_date` e soma mensalidades ativas, sem consultar
+pagamentos. Já `backend/src/reminders/receipts.ts` usa pagamentos confirmados.
+São métricas diferentes. O Financeiro precisa rotular projeção/contratado e
+recebido separadamente; o lembrete de crescimento não deve usar o valor
+projetado da Carteira como recebimento.
+
+### P1 — “Migração necessária” não diz qual ação executar
+
+Em `frontend/src/features/projects/components/SubscriptionList.tsx`, a etiqueta
+é exibida quando `linkIssue === 'assinatura-fixa-existente'`. A origem, em
+`backend/src/modules/cardAuthorizations.ts::hasFixedSubscription`, é uma
+assinatura fixa Asaas não cancelada **ou** Checkout Asaas de hospedagem ainda
+aberto. `ProjectServicesSection.tsx` explica a causa com mais precisão.
+Recomendação: trocar a etiqueta por “Assinatura ou Checkout Asaas já ativo” e
+oferecer diagnóstico e próxima ação, sem cancelar nada automaticamente.
+
+### P2 — Totais históricos da Loja podem mudar após atualização do pagamento
+
+`recordPayment` atualiza `store_charge_payments.updated_at` quando o status
+muda. `reminders/receipts.ts` usa esse campo para datar o pagamento aprovado.
+O mesmo registro pode sair de uma semana ou mudar de status após estorno.
+Isso representa o estado líquido conhecido agora, não uma série contábil
+imutável. Para comparação auditável, guardar a data de aprovação e eventos de
+estorno em campos próprios e testar conciliação tardia.
+
+## Fluxo proposto antes de alterar a emissão
+
+1. **Cadastro único:** cliente → projeto/contrato ou produto vendido. Serviço
+   recorrente guarda descrição, valor, frequência, início, vencimento e provedor
+   responsável. Descrição da cobrança é derivada desse registro, com complemento
+   editável por competência, sem recadastrar o cliente todo mês.
+2. **Cobrança rastreável:** competência ou parcela tem ID próprio, fonte,
+   provedor, método, valor, vencimento, descrição exibida ao cliente e estado.
+   Reemitir/corrigir mantém o mesmo vínculo e registra o motivo; não cria uma
+   segunda cobrança viva.
+3. **Link Tenka:** página pública associada a essa cobrança mostra o que está
+   sendo pago, valor, vencimento e estado. O checkout hospedado no provedor
+   recebe a cobrança já registrada. O retorno do navegador não marca como pago;
+   webhook e conciliação confirmam o pagamento.
+4. **Mensalidade:** gerar a próxima competência a partir do contrato. A escolha
+   padrão do cliente vale para futuras cobranças; uma exceção Pix em um mês
+   fica na cobrança daquele mês, com auditoria, sem mudar os próximos ciclos.
+5. **Visão única:** Financeiro mostra previsto, a receber, recebido e custos
+   como números distintos, incluindo vendas da Loja com a origem Mercado Pago.
+   O mesmo pagamento não pode ser somado uma vez pela Loja e outra pelo Asaas.
+6. **Lembretes:** consultar o mesmo fato financeiro confirmado; manter
+   pagamento, recebível, custo cadastrado e previsão como medidas distintas.
+
+### Etapas de implementação e aceite
+
+| Etapa | Entrega | Aceite técnico |
+| --- | --- | --- |
+| 0. Segurança da recorrência | Corrigir divergência de método/vencimento; tornar a causa de “Migração necessária” legível; detectar conflito Loja × Financeiro | Teste Postgres cartão → Pix gera uma competência, sem duplicidade nem silêncio; conflitos visíveis |
+| 1. Modelo de cobrança | Identidade única de contrato/competência/parcela e vínculo do provedor; método por competência | Um cliente e um serviço são cadastrados uma vez; reemissão auditada; uma cobrança viva por competência |
+| 2. Jornada de cobrança Asaas | Formulário administrativo e link Tenka com descrição, valor e estado; Pix e cartão conforme decisão de provedor | Link mostra o item certo; webhook confirma; retorno do navegador sozinho não baixa |
+| 3. Loja e visão financeira | Exibir MP na visão consolidada, ligar contratação da Loja sem acionar Asaas por engano | Venda da Loja aparece uma vez; hospedagem vendida não gera outra assinatura |
+| 4. Lembretes e operação | Unificar fatos usados pelos resumos; testes de estorno, atraso, lote e conciliação tardia | Diário e semanal usam valores confirmados e distinguem fontes indisponíveis |
+
+## Decisões que mudam a arquitetura
+
+- O pedido mistura duas regras para cartão no Financeiro: “Financeiro = Asaas”
+  e “cartão abre Mercado Pago”. **Até a escolha do operador**, a proposta usa
+  Asaas para Pix e cartão das cobranças financeiras, Mercado Pago para a Loja.
+  Dividir uma mesma cobrança entre provedores exigiria novo roteador, dois
+  caminhos de reemissão/cancelamento e conciliação cruzada.
+- “Débito” pode significar cartão de débito avulso, cartão de crédito cobrado
+  automaticamente, débito bancário ou Pix Automático. A modalidade precisa ser
+  definida antes de desenhar a troca de método da mensalidade.
+- Definir se assinaturas vendidas na Loja continuam no Mercado Pago ou se
+  contratos recorrentes novos passam ao Asaas. A opção escolhida precisa ser
+  mostrada no registro da contratação e no Financeiro.
+
+## Evidência de validação nesta sessão
+
+- Backend: 344 testes passaram; 6 testes Postgres ficaram pulados pela guarda
+  que exige banco de teste isolado.
+- Frontend: 348 testes passaram na execução paralela; dois testes do formulário
+  de projeto falharam sob carga (um timeout e uma digitação parcial). O arquivo
+  isolado foi reexecutado e seus 7 testes passaram. Nenhum código foi alterado.
+- O teste Postgres documentado não rodou: `docker info` não encontrou o daemon
+  Docker e `backend/finance-test.env` não existe. Nenhum teste usou dados de
+  produção ou chamou provedores reais.
+- Nenhuma tela foi validada visualmente, conforme o pedido do operador.
+
+## Referências de capacidade dos provedores
+
+Asaas documenta Checkout hospedado com Pix e cartão de crédito:
+<https://docs.asaas.com/docs/faq-do-asaas-checkout>. Para o modelo de
+mensalidade, distinguir cobrança Pix por ciclo de autorização para Pix
+Automático: <https://docs.asaas.com/docs/diferen%C3%A7a-entre-pix-autom%C3%A1tico-e-assinaturas-1>.
+Mercado Pago documenta Checkout Pro com cartão de crédito/débito e Pix:
+<https://www.mercadopago.com.br/developers/pt/docs/woocommerce/payments-configuration/checkout-pro>.
+Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
