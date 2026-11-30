@@ -217,3 +217,22 @@ describe('conciliação de Pix recebido direto', () => {
     expect(totals.external).toBe(5990);
   });
 });
+
+describe('projeto criado a partir do Pix', () => {
+  it('nasce com a entrada paga pelo Pix e o restante em aberto', async () => {
+    await recordExternalAsaasPayment({ event_at: '2026-11-12T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Site','2099-01-01',$1,40000) returning id`, [clientId]);
+    const started = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/start-project',
+      payload: { projectId: project.rows[0]!.id } });
+    expect(started.json()).toEqual({ paidCents: 6000, remainingCents: 34000 });
+    const stages = await state.db.query<{ name: string; amount_cents: number; status: string }>(
+      'select name, amount_cents, status from project_payments order by position');
+    expect(stages.rows).toEqual([{ name: 'Entrada', amount_cents: 6000, status: 'paid' },
+      { name: 'Restante', amount_cents: 34000, status: 'pending' }]);
+    const item = await state.db.query<{ resolution: string }>('select resolution from asaas_external_payments');
+    expect(item.rows[0]!.resolution).toBe('linked');
+    const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
+    expect(totals).toMatchObject({ projects: 6000, external: 0, unreconciled: 0 });
+  });
+});

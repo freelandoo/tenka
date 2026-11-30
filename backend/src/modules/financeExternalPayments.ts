@@ -4,7 +4,8 @@ import { adminOnly } from '../auth/middleware';
 import { getPool, withActor } from '../db/pool';
 import { asaas } from '../finance/asaas';
 import { hasAsaas } from '../env';
-import { ReconcileError, reconcileBody, reconcileContext, reconcileExternalPayment } from '../finance/externalReconcile';
+import { ReconcileError, reconcileBody, reconcileContext, reconcileExternalPayment,
+  startProjectFromExternalPayment } from '../finance/externalReconcile';
 
 const idParam = z.object({ id: z.string().min(1).max(100) });
 const linkBody = z.object({ clientId: z.string().uuid(), projectId: z.string().uuid().nullable().optional() });
@@ -125,6 +126,19 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
       throw error;
     }
     return { reconciled: true };
+  });
+
+  app.post('/finance/external-payments/:id/start-project', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    const body = z.object({ projectId: z.string().uuid() }).safeParse(req.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    try {
+      return await withActor(req.userId!, (db) =>
+        startProjectFromExternalPayment(db, params.data.id, body.data.projectId, req.userId ?? null));
+    } catch (error) {
+      if (error instanceof ReconcileError) return reply.code(409).send({ error: error.message });
+      throw error;
+    }
   });
 
   app.post('/finance/external-payments/:id/archive', adminOnly, async (req, reply) => {

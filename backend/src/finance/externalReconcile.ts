@@ -192,3 +192,45 @@ export async function reconcileExternalPayment(
             resolution_note = null, updated_at = now()
       where asaas_payment_id = $1`, [paymentId, body.clientId, firstProject, userId]);
 }
+
+/**
+ * Projeto criado a partir de um Pix: o plano nasce com o que já foi pago.
+ * Entrada = o valor do Pix (até o valor do projeto), já quitada por ele;
+ * Restante = o que falta, em aberto e sem vencimento (nada é emitido sozinho).
+ * Se o Pix passar do valor do projeto, a diferença fica como avulso dele.
+ */
+export async function startProjectFromExternalPayment(
+  db: Db, paymentId: string, projectId: string, userId: string | null,
+): Promise<{ paidCents: number; remainingCents: number }> {
+  const found = await db.query<{ client_id: string | null; value_cents: number; payment_date: string }>(
+    `select client_id, value_cents, coalesce(payment_date, due_date)::text as payment_date
+       from public.asaas_external_payments where asaas_payment_id = $1 and resolution = 'pending'
+        and provider_status in ${RECEIVED} for update`, [paymentId]);
+  const external = found.rows[0];
+  if (!external?.client_id) throw new ReconcileError('pagamento-sem-cliente');
+  const project = await db.query<{ value_cents: number }>(
+    `select value_cents from public.projects where id = $1 and client_id = $2 for update`, [projectId, external.client_id]);
+  if (!project.rows[0]) throw new ReconcileError('projeto-de-outro-cliente');
+  const existing = await db.query('select 1 from public.project_payments where project_id = $1 limit 1', [projectId]);
+  if (existing.rows[0]) throw new ReconcileError('projeto-ja-tem-pagamentos');
+  const pix = Number(external.value_cents);
+  const total = Number(project.rows[0].value_cents);
+  const paid = total > 0 ? Math.min(pix, total) : 0;
+  const lines: z.infer<typeof reconcileBody>['lines'] = [];
+  if (paid > 0) {
+    const entry = await db.query<{ id: string }>(
+      `insert into public.project_payments (project_id, name, description, amount_cents, due_date, status, position, created_by, kind)
+       values ($1, 'Entrada', $2, $3, null, 'pending', 1, $4, 'stage') returning id`,
+      [projectId, `Paga por Pix em ${external.payment_date.split('-').reverse().join('/')}`, paid, userId]);
+    lines.push({ kind: 'settled', projectPaymentId: entry.rows[0]!.id, amountCents: paid });
+    if (total > paid) {
+      await db.query(
+        `insert into public.project_payments (project_id, name, description, amount_cents, due_date, status, position, created_by, kind)
+         values ($1, 'Restante', '', $2, null, 'pending', 2, $3, 'stage')`, [projectId, total - paid, userId]);
+    }
+    await db.query(`update public.projects set financial_plan_status = 'active' where id = $1`, [projectId]);
+  }
+  if (pix > paid) lines.push({ kind: 'other', projectId, amountCents: pix - paid, note: 'Valor acima do total do projeto' });
+  await reconcileExternalPayment(db, paymentId, userId, { clientId: external.client_id, lines });
+  return { paidCents: paid, remainingCents: Math.max(total - paid, 0) };
+}

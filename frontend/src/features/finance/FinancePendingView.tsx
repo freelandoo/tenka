@@ -193,16 +193,26 @@ export function FinancePendingView({ projects, profiles, onProjectsChanged, onCo
       onCreateProject={() => { setNewProject(reconciling); setReconciling(null); }} />}
 
     {newProject && <ProjectFormModal project={null} profiles={profiles}
+      alreadyPaidCents={newProject.item.value_cents}
       initialValues={{ clientId: newProject.clientId, clientName: newProject.clientName,
         name: newProject.clientName,
         description: `Projeto aberto a partir do Pix de ${formatCurrencyFromCents(newProject.item.value_cents)}`
           + (newProject.item.payment_date ? ` recebido em ${formatDate(newProject.item.payment_date)}.` : '.'),
         value: formatCurrencyFromCents(newProject.item.value_cents) }}
       onClose={() => setNewProject(null)}
-      onSaved={() => {
-        // Com o projeto criado, a conciliação abre em seguida para atribuir o Pix.
+      onSaved={(projectId) => {
+        // O projeto nasce com a entrada paga pelo Pix e o restante em aberto;
+        // a pendência some sem outro passo. Se não der, abre a conciliação.
+        const origin = newProject;
+        setNewProject(null);
         onProjectsChanged();
-        setReconciling(newProject); setNewProject(null);
+        if (!projectId) { setReconciling(origin); return; }
+        finance.startProjectFromExternalPayment(origin.item.asaas_payment_id, projectId).then((result) => {
+          toast('success', result.remainingCents > 0
+            ? `Entrada de ${formatCurrencyFromCents(result.paidCents)} paga pelo Pix; faltam ${formatCurrencyFromCents(result.remainingCents)}.`
+            : 'Projeto criado e Pix conciliado.');
+          load(); onProjectsChanged();
+        }).catch(() => setReconciling(origin));
       }} />}
 
     {dialog && <ConfirmDialog

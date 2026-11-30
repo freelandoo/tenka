@@ -640,6 +640,9 @@ export interface ReconcileLine {
   amountCents: number; note?: string;
 }
 
+export const startProjectFromExternalPayment = (id: string, projectId: string) =>
+  apiRequest<{ paidCents: number; remainingCents: number }>(
+    `/finance/external-payments/${encodeURIComponent(id)}/start-project`, { method: 'POST', body: { projectId } });
 export const fetchReconcileContext = (id: string, clientId: string) =>
   apiRequest<ReconcileContext>(`/finance/external-payments/${encodeURIComponent(id)}/context`, { query: { clientId } });
 export const reconcileExternalPayment = (id: string, clientId: string, lines: ReconcileLine[]) =>

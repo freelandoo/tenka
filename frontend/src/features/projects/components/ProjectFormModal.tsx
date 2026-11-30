@@ -27,13 +27,16 @@ interface ProjectFormModalProps {
   project: BoardProject | null;
   profiles: ProfileRow[];
   onClose(): void;
-  onSaved(): void;
+  /** Na criação, recebe o id do projeto novo. */
+  onSaved(projectId?: string): void;
   focusMonthlyDescription?: boolean;
   /** Criação já preenchida (ex.: projeto aberto a partir de um Pix recebido). */
   initialValues?: Partial<ProjectFormValues>;
+  /** Valor já recebido (ex.: Pix): mostra quanto falta enquanto o total é digitado. */
+  alreadyPaidCents?: number;
 }
 
-export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMonthlyDescription = false, initialValues }: ProjectFormModalProps) {
+export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMonthlyDescription = false, initialValues, alreadyPaidCents }: ProjectFormModalProps) {
   const { toast } = useToast();
   const { profile: me } = useAuth();
   const [submitting, setSubmitting] = useState(false);
@@ -203,10 +206,11 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
         }
       }
 
+      let createdId: string | undefined;
       if (!isEdit) {
         // O backend cria o cliente novo e o projeto na mesma transação quando
         // `clientId` é nulo, evitando contato órfão se a criação falhar.
-        await service.createProject({
+        createdId = await service.createProject({
           name: values.name,
           description: values.description,
           valueCents,
@@ -289,7 +293,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
         }
         toast('success', 'Projeto atualizado.');
       }
-      onSaved();
+      onSaved(createdId);
       onClose();
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
@@ -496,6 +500,13 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
               {...register('value')}
             />
             {errors.value && <p className="panel-field__error">{errors.value.message}</p>}
+            {alreadyPaidCents !== undefined && (() => {
+              const total = parseCurrencyToCents(watch('value') ?? '') ?? 0;
+              return <small style={{ color: 'var(--panel-text-dim)' }}>
+                Entrada paga: {formatCurrencyFromCents(Math.min(alreadyPaidCents, total || alreadyPaidCents))}
+                {total > alreadyPaidCents ? ` · fica em aberto: ${formatCurrencyFromCents(total - alreadyPaidCents)}` : ''}
+              </small>;
+            })()}
           </div>
 
           <div className="panel-field">

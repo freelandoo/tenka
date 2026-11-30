@@ -130,8 +130,14 @@ export function ReconcileDialog({ item, clientId, clientName, onClose, onDone, o
       </div>
       {!context ? <p>{error || 'Carregando o cliente…'}</p> : <>
         {activeProjects.length === 0 && <div className="finance-warning" role="alert">
-          Este cliente ainda não tem projeto. Crie o projeto para atribuir este pagamento.
+          Este cliente ainda não tem projeto. Ao criar, informe o valor total: a entrada paga por este Pix e o restante em aberto já ficam registrados.
           <div><button type="button" className="panel-btn" onClick={onCreateProject}>Criar projeto</button></div>
+        </div>}
+        {activeProjects.length > 0 && <div>
+          <button type="button" className="panel-btn panel-btn--ghost" onClick={onCreateProject}>
+            Novo projeto para este pagamento</button>
+          <small style={{ marginLeft: 8, color: 'var(--panel-text-dim)' }}>
+            Nasce com a entrada paga por este Pix e o restante em aberto.</small>
         </div>}
         {suggestion.length > 0 && <div className="cart-panel__hint">
           Sugestão aplicada: {suggestion.length} item(ns) somam exatamente o valor recebido. Confira e concilie.
