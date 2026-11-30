@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { PGlite, type Extension } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +46,7 @@ beforeAll(async () => {
     `insert into users (email, password_hash) values ('admin@example.com', null) returning id`);
   app = Fastify();
   // Decisões da equipe ficam com autor; é isso que as propaga para os meses seguintes.
-  app.addHook('preHandler', async (req) => { (req as { userId?: string }).userId = admin.rows[0]!.id; });
+  app.addHook('preHandler', async (req: FastifyRequest) => { req.userId = admin.rows[0]!.id; });
   await app.register(financeExternalPaymentRoutes);
 }, 60_000);
 
