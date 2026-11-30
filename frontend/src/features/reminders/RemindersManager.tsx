@@ -121,23 +121,7 @@ export function RemindersManager() {
         {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Novo lembrete</button>}
       </div>
       <p className="panel-card__text">Prepare resumos para um grupo da equipe. O envio agendado será ativado na próxima etapa.</p>
-      {loading ? <p style={{ marginTop: 12 }}>Carregando lembretes…</p> : items.length ? (
-        <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
-          {items.map((item) => (
-            <div key={item.id} style={{ border: '1px solid var(--panel-line)', borderRadius: 10, padding: 12 }}>
-              <strong>{item.name}</strong>
-              <p className="panel-card__text">{item.cadence === 'daily' ? 'Diário' : 'Semanal'} · {item.localTime} · {item.targetGroupName || 'Sem grupo'} · {item.enabled ? 'Ativo' : 'Rascunho'}</p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                <button type="button" className="panel-btn panel-btn--sm" disabled={busy} onClick={() => edit(item)}>Editar</button>
-                <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'duplicate')}>Duplicar</button>
-                {item.enabled && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'pause')}>Pausar</button>}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : <p className="panel-card__text" style={{ marginTop: 12 }}>Nenhum lembrete configurado.</p>}
-
-      <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 18, paddingTop: 18, display: 'grid', gap: 14 }}>
+      <div style={{ marginTop: 18, display: 'grid', gap: 14 }}>
         <h3 className="panel-card__title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h3>
         <label style={fieldStyle}>Nome<input className="panel-input" value={form.name} maxLength={120} onChange={(e) => update('name', e.target.value)} /></label>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -183,6 +167,25 @@ export function RemindersManager() {
           {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Cancelar edição</button>}
         </div>
         {preview && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit', lineHeight: 1.6 }}>{preview}</pre>}
+      </div>
+
+      <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>
+        <h3 className="panel-card__title">Lembretes salvos</h3>
+        {loading ? <p style={{ marginTop: 12 }}>Carregando lembretes…</p> : items.length ? (
+          <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
+            {items.map((item) => (
+              <div key={item.id} style={{ border: '1px solid var(--panel-line)', borderRadius: 10, padding: 12 }}>
+                <strong>{item.name}</strong>
+                <p className="panel-card__text">{item.cadence === 'daily' ? 'Diário' : 'Semanal'} · {item.localTime} · {item.targetGroupName || 'Sem grupo'} · {item.enabled ? 'Ativo' : 'Rascunho'}</p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                  <button type="button" className="panel-btn panel-btn--sm" disabled={busy} onClick={() => edit(item)}>Editar</button>
+                  <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'duplicate')}>Duplicar</button>
+                  {item.enabled && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy} onClick={() => void action(item.id, 'pause')}>Pausar</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : <p className="panel-card__text" style={{ marginTop: 12 }}>Nenhum lembrete configurado.</p>}
       </div>
     </section>
   );
