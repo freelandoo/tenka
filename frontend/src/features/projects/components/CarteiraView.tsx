@@ -26,6 +26,7 @@ interface CarteiraViewProps {
   onProjectsChanged(): void;
   /** Abre o mesmo drawer de detalhes usado no mural de projetos. */
   onOpenProject?(project: BoardProject): void;
+  onEditSubscription?(project: BoardProject): void;
 }
 
 type Filtro = 'todos' | ProjectStatus;
@@ -49,7 +50,7 @@ function ymDe(iso: string): { y: number; m: number } {
  * (valor único de cada projeto) e a receita de mensalidade (soma das
  * mensalidades ativas). Sem notícias/cotações.
  */
-export function CarteiraView({ projects, profiles, isAdmin, onProjectsChanged, onOpenProject }: CarteiraViewProps) {
+export function CarteiraView({ projects, profiles, isAdmin, onProjectsChanged, onOpenProject, onEditSubscription }: CarteiraViewProps) {
   const hoje = useMemo(() => new Date(), []);
   const [ano, setAno] = useState<number>(hoje.getFullYear());
   const [mes, setMes] = useState<number>(hoje.getMonth());
@@ -389,6 +390,7 @@ export function CarteiraView({ projects, profiles, isAdmin, onProjectsChanged, o
             servicesError={servicesStatus === 'error'}
             onChanged={onProjectsChanged}
             onOpenProject={onOpenProject}
+            onEditSubscription={onEditSubscription}
           />
         </section>
         <section className="cart-panel">

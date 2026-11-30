@@ -10,6 +10,7 @@ interface DueRow {
   due_day: number;
   next_due_date: string;
   frequency: ServiceFrequency;
+  service_name: string;
 }
 
 // Janela de emissão: sete dias antes do vencimento, no fuso de São Paulo.
@@ -82,7 +83,8 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
 
     // --- Mensalidades (hospedagem / assinatura do projeto) ---
     const subs = await client.query<DueRow>(
-      `select ps.id, ps.project_id, ps.amount_cents, ps.due_day, ps.next_due_date, ps.frequency
+      `select ps.id, ps.project_id, ps.amount_cents, ps.due_day, ps.next_due_date, ps.frequency,
+              ps.service_name
          from public.projects p
          join public.project_subscriptions ps on ps.project_id = p.id
          left join public.client_recurring_billing_settings bs on bs.client_id = p.client_id
@@ -97,6 +99,14 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
       [picked.client_id, dueDate, billingType],
     );
     for (const sub of subs.rows) {
+      if (!sub.service_name?.trim()) {
+        await client.query(
+          `update public.project_subscriptions set status = 'error',
+                  sync_error = 'Descrição da mensalidade obrigatória antes da próxima cobrança.'
+            where id = $1`, [sub.id]);
+        await client.query('update public.projects set subscription_active = false where id = $1', [sub.project_id]);
+        continue;
+      }
       const existing = await client.query<{ status: string; issued: boolean }>(
         `select sp.status,
                 (sp.asaas_payment_id is not null or exists (

@@ -30,8 +30,8 @@ describe.skipIf(!enabled)('mensalidade + serviço recorrente numa cobrança (Pos
     subProjectId = subProject.rows[0]!.id;
     await pool.query(
       `insert into public.project_subscriptions
-         (project_id, amount_cents, billing_type, due_day, next_due_date, status, external_reference, app_managed)
-       values ($1,10000,'PIX',10,${dueDate},'active',$2,true)`,
+         (project_id, amount_cents, billing_type, due_day, next_due_date, status, external_reference, app_managed, service_name)
+       values ($1,10000,'PIX',10,${dueDate},'active',$2,true,'Mensalidade')`,
       [subProjectId, `test-sub:${subProjectId}`]);
 
     // Projeto B do mesmo cliente: serviço recorrente anual de R$80.

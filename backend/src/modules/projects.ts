@@ -61,6 +61,7 @@ const createSchema = z.object({
   description: z.string().default(''),
   valueCents: z.number().int().nonnegative(),
   monthlyFeeCents: z.number().int().nonnegative().default(0),
+  monthlyDescription: z.string().trim().max(120).default(''),
   subscriptionActive: z.boolean().optional(),
   clientName: z.string().default(''),
   clientPhone: z.string().default(''),
@@ -72,6 +73,8 @@ const createSchema = z.object({
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   colorKey: z.string(),
   assigneeIds: z.array(z.string().uuid()).default([]),
+}).refine((value) => value.monthlyFeeCents === 0 || value.monthlyDescription.length > 0, {
+  path: ['monthlyDescription'], message: 'descricao-mensalidade-obrigatoria',
 });
 
 const moveSchema = z.object({
@@ -636,12 +639,12 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
             `insert into public.project_subscriptions
                (project_id, amount_cents, billing_type, due_day, next_due_date, status,
                 external_reference, created_by, app_managed, first_due_date, started_at,
-                hosting_status, contracted_at)
+                hosting_status, contracted_at, service_name)
              values ($1::uuid,$2,'CREDIT_CARD',$3,$4,'inactive',$5,$6,false,
-                     null,null,'pending_delivery',now())
+                     null,null,'pending_delivery',now(),$7)
              returning id`,
             [newId, i.monthlyFeeCents, dueDay, nextDueDate,
-              `project-subscription:${newId}`, req.userId],
+              `project-subscription:${newId}`, req.userId, i.monthlyDescription],
           );
           const subscription = subscriptionResult.rows[0];
           if (!subscription) throw new Error('Falha ao criar a assinatura do projeto.');
@@ -688,8 +691,11 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/projects/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const description = body.monthly_description === undefined
+      ? null : z.string().trim().max(120).safeParse(body.monthly_description);
+    if (description && !description.success) return reply.code(400).send({ error: 'descricao-mensalidade-invalida' });
     const patch = buildPatch(PROJECT_PATCH_COLS, body);
-    if (!patch) return reply.code(400).send({ error: 'nada-a-atualizar' });
+    if (!patch && !description) return reply.code(400).send({ error: 'nada-a-atualizar' });
     try {
       const blocked = await withActor(req.userId!, async (client) => {
         if (body.monthly_fee_cents !== undefined || body.due_day !== undefined) {
@@ -812,7 +818,20 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
             if (block) return block;
           }
         }
-        await client.query(
+        if (description) {
+          const currentDescription = await client.query<{ service_name: string }>(
+            `select service_name from public.project_subscriptions where project_id = $1 for update`, [id]);
+          if (!currentDescription.rows[0]) return 'subscription-missing' as const;
+          if (!description.data && currentDescription.rows[0].service_name.trim()) {
+            return 'description-required' as const;
+          }
+          const updated = await client.query(
+            `update public.project_subscriptions set service_name = $2 where project_id = $1`,
+            [id, description.data],
+          );
+          if (updated.rowCount === 0) return 'subscription-missing' as const;
+        }
+        if (patch) await client.query(
           `update public.projects set ${patch.set} where id = $1`, [id, ...patch.values]);
         return null;
       });
@@ -831,6 +850,12 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
         }
         if (blocked === 'missing') {
           return reply.code(404).send({ error: 'projeto-inexistente' });
+        }
+        if (blocked === 'subscription-missing') {
+          return reply.code(409).send({ error: 'mensalidade-inexistente' });
+        }
+        if (blocked === 'description-required') {
+          return reply.code(409).send({ error: 'descricao-mensalidade-obrigatoria' });
         }
         if (blocked === 'abaixo-do-pago') {
           return reply.code(409).send({
@@ -1058,11 +1083,12 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
         asaas_subscription_id: string | null;
         app_managed: boolean | null;
         hosting_status: string | null; amount_cents: number | null;
+        service_name: string | null;
         finalized_at: string | null; client_id: string | null; cpf_cnpj: string | null;
       }>(
         `select ps.id as subscription_id, ps.status as subscription_status,
                 ps.asaas_subscription_id, ps.app_managed, ps.hosting_status,
-                ps.amount_cents, p.finalized_at, p.client_id, c.cpf_cnpj
+                ps.amount_cents, ps.service_name, p.finalized_at, p.client_id, c.cpf_cnpj
            from public.projects p
            left join public.project_subscriptions ps on ps.project_id = p.id
            left join public.clients c on c.id = p.client_id and c.archived_at is null
@@ -1148,7 +1174,8 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
             [id, centralDueDay, firstDueDate],
           );
         }
-        if (!hasAsaas) checkoutIssue = 'asaas-nao-configurado';
+        if (!row.service_name?.trim()) checkoutIssue = 'descricao-mensalidade-obrigatoria';
+        else if (!hasAsaas) checkoutIssue = 'asaas-nao-configurado';
         else if (!row.client_id) checkoutIssue = 'cliente-obrigatorio';
         else if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) checkoutIssue = 'cpf-cnpj-obrigatorio';
         else {
@@ -1183,11 +1210,12 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       const found = await client.query<{
         subscription_id: string | null; amount_cents: number | null;
         first_due_date: string | null; hosting_status: string | null;
+        service_name: string | null;
         finalized_at: string | null; client_id: string | null; cpf_cnpj: string | null;
         today: string;
       }>(
         `select ps.id as subscription_id, ps.amount_cents, ps.first_due_date,
-                ps.hosting_status, p.finalized_at, p.client_id, c.cpf_cnpj,
+                ps.hosting_status, ps.service_name, p.finalized_at, p.client_id, c.cpf_cnpj,
                 timezone('America/Sao_Paulo', now())::date::text as today
            from public.projects p
            left join public.project_subscriptions ps on ps.project_id = p.id
@@ -1200,6 +1228,7 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       if (!row.finalized_at) return 'not-finalized' as const;
       if (!row.subscription_id || !row.amount_cents || !row.first_due_date
           || row.hosting_status === 'legacy') return 'not-contracted' as const;
+      if (!row.service_name?.trim()) return 'description-required' as const;
       if (!row.client_id) return 'client' as const;
       if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) return 'document' as const;
       if (['checkout_pending', 'checkout_uncertain', 'authorized', 'active']
@@ -1231,6 +1260,7 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       missing: [404, 'projeto-inexistente'],
       'not-finalized': [409, 'projeto-ainda-nao-entregue'],
       'not-contracted': [409, 'hospedagem-nao-contratada'],
+      'description-required': [409, 'descricao-mensalidade-obrigatoria'],
       client: [409, 'cliente-obrigatorio'],
       document: [409, 'cpf-cnpj-obrigatorio'],
       'already-open': [409, 'checkout-ou-hospedagem-ja-ativo'],

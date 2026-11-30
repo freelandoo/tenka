@@ -28,7 +28,7 @@ import { useToast } from '../../features/panel/ToastContext';
 import { TeamView } from '../../features/team/TeamView';
 import { isApiConfigured } from '../../lib/api/client';
 
-type FormState = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; project: BoardProject };
+type FormState = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
 type Aba = 'kanban' | 'diarias' | 'carteira' | 'leads' | 'equipe';
 
 const ABA_TITULOS: Record<Aba, { eyebrow: string; titulo: string }> = {
@@ -327,6 +327,7 @@ export default function ProjectsPage() {
           isAdmin={isAdmin}
           onProjectsChanged={() => void refresh()}
           onOpenProject={(project) => setDetailsId(project.id)}
+          onEditSubscription={(project) => setForm({ mode: 'edit', project, focusMonthlyDescription: true })}
         />
       )}
 
@@ -346,6 +347,7 @@ export default function ProjectsPage() {
       {form.mode !== 'closed' && (
         <ProjectFormModal
           project={form.mode === 'edit' ? form.project : null}
+          focusMonthlyDescription={form.mode === 'edit' ? form.focusMonthlyDescription : false}
           profiles={profiles}
           onClose={() => setForm({ mode: 'closed' })}
           onSaved={() => void refresh()}

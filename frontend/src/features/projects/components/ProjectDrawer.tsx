@@ -101,6 +101,7 @@ export function ProjectDrawer({
         ? null
         : await service.archiveProject(project.id, subscriptionAction);
       const checkoutIssue: Record<string, string> = {
+        'descricao-mensalidade-obrigatoria': 'preencha a descrição da mensalidade no projeto',
         'asaas-nao-configurado': 'o Asaas não está configurado',
         'cliente-obrigatorio': 'o projeto não tem cliente vinculado',
         'cpf-cnpj-obrigatorio': 'o cliente está sem CPF/CNPJ',

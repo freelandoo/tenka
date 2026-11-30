@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProjectFormModal } from './ProjectFormModal';
 import * as clientsService from '../../clients/clientsService';
@@ -111,6 +111,18 @@ beforeEach(() => {
 });
 
 describe('ProjectFormModal — contato do cliente', () => {
+  it('impede criar mensalidade sem dizer ao cliente o que será cobrado', async () => {
+    render(<ProjectFormModal project={null} profiles={[]} onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Nome do cliente *'), { target: { value: 'Cliente novo' } });
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'novo@exemplo.com' } });
+    fireEvent.change(screen.getByLabelText('Nome do projeto *'), { target: { value: 'Site novo' } });
+    fireEvent.change(screen.getByLabelText('Data de entrega *'), { target: { value: '2026-12-15' } });
+    fireEvent.change(screen.getByLabelText('Valor mensal (R$)'), { target: { value: '150,00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Criar projeto' }));
+    expect(await screen.findByText('Descreva o que será cobrado nesta mensalidade.')).toBeInTheDocument();
+    expect(projectsService.createProject).not.toHaveBeenCalled();
+  });
+
   it('envia cliente novo junto do projeto para criação transacional no backend', async () => {
     const user = userEvent.setup();
     render(<ProjectFormModal project={null} profiles={[]} onClose={vi.fn()} onSaved={vi.fn()} />);
@@ -167,6 +179,7 @@ describe('ProjectFormModal — contato do cliente', () => {
     await user.type(screen.getByLabelText('Nome do projeto *'), 'Projeto com contato');
     await user.type(screen.getByLabelText('Data de entrega *'), '2026-10-15');
     await user.type(screen.getByLabelText('Valor mensal (R$)'), '299,90');
+    fireEvent.change(screen.getByLabelText('Descrição da mensalidade'), { target: { value: 'Hospedagem mensal' } });
     await user.click(screen.getByRole('button', { name: 'Criar projeto' }));
 
     await waitFor(() =>
@@ -194,6 +207,7 @@ describe('ProjectFormModal — contato do cliente', () => {
     await user.type(screen.getByLabelText('Nome do projeto *'), 'Projeto ativo');
     await user.type(screen.getByLabelText('Data de entrega *'), '2026-11-15');
     await user.type(screen.getByLabelText('Valor mensal (R$)'), '59,90');
+    fireEvent.change(screen.getByLabelText('Descrição da mensalidade'), { target: { value: 'Hospedagem mensal' } });
     expect(screen.getByText(/não será cobrada agora/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Criar projeto' }));
     await waitFor(() => expect(projectsService.createProject).toHaveBeenCalledWith(
@@ -284,6 +298,25 @@ describe('ProjectFormModal — mensalidade simplificada', () => {
       dueDay: 9,
       billingType: 'PIX',
     });
+  });
+
+  it('foca e salva a descrição própria da mensalidade existente', async () => {
+    vi.mocked(finance.fetchProjectFinance).mockResolvedValue(financeDetail({
+      subscription: {
+        amount_cents: 30_000, due_day: 10, billing_type: 'PIX', status: 'inactive',
+        service_name: '', asaas_subscription_id: null, hosting_status: 'pending_delivery',
+        delivery_triggered_at: null,
+      },
+    }));
+    render(<ProjectFormModal project={makeProject({ subscription_active: false })}
+      profiles={[]} onClose={vi.fn()} onSaved={vi.fn()} focusMonthlyDescription />);
+    const description = await screen.findByLabelText('Descrição da mensalidade');
+    await waitFor(() => expect(description).toHaveFocus());
+    fireEvent.change(description, { target: { value: 'Hospedagem e manutenção do site' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await waitFor(() => expect(projectsService.updateProject).toHaveBeenCalledWith(
+      'project-1', expect.objectContaining({ monthly_description: 'Hospedagem e manutenção do site' }),
+    ));
   });
 
   it('aceita valor zero e remove a mensalidade em vez de deixar a recorrência cobrando', async () => {

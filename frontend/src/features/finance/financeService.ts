@@ -173,6 +173,7 @@ export const cancelHostingCheckout = (projectId: string, reason: string) =>
 export interface SubscriptionInput {
   amountCents: number;
   dueDay: number;
+  serviceName?: string;
   nextDueDate?: string;
   billingType?: 'UNDEFINED' | 'BOLETO' | 'CREDIT_CARD' | 'PIX';
   activate: boolean;

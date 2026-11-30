@@ -38,8 +38,8 @@ describe.skipIf(!enabled)('emissão e pausa concorrentes no Postgres isolado', (
     projectId = project.rows[0]!.id;
     await pool.query(
       `insert into public.project_subscriptions
-         (project_id, amount_cents, due_day, next_due_date, status, external_reference, app_managed)
-       values ($1,5990,10,timezone('America/Sao_Paulo', now())::date + 7,'active',$2,true)`,
+         (project_id, amount_cents, due_day, next_due_date, status, external_reference, app_managed, service_name)
+       values ($1,5990,10,timezone('America/Sao_Paulo', now())::date + 7,'active',$2,true,'Hospedagem mensal')`,
       [projectId, `test-emission:${projectId}`]);
   });
 

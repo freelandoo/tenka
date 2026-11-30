@@ -34,6 +34,7 @@ interface SubscriptionListProps {
   servicesError?: boolean;
   onChanged(): void;
   onOpenProject?(project: BoardProject): void;
+  onEditSubscription?(project: BoardProject): void;
 }
 
 const SERVICE_FREQUENCY: Record<ServiceFrequency, string> = {
@@ -125,6 +126,7 @@ export function SubscriptionList({
   servicesError = false,
   onChanged,
   onOpenProject,
+  onEditSubscription,
 }: SubscriptionListProps) {
   const { toast } = useToast();
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
@@ -355,7 +357,14 @@ export function SubscriptionList({
     setManageFinance(null);
     setManageLoading(true);
     try {
-      setManageFinance(await financeService.fetchProjectFinance(project.id));
+      const detail = await financeService.fetchProjectFinance(project.id);
+      if (detail.subscription && detail.subscription.status !== 'active' && !detail.subscription.service_name?.trim()
+        && onEditSubscription) {
+        setManageProject(null);
+        onEditSubscription(project);
+        return;
+      }
+      setManageFinance(detail);
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Falha ao consultar a mensalidade.');
       setManageProject(null);
@@ -406,6 +415,7 @@ export function SubscriptionList({
         'assinatura-nao-sincronizada': 'Esta mensalidade ainda não foi sincronizada com o Asaas.',
         'cliente-obrigatorio-para-ativacao': 'Vincule um cliente antes de ativar a mensalidade.',
         'cpf-cnpj-obrigatorio-para-ativacao': 'Cadastre o CPF/CNPJ do cliente antes de ativar.',
+        'descricao-mensalidade-obrigatoria': 'Descreva a mensalidade no projeto antes de ativar.',
       };
       toast('error', friendly[code] ?? (code || 'Falha ao atualizar a mensalidade.'));
     } finally {

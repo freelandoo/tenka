@@ -12,6 +12,7 @@ const valid = {
   company: 'tenka' as const,
   value: '12.500,00',
   monthlyFee: '500,00',
+  monthlyDescription: '',
   dueDay: '10',
   dueDate: '2026-09-30',
   colorKey: 'azul',

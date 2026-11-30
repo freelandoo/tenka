@@ -22,6 +22,7 @@ export interface CreateProjectInput {
   description: string;
   valueCents: number;
   monthlyFeeCents: number;
+  monthlyDescription?: string;
   subscriptionActive: boolean;
   dueDay: number | null;
   clientName: string;
@@ -48,6 +49,7 @@ export interface UpdateProjectInput {
   due_date?: string;
   color_key?: PostItColorKey;
   monthly_fee_cents?: number;
+  monthly_description?: string;
   due_day?: number;
 }
 

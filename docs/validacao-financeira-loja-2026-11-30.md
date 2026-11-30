@@ -293,10 +293,22 @@ seção descreve a implementação planejada, não uma função disponível hoje
   `project_subscriptions`, todas com `service_name` vazio; uma está ativa.
   Por isso, a trava de nova emissão sem descrição exige primeiro disponibilizar
   a edição e tratar esse contrato ativo de modo explícito.
-- Descrição obrigatória, redirecionamento ao formulário, link Tenka e roteamento
-  Asaas/Mercado Pago continuam nas etapas seguintes. A trava de emissão só deve
-  entrar após inventário dos contratos ativos sem descrição, para evitar
-  interromper cobrança externa sem diagnóstico.
+- A consulta de produção mostrou que a única assinatura ativa é externa,
+  gerenciada pelo Asaas (`app_managed=false`), sem descrição. A Tenka não
+  consegue impedir por si só a próxima cobrança dessa assinatura já ativa.
+  Antes de migrá-la, é necessário conferir a próxima competência no provedor
+  e resolver a transição sem cobranças duplicadas.
+- O formulário do projeto agora pede a descrição da mensalidade na criação,
+  armazena-a em `project_subscriptions.service_name` e abre diretamente nesse
+  campo quando o operador tenta ativar uma mensalidade antiga sem descrição.
+  A lista financeira sinaliza os cadastros pendentes.
+- Os caminhos de criação, ativação, reativação, entrega do projeto e geração
+  manual do Checkout exigem descrição. O agendador local coloca em erro uma
+  mensalidade ativa sem descrição antes de materializar nova cobrança. Nenhum
+  pagamento antigo foi recriado ou alterado.
+- O link Tenka e o roteamento Pix/Asaas e cartão/Mercado Pago ainda não foram
+  implementados. A descrição já fica registrada para esse fluxo futuro;
+  não se deve afirmar que ela aparece hoje no Checkout do cliente.
 
 ## Evidência de validação nesta sessão
 
@@ -309,6 +321,12 @@ seção descreve a implementação planejada, não uma função disponível hoje
   Docker e `backend/finance-test.env` não existe. Nenhum teste usou dados de
   produção ou chamou provedores reais.
 - Nenhuma tela foi validada visualmente, conforme o pedido do operador.
+- No lote da descrição: compilação do backend e checagem de tipos do frontend
+  passaram; 344 testes de backend passaram, 7 testes de integração Postgres
+  ficaram pulados; 357 testes de frontend passaram. A execução inicial dos
+  testes de interface detectou dois fixtures de projeto sem descrição que
+  passaram a ser inválidos; os fixtures foram atualizados e a suíte completa
+  foi reexecutada com sucesso.
 
 ## Referências de capacidade dos provedores
 

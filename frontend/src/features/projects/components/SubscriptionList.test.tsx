@@ -285,6 +285,20 @@ describe('SubscriptionList', () => {
     }));
   });
 
+  it('abre a edição do projeto quando a mensalidade inativa não tem descrição', async () => {
+    const project = makeProject({ id: 'b', subscription_active: false });
+    const finance = makeFinance(project, 'inactive');
+    finance.subscription!.service_name = '';
+    mockedFetchFinance.mockResolvedValue(finance);
+    const onEditSubscription = vi.fn();
+    render(<SubscriptionList {...defaultProps} projects={[project]} isAdmin
+      onChanged={vi.fn()} onEditSubscription={onEditSubscription} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Gerenciar mensalidade inativa/i }));
+    await waitFor(() => expect(onEditSubscription).toHaveBeenCalledWith(project));
+    expect(mockedSaveSubscription).not.toHaveBeenCalled();
+  });
+
   it('envia para o backend o mês de início escolhido na ativação', async () => {
     const project = makeProject({ id: 'b', subscription_active: false });
     const finance = makeFinance(project, 'inactive');

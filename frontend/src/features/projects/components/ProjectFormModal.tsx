@@ -28,9 +28,10 @@ interface ProjectFormModalProps {
   profiles: ProfileRow[];
   onClose(): void;
   onSaved(): void;
+  focusMonthlyDescription?: boolean;
 }
 
-export function ProjectFormModal({ project, profiles, onClose, onSaved }: ProjectFormModalProps) {
+export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMonthlyDescription = false }: ProjectFormModalProps) {
   const { toast } = useToast();
   const { profile: me } = useAuth();
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +58,9 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
     control,
     watch,
     setValue,
-    formState: { errors },
+    setFocus,
+    setError,
+    formState: { errors, dirtyFields },
   } = useForm<ProjectFormValues>({
     resolver: zodResolver(projectFormSchema),
     defaultValues: isEdit
@@ -72,6 +75,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
           company: project.company,
           value: project.value_cents > 0 ? formatCurrencyFromCents(project.value_cents) : '',
           monthlyFee: project.monthly_fee_cents > 0 ? formatCurrencyFromCents(project.monthly_fee_cents) : '',
+          monthlyDescription: '',
           dueDay: project.due_day?.toString() ?? '',
           dueDate: project.due_date,
           colorKey: project.color_key,
@@ -89,6 +93,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
           company: 'tenka',
           value: '',
           monthlyFee: '',
+          monthlyDescription: '',
           dueDay: '',
           dueDate: '',
           colorKey: 'amarelo',
@@ -101,6 +106,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
   const clientId = watch('clientId');
   const monthlyFeeInput = watch('monthlyFee');
   const hasMonthlyFee = (parseCurrencyToCents(monthlyFeeInput) ?? 0) > 0;
+  const monthlyDescription = watch('monthlyDescription');
 
   useEffect(() => {
     if (!project) return;
@@ -117,6 +123,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
         return;
       }
       setValue('monthlyFee', formatCurrencyFromCents(detail.subscription.amount_cents));
+      setValue('monthlyDescription', detail.subscription.service_name ?? '');
       setValue('dueDay', String(detail.subscription.due_day));
       setSubscriptionIsActive(detail.subscription.status === 'active');
       setSubscriptionHostingStatus(detail.subscription.hosting_status ?? 'legacy');
@@ -131,6 +138,10 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
     }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [project, setValue]);
+
+  useEffect(() => {
+    if (focusMonthlyDescription && hasMonthlyFee) setFocus('monthlyDescription');
+  }, [focusMonthlyDescription, hasMonthlyFee, setFocus]);
 
   // Clientes já cadastrados: escolher um evita criar contato duplicado, que é
   // exatamente o que a aba Clientes passou a corrigir.
@@ -155,11 +166,16 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
   }, [selecionado, setValue]);
 
   const onSubmit = handleSubmit(async (values) => {
-    setSubmitting(true);
     const valueCents = values.value.trim() === '' ? 0 : parseCurrencyToCents(values.value) ?? 0;
     const monthlyFeeCents = values.monthlyFee.trim() === ''
       ? 0
       : parseCurrencyToCents(values.monthlyFee) ?? 0;
+    if (!isEdit && monthlyFeeCents > 0 && !values.monthlyDescription.trim()) {
+      setError('monthlyDescription', { message: 'Descreva o que será cobrado nesta mensalidade.' });
+      setFocus('monthlyDescription');
+      return;
+    }
+    setSubmitting(true);
     const clientPhone = formatPhoneNumber(values.clientPhone).trim();
     const clientEmail = normalizeEmailInput(values.clientEmail);
     const clientCpfCnpj = formatCpfCnpj(values.clientCpfCnpj).trim();
@@ -192,6 +208,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
           description: values.description,
           valueCents,
           monthlyFeeCents,
+          monthlyDescription: values.monthlyDescription,
           subscriptionActive: false,
           dueDay: null,
           clientName: values.clientName,
@@ -228,6 +245,8 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
             monthly_fee_cents: monthlyFeeCents,
             due_day: dueDay,
           } : {}),
+          ...(monthlyFeeCents > 0 && dirtyFields.monthlyDescription
+            ? { monthly_description: values.monthlyDescription } : {}),
         });
         const subscriptionChanged = !subscriptionBaseline
           || monthlyFeeCents !== subscriptionBaseline.amountCents
@@ -236,6 +255,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
           await finance.saveSubscription(project.id, {
             amountCents: monthlyFeeCents,
             dueDay,
+            ...(dirtyFields.monthlyDescription ? { serviceName: values.monthlyDescription } : {}),
             // Editar valor/dia não muda o estado. Se já estava ativa, apenas
             // sincroniza a nova configuração para as cobranças futuras.
             activate: subscriptionIsActive,
@@ -277,6 +297,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
         'cobranca-atual-nao-sincronizada': 'A cobrança deste mês não está no Asaas e não pode ser alterada por aqui.',
         'competencia-ja-liquidada': 'A competência do próximo vencimento já consta como paga.',
         'hospedagem-ja-entregue': 'A hospedagem já entrou no fluxo de autorização e não pode mais ser alterada aqui.',
+        'descricao-mensalidade-obrigatoria': 'Descreva o que será cobrado nesta mensalidade.',
       };
       toast(
         'error',
@@ -506,6 +527,15 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved }: Projec
               {errors.dueDay && <p className="panel-field__error">{errors.dueDay.message}</p>}
             </div>}
           </div>
+          {hasMonthlyFee && <div className={`panel-field${focusMonthlyDescription && !monthlyDescription?.trim() ? ' project-form__description-attention' : ''}`}>
+            <label htmlFor="project-monthly-description">Descrição da mensalidade</label>
+            <textarea id="project-monthly-description" className="panel-textarea" rows={2}
+              maxLength={120} placeholder="Ex.: Hospedagem e manutenção mensal do site"
+              aria-invalid={Boolean(errors.monthlyDescription)}
+              {...register('monthlyDescription')} />
+            <small>Identifica a cobrança e será usada no link de pagamento da Tenka.</small>
+            {errors.monthlyDescription && <p className="panel-field__error">{errors.monthlyDescription.message}</p>}
+          </div>}
           {hasMonthlyFee && !isEdit && (
             <p className="project-form__finance-notice" role="status">
               A hospedagem não será cobrada agora. Ao marcar o projeto como entregue, o painel gera um Checkout do Asaas para o cliente autorizar a recorrência. O primeiro vencimento fica para um mês depois da entrega real.

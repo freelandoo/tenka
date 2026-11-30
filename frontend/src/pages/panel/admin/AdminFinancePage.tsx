@@ -8,7 +8,7 @@ import { ProjectDrawer } from '../../../features/projects/components/ProjectDraw
 import { ProjectFormModal } from '../../../features/projects/components/ProjectFormModal';
 import type { BoardProject } from '../../../features/projects/services/projectsService';
 
-type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject };
+type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
 
 /**
  * Financeiro — a Carteira como seção da Administração.
@@ -73,6 +73,7 @@ export default function AdminFinancePage() {
             isAdmin
             onProjectsChanged={() => void refresh()}
             onOpenProject={(project) => setSelectedProjectId(project.id)}
+            onEditSubscription={(project) => setForm({ mode: 'edit', project, focusMonthlyDescription: true })}
           />
           <details
             ref={detailsRef}
@@ -98,6 +99,7 @@ export default function AdminFinancePage() {
           {form.mode === 'edit' && (
             <ProjectFormModal
               project={form.project}
+              focusMonthlyDescription={form.focusMonthlyDescription}
               profiles={profiles}
               onClose={() => setForm({ mode: 'closed' })}
               onSaved={() => void refresh()}

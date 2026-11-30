@@ -59,6 +59,7 @@ export const projectFormSchema = z
     .refine((raw) => raw === '' || parseCurrencyToCents(raw) !== null, {
       message: 'Informe um valor válido (ex.: 500,00) ou deixe vazio.',
     }),
+  monthlyDescription: z.string().trim().max(120, 'Use até 120 caracteres.'),
   dueDay: z
     .string()
     .trim()

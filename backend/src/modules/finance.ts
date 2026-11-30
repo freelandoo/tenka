@@ -923,8 +923,12 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           amount_cents: number; due_day: number; next_due_date: string;
           billing_type: string; status: string; asaas_subscription_id: string | null;
           app_managed: boolean; hosting_status: string; delivery_triggered_at: string | null;
+          service_name: string;
         }>('select * from public.project_subscriptions where project_id = $1 for update', [id]);
         const previous = previousResult.rows[0] ?? null;
+        if (parsed.data.activate && !(parsed.data.serviceName ?? previous?.service_name)?.trim()) {
+          return 'description-required' as const;
+        }
         if (previous && previous.hosting_status !== 'legacy') {
           if (previous.delivery_triggered_at) return 'hosting-delivery-locked' as const;
           if (parsed.data.activate) return 'hosting-activates-on-delivery' as const;
@@ -1073,6 +1077,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       if (!result) return reply.code(404).send({ error: 'projeto-inexistente' });
       if (result === 'client-required') return reply.code(409).send({ error: 'cliente-obrigatorio-para-ativacao' });
       if (result === 'document-required') return reply.code(409).send({ error: 'cpf-cnpj-obrigatorio-para-ativacao' });
+      if (result === 'description-required') return reply.code(409).send({ error: 'descricao-mensalidade-obrigatoria' });
       if (result === 'past-start-date') return reply.code(409).send({ error: 'vencimento-inicial-no-passado' });
       if (result === 'current-payment-not-synced') {
         return reply.code(409).send({ error: 'cobranca-atual-nao-sincronizada' });
@@ -1106,11 +1111,12 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         await client.query('select id from public.projects where id = $1 for update', [id]);
         const { rows } = await client.query<{
           id: string; status: string; due_day: number; asaas_subscription_id: string | null;
-          app_managed: boolean;
+          app_managed: boolean; service_name: string;
         }>(
-          `select id, status, due_day, asaas_subscription_id, app_managed
+          `select id, status, due_day, asaas_subscription_id, app_managed, service_name
              from public.project_subscriptions where project_id = $1 for update`, [id]);
         if (!rows[0]) return null;
+        if (action === 'reactivate' && !rows[0].service_name.trim()) return 'description-required' as const;
         if (rows[0].app_managed) {
           if (action === 'sync') return rows[0];
           const active = action === 'reactivate';
@@ -1151,6 +1157,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         return rows[0];
       });
       if (!result) return reply.code(404).send({ error: 'assinatura-inexistente' });
+      if (result === 'description-required') return reply.code(409).send({ error: 'descricao-mensalidade-obrigatoria' });
       if (result === 'not-synced') return reply.code(409).send({ error: 'assinatura-nao-sincronizada' });
       financeWorker.kick();
       return reply.code(202).send({ queued: true });

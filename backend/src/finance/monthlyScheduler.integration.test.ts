@@ -23,8 +23,8 @@ describe.skipIf(!enabled)('agendamento mensal no Postgres isolado', () => {
     projectId = project.rows[0]!.id;
     const subscription = await pool.query<{ id: string }>(
       `insert into public.project_subscriptions
-         (project_id, amount_cents, due_day, next_due_date, status, external_reference, app_managed)
-       values ($1,5990,10,timezone('America/Sao_Paulo', now())::date + 8,'active',$2,true)
+         (project_id, amount_cents, due_day, next_due_date, status, external_reference, app_managed, service_name)
+       values ($1,5990,10,timezone('America/Sao_Paulo', now())::date + 8,'active',$2,true,'Hospedagem mensal')
        returning id`, [projectId, `test-schedule:${projectId}`]);
     subscriptionId = subscription.rows[0]!.id;
   });
@@ -48,6 +48,22 @@ describe.skipIf(!enabled)('agendamento mensal no Postgres isolado', () => {
       `update public.project_subscriptions set status = 'inactive',
          next_due_date = timezone('America/Sao_Paulo', now())::date where id = $1`, [subscriptionId]);
     expect(await scheduleMonthlyCharge()).toBe(false);
+  });
+
+  it('sinaliza mensalidade antiga sem descrição sem gerar outra cobrança', async () => {
+    const pool = getPool();
+    await pool.query(
+      `update public.project_subscriptions set status = 'active', service_name = '',
+         next_due_date = timezone('America/Sao_Paulo', now())::date + 7 where id = $1`, [subscriptionId]);
+    await pool.query('update public.projects set subscription_active = true where id = $1', [projectId]);
+    expect(await scheduleMonthlyCharge()).toBe(true);
+    const state = await pool.query<{ status: string; sync_error: string }>(
+      'select status, sync_error from public.project_subscriptions where id = $1', [subscriptionId]);
+    expect(state.rows[0]?.status).toBe('error');
+    expect(state.rows[0]?.sync_error).toContain('Descrição da mensalidade');
+    const batches = await pool.query<{ count: string }>(
+      'select count(*) from public.client_billing_batches where anchor_project_id = $1', [projectId]);
+    expect(Number(batches.rows[0]?.count)).toBe(1);
   });
 
   afterAll(async () => {
