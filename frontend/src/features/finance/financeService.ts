@@ -36,7 +36,7 @@ export interface SubscriptionHistory {
 
 export interface FinanceLedgerRow {
   id: string;
-  origin: 'project' | 'subscription' | 'store';
+  origin: 'project' | 'subscription' | 'store' | 'consolidated';
   project_id: string | null;
   client_id: string | null;
   client_name: string;
@@ -113,6 +113,8 @@ export interface ProjectFinance {
   hostingCheckout?: HostingCheckoutSession | null;
   subscriptionLink?: { url: string; method: 'pix' | 'card' | null;
     checkout_state: 'open' | 'creating' | 'ready' | 'uncertain';
+    allowed_method?: 'pix' | 'card' | null;
+    method_change_pending?: boolean; method_change_error?: string | null;
     first_due_date: string; description: string; mp_preapproval_id: string | null } | null;
   storeSubscriptions?: Array<{ id: string; project_id: string | null;
     description: string; amount_cents: number }>;
@@ -199,6 +201,10 @@ export const fetchProjectFinance = (projectId: string) =>
 
 export const createSubscriptionLink = (projectId: string) =>
   apiRequest<{ url: string }>(`/projects/${projectId}/subscription/tenka-link`, { method: 'POST' });
+
+export const changeSubscriptionMethod = (projectId: string, input: {
+  method: 'pix' | 'card'; dueDate: string; reason: string;
+}) => apiRequest<{ url: string }>(`/projects/${projectId}/subscription/change-method`, { method: 'POST', body: input });
 
 export const cancelHostingCheckout = (projectId: string, reason: string) =>
   apiRequest<{ cancelled: true }>(`/projects/${projectId}/hosting-checkout/cancel`, {

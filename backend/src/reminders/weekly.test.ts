@@ -5,6 +5,14 @@ import { closedWeeks, collectWeeklySnapshot, renderWeeklyPreview } from './weekl
 
 type WeeklyDb = Pick<Pool, 'query'>;
 
+async function paymentColumns(db: PGlite) {
+  await db.exec(`alter table project_payments add column mp_payment_id text;
+    alter table subscription_payments add column mp_payment_id text;
+    alter table store_charge_payments add column provider_payment_id text;
+    alter table store_charge_payments add column approved_at timestamptz;`);
+  await db.exec('alter table store_charge_payments add column refunded_amount_cents bigint default 0');
+}
+
 async function fixture() {
   const db = new PGlite();
   await db.exec(`
@@ -68,6 +76,7 @@ describe('resumo semanal', () => {
           (2,'projeto_finalizado','2026-11-26 12:00+00'),
           (3,'projeto_finalizado','2026-11-29 12:00+00');
       `);
+      await paymentColumns(db);
       const snapshot = await collectWeeklySnapshot(db as unknown as WeeklyDb,
         '2026-11-30', 'America/Sao_Paulo', new Date('2026-11-30T11:00:00Z'));
       expect(snapshot.metrics).toMatchObject([
@@ -83,11 +92,33 @@ describe('resumo semanal', () => {
     }
   });
 
+  it('Loja: usa data de aprovação, desconta estorno parcial e não repete pagamento já vinculado', async () => {
+    const db = await fixture();
+    try {
+      await paymentColumns(db);
+      await db.exec(`
+        insert into subscription_payments (id,status,payment_date,amount_cents,mp_payment_id)
+          values (1,'confirmed','2026-11-24',3000,'mp-linked');
+        insert into store_charge_payments (status,updated_at,amount_cents,provider_payment_id,approved_at,refunded_amount_cents) values
+          ('approved','2026-11-28 12:00+00',4000,'mp-late','2026-11-18 12:00+00',0),
+          ('approved','2026-11-25 12:00+00',5000,'mp-partial','2026-11-25 12:00+00',1500),
+          ('approved','2026-11-24 12:00+00',3000,'mp-linked','2026-11-24 12:00+00',0);
+      `);
+      const snapshot = await collectWeeklySnapshot(db as unknown as WeeklyDb,
+        '2026-11-30', 'America/Sao_Paulo');
+      expect(snapshot.metrics[0]).toMatchObject({ previous: 4000, current: 6500 });
+      expect(snapshot.metrics[1]).toMatchObject({ current: 3000 });
+    } finally {
+      await db.close();
+    }
+  });
+
   it('não inventa percentual quando a semana anterior tem zero', async () => {
     const db = await fixture();
     try {
       await db.exec(`insert into store_charge_payments values
         ('approved','2026-11-25 12:00+00',2500)`);
+      await paymentColumns(db);
       const snapshot = await collectWeeklySnapshot(db as unknown as WeeklyDb,
         '2026-11-30', 'America/Sao_Paulo');
       expect(snapshot.metrics[0]).toMatchObject({ previous: 0, current: 2500,

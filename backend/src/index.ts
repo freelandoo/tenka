@@ -19,6 +19,7 @@ import { webhookRoutes } from './modules/webhooks';
 import { meetingRoutes } from './modules/meetings';
 import { financeRoutes } from './modules/finance';
 import { financeLedgerRoutes } from './modules/financeLedger';
+import { subscriptionMethodChangeRoutes } from './modules/subscriptionMethodChanges';
 import { financePaymentLinkRoutes } from './modules/financePaymentLinks';
 import { financeSubscriptionLinkRoutes } from './modules/financeSubscriptionLinks';
 import { cardAuthorizationRoutes } from './modules/cardAuthorizations';
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
   await app.register(meetingRoutes);
   await app.register(financeRoutes);
   await app.register(financeLedgerRoutes);
+  await app.register(subscriptionMethodChangeRoutes);
   await app.register(financePaymentLinkRoutes);
   await app.register(financeSubscriptionLinkRoutes);
   // Link publico de autorizacao financeira; rotas administrativas continuam

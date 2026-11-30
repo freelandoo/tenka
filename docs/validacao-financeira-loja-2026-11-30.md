@@ -414,3 +414,32 @@ Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
   transação real nos provedores. Estornos lançados depois da aprovação alteram
   o estado líquido conhecido; trilha contábil de eventos e lembretes ficam na
   etapa 4.
+
+## Etapa 4: lembretes e troca de método
+
+- O Financeiro ganhou abas: **Visão de pagamentos** (área de trabalho, aberta
+  por padrão) e **Histórico financeiro** (consulta consolidada paginada). O
+  histórico deixou de ficar acima da visão principal.
+- Recebido do Histórico, resumo diário e resumo semanal usam a mesma regra
+  (`backend/src/finance/receipts.ts`): data efetiva do pagamento, cobrança
+  consolidada paga contada uma vez (sem repetir os itens), estornos parciais
+  descontados, Loja pela data de aprovação e pagamento Mercado Pago já
+  vinculado a projeto/mensalidade sem soma dupla. Mensalidade `confirmed`
+  conta como recebida em todos os pontos; "a receber" não a repete.
+- Estorno parcial do Mercado Pago na Loja fica registrado em
+  `store_charge_payments.refunded_amount_cents` (migração 0058) e o pagamento
+  continua aprovado pelo valor líquido.
+- Troca de método da mensalidade (gestão da mensalidade no projeto):
+  - Cartão → Pix: suspende emissões, cancela a assinatura MP, confirma o
+    cancelamento no provedor e concilia os ciclos. Ciclo em aberto, incerto
+    ou na competência nova deixa a troca **em revisão** e nada é emitido.
+  - Pix → cartão: exige que os Pix emitidos estejam pagos/estornados no
+    Asaas antes de gerar o link de autorização.
+  - Só depois é criado um novo link Tenka restrito ao método escolhido, a
+    partir da competência informada. O link antigo é revogado; avisos
+    tardios da assinatura antiga não reativam a mensalidade. Toda troca fica
+    em `finance_subscription_method_changes` com motivo e operador.
+- Pix excepcional para um único mês do cartão não é automático: exige revisão.
+- Validação: compilação backend/frontend, 377 testes de backend e testes de
+  frontend das áreas financeiras passaram. Sem validação visual, sem
+  transação real nos provedores e sem teste Postgres via Docker.

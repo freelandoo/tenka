@@ -81,6 +81,7 @@ beforeAll(async () => {
     alter table store_charges add column project_id uuid;
     alter table store_charge_payments add column approved_at timestamptz;
     alter table store_charge_payments add column payment_type_id text;`);
+  await pg.exec('alter table store_charge_payments add column refunded_amount_cents bigint default 0');
   // Nos testes a taxa do GMN existe (no seed real ela ainda é NULL, decisão do Alex).
   await pg.exec(`update products set setup_fee_cents = 0 where slug = 'google-meu-negocio'`);
   db = pg as unknown as Queryable;

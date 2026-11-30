@@ -187,24 +187,28 @@ export async function recordPayment(
   paymentId: string,
   status: string,
   amountCents: number,
-  observed?: { approvedAt?: string | null; paymentTypeId?: string | null },
+  observed?: { approvedAt?: string | null; paymentTypeId?: string | null; refundedCents?: number },
 ): Promise<void> {
   const { rows } = await db.query(
     `insert into public.store_charge_payments
-       (charge_id, provider_payment_id, status, amount_cents, approved_at, payment_type_id)
-     values ($1, $2, $3, $4, case when $3 = 'approved' then coalesce($5::timestamptz, now()) else null end, $6)
+       (charge_id, provider_payment_id, status, amount_cents, approved_at, payment_type_id, refunded_amount_cents)
+     values ($1, $2, $3, $4, case when $3 = 'approved' then coalesce($5::timestamptz, now()) else null end, $6, coalesce($7,0))
      on conflict (provider_payment_id) do update
        set status = excluded.status,
            amount_cents = excluded.amount_cents,
-           approved_at = coalesce(store_charge_payments.approved_at, excluded.approved_at),
+           approved_at = coalesce(store_charge_payments.approved_at, $5::timestamptz,
+             case when store_charge_payments.status = 'approved' then store_charge_payments.updated_at else excluded.approved_at end),
            payment_type_id = coalesce(excluded.payment_type_id, store_charge_payments.payment_type_id),
+           refunded_amount_cents = coalesce($7, store_charge_payments.refunded_amount_cents),
            updated_at = case when store_charge_payments.status is distinct from excluded.status
              or store_charge_payments.payment_type_id is distinct from coalesce(excluded.payment_type_id, store_charge_payments.payment_type_id)
              or store_charge_payments.approved_at is null and excluded.approved_at is not null
+             or store_charge_payments.refunded_amount_cents is distinct from coalesce($7,store_charge_payments.refunded_amount_cents)
              then now() else store_charge_payments.updated_at end
        where store_charge_payments.charge_id = excluded.charge_id
      returning charge_id`,
-    [chargeId, paymentId, status, amountCents, observed?.approvedAt ?? null, observed?.paymentTypeId ?? null],
+    [chargeId, paymentId, status, amountCents, observed?.approvedAt ?? null, observed?.paymentTypeId ?? null,
+      observed?.refundedCents ?? null],
   );
   if (!rows.length) throw new Error('Pagamento Mercado Pago vinculado a outra cobrança.');
 }

@@ -13,6 +13,7 @@ import {
 import { useToast } from '../../panel/ToastContext';
 import { subscribeRealtime } from '../../../lib/api/events';
 import { PanelOverlay } from '../../panel/PanelOverlay';
+import { SubscriptionMethodChange } from '../../finance/SubscriptionMethodChange';
 import { ConfirmDialog } from '../../panel/ConfirmDialog';
 import * as financeService from '../../finance/financeService';
 import {
@@ -715,10 +716,15 @@ export function SubscriptionList({
                       onClick={() => void createMonthlyLink()}>Criar e copiar link da mensalidade</button>}
                   {monthlyLink?.checkout_state === 'uncertain' &&
                     <p className="finance-warning" role="alert">A criação da cobrança precisa de revisão antes de outro envio.</p>}
-                  {monthlyLink?.method === 'card' && monthlyLink.mp_preapproval_id &&
+                  {monthlyLink?.method && monthlyLink.checkout_state === 'ready' &&
+                    <SubscriptionMethodChange projectId={manageProject.id} method={monthlyLink.method}
+                      nextDueDate={subscription.next_due_date} pending={monthlyLink.method_change_pending}
+                      pendingError={monthlyLink.method_change_error}
+                      onChanged={() => { void financeService.fetchProjectFinance(manageProject.id).then(setManageFinance); onChanged(); }} />}
+                  {monthlyLink?.method === 'card' && monthlyLink.mp_preapproval_id && !monthlyLink.method_change_pending &&
                     <button type="button" className="panel-btn panel-btn--danger" disabled={manageBusy}
                       onClick={() => void cancelMonthlyCard()}>Cancelar cobrança automática</button>}
-                  {monthlyLink?.method === 'pix' && ['active', 'inactive'].includes(subscription.status) &&
+                  {monthlyLink?.method === 'pix' && !monthlyLink.method_change_pending && ['active', 'inactive'].includes(subscription.status) &&
                     <button type="button" className="panel-btn panel-btn--ghost" disabled={manageBusy}
                       onClick={() => void toggleMonthlyPix(subscription.status !== 'active')}>
                       {subscription.status === 'active' ? 'Pausar próximas cobranças' : 'Reativar próximas cobranças'}

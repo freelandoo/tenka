@@ -4,11 +4,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
 import { getPool } from '../db/pool';
+import { receiptTotals } from '../finance/receipts';
 
 const filtersSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
   client: z.string().trim().max(80).optional(),
-  origin: z.enum(['project', 'subscription', 'store']).optional(),
+  origin: z.enum(['project', 'subscription', 'store', 'consolidated']).optional(),
   status: z.enum(['paid', 'pending', 'overdue', 'refunded', 'other']).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
@@ -18,8 +19,7 @@ export const FINANCE_FACTS = `with facts as (
          pp.project_id, p.client_id, coalesce(c.name, p.client_name) as client_name,
          p.name as context_name, coalesce(nullif(pp.description, ''), pp.name) as description,
          pp.amount_cents,
-         greatest(0::bigint, coalesce(pp.net_amount_cents,
-           pp.amount_cents - coalesce(pp.refunded_amount_cents, 0))) as net_cents,
+         greatest(0::bigint, pp.amount_cents - coalesce(pp.refunded_amount_cents, 0)) as net_cents,
          pp.due_date,
          case when pp.status in ('paid', 'refunded', 'chargeback', 'refund_requested') then
            coalesce(pp.payment_date::timestamp at time zone 'America/Sao_Paulo',
@@ -40,14 +40,16 @@ export const FINANCE_FACTS = `with facts as (
     join public.projects p on p.id = pp.project_id
     left join public.clients c on c.id = p.client_id
    where pp.status <> 'draft'
+     and not exists (select 1 from public.client_billing_batch_items bi
+       join public.client_billing_batches b on b.id = bi.batch_id
+       where bi.project_payment_id = pp.id and bi.status in ('active','paid') and b.status = 'paid')
   union all
   select 'subscription:' || sp.id::text, 'subscription', sp.project_id, p.client_id,
          coalesce(c.name, p.client_name), p.name,
          coalesce(nullif(cs.description, ''), nullif(cs.name, ''),
                   nullif(ps.service_name, ''), 'Mensalidade'),
          sp.amount_cents,
-         greatest(0::bigint, coalesce(sp.net_amount_cents,
-           sp.amount_cents - coalesce(sp.refunded_amount_cents, 0))),
+         greatest(0::bigint, sp.amount_cents - coalesce(sp.refunded_amount_cents, 0)),
          sp.due_date,
          case when sp.status in ('confirmed', 'received', 'legacy_paid', 'refunded', 'chargeback', 'refund_requested') then
            coalesce(sp.client_payment_date::timestamp at time zone 'America/Sao_Paulo',
@@ -68,12 +70,24 @@ export const FINANCE_FACTS = `with facts as (
     left join public.clients c on c.id = p.client_id
     left join public.project_subscriptions ps on ps.id = sp.subscription_id
     left join public.client_services cs on cs.id = sp.client_service_id
+   where not exists (select 1 from public.client_billing_batch_items bi
+     join public.client_billing_batches b on b.id = bi.batch_id
+     where bi.subscription_payment_id = sp.id and bi.status in ('active','paid') and b.status = 'paid')
+  union all
+  select 'batch:' || b.id::text, 'consolidated', null::uuid, b.client_id,
+         c.name, 'Cobrança consolidada', 'Mensalidades e serviços', b.amount_cents,
+         greatest(0::bigint, b.amount_cents - coalesce(b.refunded_amount_cents, 0)),
+         b.due_date, b.payment_date::timestamp at time zone 'America/Sao_Paulo',
+         'paid', 'asaas', nullif(b.billing_type, 'UNDEFINED'), null::timestamptz, null::text
+    from public.client_billing_batches b
+    join public.clients c on c.id = b.client_id
+   where b.status = 'paid'
   union all
   select 'store:' || scp.id::text, 'store', sc.project_id,
          coalesce(o.client_id, p.client_id, buyer.id),
          coalesce(c.name, buyer.name, o.customer_name), coalesce(p.name, 'Pedido da Loja'),
          sc.description, scp.amount_cents,
-         case when scp.status = 'approved' then scp.amount_cents else 0::bigint end,
+         case when scp.status = 'approved' then greatest(scp.amount_cents - scp.refunded_amount_cents, 0) else 0::bigint end,
          null::date,
          coalesce(scp.approved_at, scp.updated_at),
          case when scp.status = 'approved' then 'paid' else 'refunded' end,
@@ -118,7 +132,9 @@ export async function financeLedgerRoutes(app: FastifyInstance): Promise<void> {
       and ($2::text is null or f.client_name ilike '%' || $2 || '%')
       and ($3::text is null or f.origin = $3)
       and ($4::text is null or f.status = $4)`;
-    const [count, rows, totals, costs] = await Promise.all([
+    const end = new Date(`${selectedMonth}-01T12:00:00Z`);
+    end.setUTCMonth(end.getUTCMonth() + 1);
+    const [count, rows, totals, costs, receipts] = await Promise.all([
       getPool().query<{ total: number }>(`${FINANCE_FACTS} select count(*)::int as total ${filtered}`, values),
       getPool().query(`${FINANCE_FACTS} select f.* ${filtered}
         order by coalesce(timezone('America/Sao_Paulo', f.paid_at)::date, f.due_date) desc, f.id desc
@@ -147,8 +163,10 @@ export async function financeLedgerRoutes(app: FastifyInstance): Promise<void> {
                 when 'semestral' then 6 else 12 end) = 0
               and not exists (select 1 from public.cost_occurrence_exceptions e
                 where e.cost_id = c.id and e.competence = ${MONTH}))`, [values[0]]),
+      receiptTotals(getPool(), values[0]!, end.toISOString().slice(0, 10), 'America/Sao_Paulo'),
     ]);
     return { month: selectedMonth, rows: rows.rows, total: count.rows[0]?.total ?? 0,
-      page, pageSize: 50, summary: { ...totals.rows[0], ...costs.rows[0] } };
+      page, pageSize: 50, summary: { ...totals.rows[0], ...costs.rows[0],
+        received_cents: receipts.total, store_received_cents: receipts.store } };
   });
 }

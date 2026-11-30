@@ -23,6 +23,7 @@ export default function AdminFinancePage() {
   // O painel técnico continua recolhido por padrão; o alerta é que passou a
   // conseguir abri-lo, porque é dentro dele que estão os botões de resolver.
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [tab, setTab] = useState<'payments' | 'history'>('payments');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -42,15 +43,24 @@ export default function AdminFinancePage() {
           mês.
         </p>
       </header>
+      <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
+        {([['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro']] as const).map(([value, label]) =>
+          <button key={value} type="button" role="tab" className="view-tab"
+            id={`finance-tab-${value}`} aria-controls={`finance-panel-${value}`}
+            aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+      </div>
+      {tab === 'history' && <div role="tabpanel" id="finance-panel-history" aria-labelledby="finance-tab-history">
+        <FinanceLedgerView />
+      </div>}
 
-      {status === 'loading' && (
+      {tab === 'payments' && status === 'loading' && (
         <div className="panel-session-loading" role="status" aria-live="polite">
           <span className="panel-session-loading__pulse" aria-hidden="true" />
           <p>Carregando a carteira…</p>
         </div>
       )}
 
-      {status === 'error' && (
+      {tab === 'payments' && status === 'error' && (
         <div className="panel-empty">
           <p>Não foi possível carregar a carteira.</p>
           <button type="button" className="panel-btn" onClick={() => void refresh()}>
@@ -60,15 +70,14 @@ export default function AdminFinancePage() {
         </div>
       )}
 
-      {status === 'ready' && (
-        <>
+      {tab === 'payments' && status === 'ready' && (
+        <div role="tabpanel" id="finance-panel-payments" aria-labelledby="finance-tab-payments">
           <FinanceQueueAlert onOpenDetails={() => {
             setDetailsOpen(true);
             requestAnimationFrame(() => {
               detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
           }} />
-          <FinanceLedgerView />
           <CarteiraView
             projects={projects}
             profiles={profiles}
@@ -107,7 +116,7 @@ export default function AdminFinancePage() {
               onSaved={() => void refresh()}
             />
           )}
-        </>
+        </div>
       )}
     </>
   );

@@ -25,9 +25,12 @@ export async function applyMpSubscriptionPreapproval(pre: MpPreapproval): Promis
   // Um aviso pode chegar antes de a resposta do POST ser gravada. O ID do MP
   // só é adotado se a escolha já foi travada como cartão.
   await withActor(null, async (db) => {
-    const locked = await db.query<{ method: string; mp_preapproval_id: string | null }>(
-      'select method, mp_preapproval_id from public.finance_subscription_links where id = $1 for update', [link.id]);
+    await db.query('select id from public.projects where id = $1 for update', [link.project_id]);
+    const locked = await db.query<{ method: string; mp_preapproval_id: string | null;
+      revoked_at: string | null; method_change_pending: boolean }>(
+      'select method, mp_preapproval_id, revoked_at, method_change_pending from public.finance_subscription_links where id = $1 for update', [link.id]);
     if (locked.rows[0]?.method !== 'card'
+      || locked.rows[0].revoked_at || locked.rows[0].method_change_pending
       || (locked.rows[0].mp_preapproval_id && locked.rows[0].mp_preapproval_id !== pre.id)) return;
     const status = String(pre.status ?? '').toLowerCase();
     await db.query(
@@ -132,7 +135,9 @@ export async function applyMpSubscriptionAuthorized(
         status.toUpperCase(), authId, paymentId, paid || partialRefund,
         payment?.date_approved ?? null, refundEvent || partialRefund, fullRefund && refundedCents === 0
           ? amount : refundedCents, ap.preapproval_id]);
-    if ((paid || partialRefund) && !link.revoked_at) {
+    const activeLink = await db.query(`select 1 from public.finance_subscription_links
+      where mp_preapproval_id = $1 and revoked_at is null and not method_change_pending`, [ap.preapproval_id]);
+    if ((paid || partialRefund) && activeLink.rows[0]) {
       await db.query(
         `update public.project_subscriptions set status = 'active', app_managed = false,
             next_due_date = greatest(next_due_date, $2::date),

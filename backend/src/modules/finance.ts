@@ -568,9 +568,11 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           order by created_at desc limit 1`, [id]),
       getPool().query(
         `select l.token, l.method, l.checkout_state, l.first_due_date::text,
-                l.mp_preapproval_id, l.description
+                l.mp_preapproval_id, l.description, l.allowed_method, l.method_change_pending,
+                mc.last_error as method_change_error
            from public.finance_subscription_links l
            join public.project_subscriptions ps on ps.id = l.subscription_id
+           left join public.finance_subscription_method_changes mc on mc.old_link_id = l.id
           where ps.project_id = $1 and l.revoked_at is null limit 1`, [id]),
       getPool().query(
         `select sc.id, sc.project_id, sc.description, sc.amount_cents
@@ -1169,6 +1171,9 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           `select id, status, due_day, asaas_subscription_id, app_managed, service_name
              from public.project_subscriptions where project_id = $1 for update`, [id]);
         if (!rows[0]) return null;
+        const changing = await client.query(`select 1 from public.finance_subscription_links
+          where subscription_id = $1 and revoked_at is null and method_change_pending`, [rows[0].id]);
+        if (changing.rows[0]) return 'method-changing' as const;
         const mpLink = await client.query(
           `select 1 from public.finance_subscription_links where subscription_id = $1
             and method = 'card' and revoked_at is null limit 1`, [rows[0].id]);
@@ -1233,6 +1238,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
       if (result === 'store-contract') return reply.code(409).send({ error: 'assinatura-da-loja-vinculada' });
       if (result === 'store-unlinked') return reply.code(409).send({ error: 'assinatura-da-loja-sem-projeto' });
       if (result === 'not-synced') return reply.code(409).send({ error: 'assinatura-nao-sincronizada' });
+      if (result === 'method-changing') return reply.code(409).send({ error: 'troca-exige-revisao' });
       financeWorker.kick();
       return reply.code(202).send({ queued: true });
     });
@@ -1243,14 +1249,15 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     const parsed = subscriptionCancelSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
     const mp = await getPool().query<{ id: string; mp_preapproval_id: string | null;
-      subscription_id: string; project_name: string }>(
-      `select l.id, l.mp_preapproval_id, l.subscription_id, p.name as project_name
+      subscription_id: string; project_name: string; method_change_pending: boolean }>(
+      `select l.id, l.mp_preapproval_id, l.subscription_id, p.name as project_name, l.method_change_pending
          from public.finance_subscription_links l
          join public.project_subscriptions ps on ps.id = l.subscription_id
          join public.projects p on p.id = ps.project_id
         where p.id = $1 and l.method = 'card' and l.revoked_at is null limit 1`, [id]);
     if (mp.rows[0]) {
       const link = mp.rows[0];
+      if (link.method_change_pending) return reply.code(409).send({ error: 'troca-exige-revisao' });
       if (parsed.data.confirmation !== link.project_name) {
         return reply.code(409).send({ error: 'confirmacao-incorreta' });
       }

@@ -242,9 +242,9 @@ export async function searchAuthorizedPayments(preapprovalId: string): Promise<M
     );
     const rows = Array.isArray(data.results) ? data.results : [];
     all.push(...rows);
-    if (rows.length < limit || (data.paging?.total != null && all.length >= data.paging.total)) break;
+    if (rows.length < limit || (data.paging?.total != null && all.length >= data.paging.total)) return all;
   }
-  return all;
+  throw new Error('Consulta de ciclos excedeu o limite; conciliação precisa de revisão.');
 }
 
 // --------------------------------------------------- assinatura do webhook

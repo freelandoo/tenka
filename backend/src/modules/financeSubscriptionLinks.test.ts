@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import Fastify from 'fastify';
 import { PGlite, type Extension } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MpAuthorizedPayment } from '../payments/mercadopago';
 
 const state = vi.hoisted(() => ({
   db: null as unknown as PGlite,
@@ -13,6 +14,11 @@ const state = vi.hoisted(() => ({
   createPreapproval: vi.fn(async () => ({
     id: 'mp-sub-1', init_point: 'https://mp.test/subscribe/1', status: 'pending',
   })),
+  cancelPreapproval: vi.fn(async () => ({ status: 'cancelled' })),
+  getPreapproval: vi.fn(async () => ({ id: 'mp-sub-1', status: 'cancelled' })),
+  searchAuthorizedPayments: vi.fn(async () => [] as MpAuthorizedPayment[]),
+  getPayment: vi.fn(async () => ({ id: 'mp-pay-1', status: 'approved', transaction_amount: 100 })),
+  getAsaasPayment: vi.fn(async () => ({ id: 'pay-month-1', status: 'RECEIVED' })),
 }));
 vi.mock('../db/pool', () => {
   const db = { query: async (sql: string, args?: unknown[]) => {
@@ -31,14 +37,18 @@ vi.mock('../finance/asaas', () => ({
     findCustomer: vi.fn(async () => ({ id: 'cus-1' })),
     findPayment: vi.fn(async () => null),
     createPayment: state.createPayment,
+    getPayment: state.getAsaasPayment,
   },
 }));
 vi.mock('../payments/mercadopago', async () => {
   const actual = await vi.importActual<typeof import('../payments/mercadopago')>('../payments/mercadopago');
-  return { ...actual, createPreapproval: state.createPreapproval };
+  return { ...actual, createPreapproval: state.createPreapproval,
+    cancelPreapproval: state.cancelPreapproval, getPreapproval: state.getPreapproval,
+    searchAuthorizedPayments: state.searchAuthorizedPayments, getPayment: state.getPayment };
 });
 
 import { financeSubscriptionLinkRoutes } from './financeSubscriptionLinks';
+import { subscriptionMethodChangeRoutes } from './subscriptionMethodChanges';
 import { applyMpSubscriptionAuthorized, applyMpSubscriptionPayment,
   applyMpSubscriptionPreapproval } from '../finance/mpSubscriptionPayments';
 import { scheduleMonthlyCharge } from '../finance/monthlyScheduler';
@@ -61,6 +71,7 @@ beforeAll(async () => {
   process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-monthly';
   app = Fastify();
   await app.register(financeSubscriptionLinkRoutes);
+  await app.register(subscriptionMethodChangeRoutes);
 }, 60_000);
 
 afterAll(async () => {
@@ -72,10 +83,12 @@ afterAll(async () => {
 beforeEach(async () => {
   state.createPayment.mockClear();
   state.createPreapproval.mockClear();
+  state.cancelPreapproval.mockClear(); state.getPreapproval.mockClear();
+  state.searchAuthorizedPayments.mockReset(); state.searchAuthorizedPayments.mockResolvedValue([]);
   await state.db.exec(`delete from store_charge_payments; delete from store_charges;
     delete from store_orders; delete from finance_subscription_payment_conflicts;
     delete from client_billing_batch_items; delete from asaas_operations;
-    delete from client_billing_batches; delete from finance_subscription_links;
+    delete from client_billing_batches; delete from finance_subscription_method_changes; delete from finance_subscription_links;
     delete from subscription_payments; delete from asaas_checkout_sessions;
     delete from project_subscriptions; delete from projects; delete from clients;`);
   const client = await state.db.query<{ id: string }>(
@@ -101,6 +114,77 @@ async function link() {
 }
 
 describe('mensalidade no link Tenka', () => {
+  it('troca cartão por Pix após confirmar cancelamento e mantém avisos antigos fora da recorrência nova', async () => {
+    const key = await link();
+    await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });
+    const switched = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`,
+      payload: { method: 'pix', dueDate: '2099-07-15', reason: 'Preferência do cliente' } });
+    expect(switched.statusCode, switched.body).toBe(200);
+    expect(state.cancelPreapproval).toHaveBeenCalledWith('mp-sub-1');
+    const nextKey = switched.json().url.split('/').at(-1);
+    expect(nextKey).not.toBe(key);
+    const wrongChoice = await app.inject({ method: 'POST', url: `/finance/subscription-links/${nextKey}/choose`, payload: { method: 'card' } });
+    expect(wrongChoice.statusCode).toBe(409);
+    await applyMpSubscriptionPreapproval({ id: 'mp-sub-1', status: 'authorized' });
+    await applyMpSubscriptionAuthorized({ id: 'late-cycle', preapproval_id: 'mp-sub-1',
+      status: 'processed', transaction_amount: 100, debit_date: '2099-06-15' });
+    const sub = await state.db.query<{ status: string }>('select status from project_subscriptions where id = $1', [subscriptionId]);
+    expect(sub.rows[0]!.status).toBe('inactive');
+    const chosen = await app.inject({ method: 'POST', url: `/finance/subscription-links/${nextKey}/choose`, payload: { method: 'pix' } });
+    expect(chosen.statusCode,chosen.body).toBe(200);
+    expect(state.createPayment).toHaveBeenCalledTimes(1);
+    const old = await app.inject({ url: `/finance/subscription-links/${key}` });
+    expect(old.statusCode).toBe(404);
+  });
+
+  it('trava tentativa incerta, preserva auditoria e permite verificar novamente sem emitir duas vezes', async () => {
+    const key = await link();
+    await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });
+    state.cancelPreapproval.mockRejectedValueOnce(new Error('Resposta incerta'));
+    const body = { method: 'pix', dueDate: '2099-07-15', reason: 'Preferência do cliente' };
+    const failed = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`, payload: body });
+    expect(failed.statusCode).toBe(409);
+    const change = await state.db.query<{ status: string }>('select status from finance_subscription_method_changes');
+    expect(change.rows[0]!.status).toBe('review');
+    await applyMpSubscriptionPreapproval({ id: 'mp-sub-1', status: 'authorized' });
+    const blocked = await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });
+    expect(blocked.statusCode).toBe(409);
+    const retry = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`, payload: body });
+    expect(retry.statusCode, retry.body).toBe(200);
+    const again = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`, payload: body });
+    expect(again.statusCode).toBe(409);
+    expect(state.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('não libera Pix enquanto há ciclo do cartão em processamento', async () => {
+    const key = await link();
+    await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });
+    state.searchAuthorizedPayments.mockResolvedValueOnce([{ id: 'open-cycle', preapproval_id: 'mp-sub-1',
+      status: 'pending', debit_date: '2099-06-15', transaction_amount: 100 }]);
+    const response = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`,
+      payload: { method: 'pix', dueDate: '2099-07-15', reason: 'Preferência do cliente' } });
+    expect(response.json().error).toBe('troca-exige-revisao');
+    const active = await state.db.query<{ total: number }>("select count(*)::int as total from finance_subscription_links where revoked_at is null");
+    expect(active.rows[0]!.total).toBe(1);
+    expect(state.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('Pix só troca para cartão depois que a cobrança anterior foi resolvida', async () => {
+    const key = await link();
+    await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'pix' } });
+    const body = { method: 'card', dueDate: '2099-07-15', reason: 'Preferência do cliente' };
+    const blocked = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`, payload: body });
+    expect(blocked.json().error).toBe('resolva-cobrancas-existentes');
+    await state.db.query("update subscription_payments set status = 'received', paid_at = now() where project_id = $1", [projectId]);
+    const switched = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/change-method`, payload: body });
+    expect(switched.statusCode,switched.body).toBe(200);
+    expect(state.getAsaasPayment).toHaveBeenCalledWith('pay-month-1');
+    const nextKey = switched.json().url.split('/').at(-1);
+    const publicLink = await app.inject({ url: `/finance/subscription-links/${nextKey}` });
+    expect(publicLink.json().allowedMethod).toBe('card');
+    expect(state.createPreapproval).not.toHaveBeenCalled();
+  });
+
   it('não cria outra mensalidade quando a Loja já cobra o projeto', async () => {
     const order = await state.db.query<{ id: string }>(
       `insert into store_orders(status,customer_name,customer_email,items,total_cents)

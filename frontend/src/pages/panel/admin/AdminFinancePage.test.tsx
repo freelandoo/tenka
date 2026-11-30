@@ -32,16 +32,20 @@ beforeEach(() => {
 });
 
 describe('AdminFinancePage', () => {
-  it('mostra recebimentos antes da carteira e deixa a integração recolhida abaixo', () => {
+  it('abre a visão de pagamentos e troca para o histórico em uma aba própria', () => {
     render(<AdminFinancePage />);
 
     const carteira = screen.getByTestId('carteira');
-    const recebimentos = screen.getByTestId('recebimentos');
     const details = screen.getByText('Integração, assinaturas e últimas mensalidades').closest('details');
     expect(details).not.toHaveAttribute('open');
-    expect(recebimentos.compareDocumentPosition(carteira) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('recebimentos')).not.toBeInTheDocument();
     expect(carteira.compareDocumentPosition(details as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('integracao')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Histórico financeiro' }));
+    expect(screen.getByTestId('recebimentos')).toBeInTheDocument();
+    expect(screen.queryByTestId('carteira')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Visão de pagamentos' }));
+    expect(screen.getByTestId('carteira')).toBeInTheDocument();
   });
 
   it('não mostra alerta quando a fila está saudável', async () => {

@@ -8,7 +8,7 @@ const currentMonth = new Intl.DateTimeFormat('en-US', {
 }).formatToParts(new Date());
 const initialMonth = `${currentMonth.find((part) => part.type === 'year')!.value}-${currentMonth.find((part) => part.type === 'month')!.value}`;
 
-const originNames = { project: 'Projeto', subscription: 'Mensalidade', store: 'Loja' };
+const originNames = { project: 'Projeto', subscription: 'Mensalidade', store: 'Loja', consolidated: 'Cobrança consolidada' };
 const statusNames = { paid: 'Pago', pending: 'Pendente', overdue: 'Em atraso',
   refunded: 'Estornado', other: 'Outro' };
 const methodNames = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito',
@@ -62,6 +62,7 @@ export function FinanceLedgerView() {
       <label>Origem <select value={origin} onChange={(event) => { setOrigin(event.target.value); setPage(1); }}>
         <option value="">Todas</option><option value="project">Projeto</option>
         <option value="subscription">Mensalidade</option><option value="store">Loja</option>
+        <option value="consolidated">Cobrança consolidada</option>
       </select></label>
       <label>Status <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
         <option value="">Todos</option><option value="paid">Pago</option>

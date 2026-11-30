@@ -89,7 +89,7 @@ export async function collectReminderSnapshot(
                   and b.status in ('queued','synced','overdue'))
            union all
            select sp.due_date, sp.amount_cents from public.subscription_payments sp
-            where sp.status in ('pending','confirmed','overdue','dunning') and sp.due_date is not null
+            where sp.status in ('pending','overdue','dunning') and sp.due_date is not null
               and not exists (select 1 from public.client_billing_batch_items bi
                 join public.client_billing_batches b on b.id = bi.batch_id
                 where bi.subscription_payment_id = sp.id and bi.status = 'active'

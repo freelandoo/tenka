@@ -17,6 +17,7 @@ interface Link {
   first_due_date: string; due_day: number; method: 'pix' | 'card' | null;
   checkout_state: 'open' | 'creating' | 'ready' | 'uncertain';
   checkout_url: string; mp_preapproval_id: string | null;
+  allowed_method: 'pix' | 'card' | null; method_change_pending: boolean;
   first_payment_id: string | null; payment_status: string | null;
   payment_url: string | null; asaas_payment_id: string | null;
   subscription_status: string; hosting_status: string;
@@ -42,7 +43,7 @@ function visible(row: Link) {
   const issuedPix = row.method === 'pix' && Boolean(row.asaas_payment_id)
     && ['pending', 'overdue', 'failed'].includes(row.payment_status ?? '');
   const available = !row.archived_at && !row.archive_requested_at
-    && (row.subscription_status !== 'cancelled' || issuedPix);
+    && !row.method_change_pending && (row.subscription_status !== 'cancelled' || issuedPix);
   const paid = ['confirmed', 'received', 'legacy_paid'].includes(row.payment_status ?? '');
   return {
     project: row.project_name, item: 'Mensalidade', description: row.description,
@@ -50,7 +51,7 @@ function visible(row: Link) {
     status: paid ? 'paid' : !available ? 'unavailable'
       : row.method === 'card' && row.subscription_status === 'active' ? 'authorized' : 'pending',
     recurringActive: row.subscription_status === 'active',
-    method: row.method, checkoutState: row.checkout_state,
+    method: row.method, allowedMethod: row.allowed_method, checkoutState: row.checkout_state,
     checkoutUrl: available && !paid ? row.method === 'pix'
       ? row.payment_url || null : row.checkout_url || null : null,
   };
@@ -169,6 +170,8 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       const found = await db.query<Link>(`${SELECT} where l.token = $1 and l.revoked_at is null for update of l`, [parsed.data]);
       const row = found.rows[0];
       if (!row) return 'missing' as const;
+      if (row.method_change_pending) return 'unavailable' as const;
+      if (row.allowed_method && row.allowed_method !== choice.data.method) return 'method-locked' as const;
       if (row.archived_at || row.archive_requested_at || row.subscription_status === 'cancelled') return 'unavailable' as const;
       if (row.method && row.method !== choice.data.method) return 'method-locked' as const;
       if (row.method) return row;

@@ -55,7 +55,7 @@ async function recurringReceipts(db: WeeklyDb, from: string, to: string, timeZon
   const { rows } = await db.query<{ total: number }>(
     `select coalesce(sum(greatest(sp.amount_cents - coalesce(sp.refunded_amount_cents,0),0)),0)::bigint as total
        from public.subscription_payments sp
-      where sp.status in ('received','legacy_paid')
+      where sp.status in ('confirmed','received','legacy_paid')
         and coalesce(sp.payment_date, (sp.received_at at time zone $3)::date,
           (sp.paid_at at time zone $3)::date) >= $1::date
         and coalesce(sp.payment_date, (sp.received_at at time zone $3)::date,

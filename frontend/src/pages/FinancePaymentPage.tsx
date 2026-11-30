@@ -17,6 +17,7 @@ interface PaymentLink {
   status: string;
   recurringActive?: boolean;
   method: 'pix' | 'card' | null;
+  allowedMethod?: 'pix' | 'card' | null;
   checkoutState: 'open' | 'creating' | 'ready' | 'uncertain';
   checkoutUrl: string | null;
 }
@@ -110,8 +111,8 @@ export default function FinancePaymentPage() {
           : !['pending', 'overdue'].includes(payment.status) ? <p role="status">Esta cobrança não está disponível para pagamento.</p>
             : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24 }}>
               {!payment.method && <>
-                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('card')}>{monthly ? 'Cartão de crédito com cobrança automática' : 'Pagar com cartão de crédito'}</button>
-                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('pix')}>Pagar com Pix</button>
+                {payment.allowedMethod !== 'pix' && <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('card')}>{monthly ? 'Cartão de crédito com cobrança automática' : 'Pagar com cartão de crédito'}</button>}
+                {payment.allowedMethod !== 'card' && <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('pix')}>Pagar com Pix</button>}
               </>}
               {payment.method && !payment.checkoutUrl && <p role="status">{payment.checkoutState === 'uncertain'
                 ? 'Estamos conferindo este pagamento. Fale com a equipe TENKA antes de tentar novamente.'

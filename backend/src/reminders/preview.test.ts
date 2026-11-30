@@ -39,6 +39,11 @@ describe('prévia diária', () => {
         insert into store_orders values ('paid','2026-11-30 12:00+00');
         insert into store_charge_payments values ('approved','2026-11-30 12:00+00',1234);
       `);
+      await db.exec(`alter table project_payments add column mp_payment_id text;
+        alter table subscription_payments add column mp_payment_id text;
+        alter table store_charge_payments add column provider_payment_id text;
+        alter table store_charge_payments add column approved_at timestamptz;`);
+      await db.exec('alter table store_charge_payments add column refunded_amount_cents bigint default 0');
       const snapshot = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo',
         ['agenda', 'receivables', 'receipts', 'costs', 'store'], new Date('2026-11-30T13:00:00Z'));

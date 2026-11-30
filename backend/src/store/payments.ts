@@ -94,7 +94,8 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
   const status = String(payment.status ?? '').toLowerCase();
   const amount = reaisToCents(payment.transaction_amount);
   const observed = { approvedAt: payment.date_approved,
-    paymentTypeId: payment.payment_type_id ?? null };
+    paymentTypeId: payment.payment_type_id ?? null,
+    refundedCents: payment.transaction_amount_refunded == null ? undefined : reaisToCents(payment.transaction_amount_refunded) };
 
   if (status === 'approved') {
     // Pagou menos do que custava (preferência adulterada no caminho): registra, não libera.
@@ -109,6 +110,11 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
   }
 
   if (status === 'refunded' || status === 'charged_back') {
+    if (status === 'refunded' && observed.refundedCents != null
+      && observed.refundedCents > 0 && observed.refundedCents < amount) {
+      await recordPayment(deps.db, charge.id, paymentId, 'approved', amount, observed);
+      return { ok: true, detail: 'estorno parcial registrado' };
+    }
     await recordPayment(deps.db, charge.id, paymentId, status, amount, observed);
     // Assinatura: um mês estornado não desfaz o pedido; avulso estornado, sim.
     if (charge.kind === 'payment') {
