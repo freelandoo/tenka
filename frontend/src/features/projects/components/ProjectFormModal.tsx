@@ -29,9 +29,11 @@ interface ProjectFormModalProps {
   onClose(): void;
   onSaved(): void;
   focusMonthlyDescription?: boolean;
+  /** Criação já preenchida (ex.: projeto aberto a partir de um Pix recebido). */
+  initialValues?: Partial<ProjectFormValues>;
 }
 
-export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMonthlyDescription = false }: ProjectFormModalProps) {
+export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMonthlyDescription = false, initialValues }: ProjectFormModalProps) {
   const { toast } = useToast();
   const { profile: me } = useAuth();
   const [submitting, setSubmitting] = useState(false);
@@ -99,6 +101,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
           colorKey: 'amarelo',
           mainAssignee: '',
           otherAssignees: [],
+          ...initialValues,
         },
   });
 

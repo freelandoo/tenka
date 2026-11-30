@@ -4,6 +4,7 @@ import { adminOnly } from '../auth/middleware';
 import { getPool, withActor } from '../db/pool';
 import { asaas } from '../finance/asaas';
 import { hasAsaas } from '../env';
+import { ReconcileError, reconcileBody, reconcileContext, reconcileExternalPayment } from '../finance/externalReconcile';
 
 const idParam = z.object({ id: z.string().min(1).max(100) });
 const linkBody = z.object({ clientId: z.string().uuid(), projectId: z.string().uuid().nullable().optional() });
@@ -25,6 +26,14 @@ async function load(id: string) {
   const { rows } = await getPool().query<External>(
     'select * from public.asaas_external_payments where asaas_payment_id = $1', [id]);
   return rows[0] ?? null;
+}
+
+/** Define o cliente (e o projeto) sem encerrar a pendência. */
+async function assign(userId: string, id: string, clientId: string, projectId?: string | null) {
+  await withActor(userId, (db) => db.query(
+    `update public.asaas_external_payments
+        set client_id = $2, project_id = coalesce($3, project_id), client_match = null, updated_at = now()
+      where asaas_payment_id in (${GROUP})`, [id, clientId, projectId ?? null]));
 }
 
 async function resolve(userId: string, id: string, resolution: string, note: string | null,
@@ -67,6 +76,12 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
     if (item.payer_document.length >= 11) await withActor(req.userId!, (db) => db.query(
       `update public.clients set cpf_cnpj = $2
         where id = $1 and regexp_replace(cpf_cnpj, '\\D', '', 'g') = ''`, [clientId, item.payer_document]));
+    // Pix recebido só sai das pendências pela conciliação; assinatura e cobrança
+    // manual saem quando ganham um projeto.
+    if (item.kind === 'pix_direct' || !projectId) {
+      await assign(req.userId!, item.asaas_payment_id, clientId, projectId);
+      return { linked: false };
+    }
     await resolve(req.userId!, item.asaas_payment_id, 'linked', null, clientId, projectId);
     return { linked: true };
   });
@@ -86,8 +101,30 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
         [item.payer_name.trim(), emailUsed ? '' : item.payer_email, item.payer_document, req.userId]);
       return rows[0]!;
     });
-    await resolve(req.userId!, item.asaas_payment_id, 'linked', null, client.id);
+    // O próximo passo é criar o projeto do cliente; a pendência continua aberta.
+    await assign(req.userId!, item.asaas_payment_id, client.id);
     return reply.code(201).send({ clientId: client.id });
+  });
+
+  app.get('/finance/external-payments/:id/context', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    const clientId = z.string().uuid().safeParse((req.query as { clientId?: string }).clientId);
+    if (!params.success || !clientId.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    return reconcileContext(getPool(), params.data.id, clientId.data);
+  });
+
+  app.post('/finance/external-payments/:id/reconcile', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    const body = reconcileBody.safeParse(req.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    try {
+      await withActor(req.userId!, (db) => reconcileExternalPayment(db, params.data.id, req.userId ?? null, body.data));
+    } catch (error) {
+      if (error instanceof ReconcileError) return reply.code(409).send({ error: error.message });
+      if ((error as { code?: string }).code === '23505') return reply.code(409).send({ error: 'cobranca-ja-comprovada' });
+      throw error;
+    }
+    return { reconciled: true };
   });
 
   app.post('/finance/external-payments/:id/archive', adminOnly, async (req, reply) => {

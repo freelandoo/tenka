@@ -1,5 +1,10 @@
 import type { Pool } from 'pg';
 
+/** Parte de um pagamento externo que conta como receita própria (linhas avulsas). */
+export const EXTERNAL_COUNTED_CENTS = `greatest(e.value_cents - coalesce((select sum(a.amount_cents)
+  from public.external_payment_allocations a
+  where a.asaas_payment_id = e.asaas_payment_id and a.kind <> 'other'), 0), 0)`;
+
 export interface ReceiptTotals {
   projects: number;
   subscriptions: number;
@@ -7,6 +12,8 @@ export interface ReceiptTotals {
   store: number;
   external: number;
   total: number;
+  /** Recebido fora da Tenka ainda sem conciliação; não entra no total. */
+  unreconciled: number;
 }
 
 /**
@@ -54,12 +61,15 @@ export async function receiptTotals(
           and not exists (select 1 from public.project_payments pp where pp.mp_payment_id = p.provider_payment_id)
           and not exists (select 1 from public.subscription_payments sp where sp.mp_payment_id = p.provider_payment_id)`,
       [from, to, timeZone]),
-    // Pix direto e cobranças criadas no Asaas fora da Tenka: dinheiro que entrou.
-    db.query<{ total: number }>(
-      `select coalesce(sum(value_cents),0)::bigint as total
-         from public.asaas_external_payments
-        where provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH')
-          and payment_date >= $1::date and payment_date < $2::date`,
+    // Pagamento recebido fora da Tenka conta uma vez: depois de conciliado,
+    // só a parte avulsa; o resto já conta pelo registro que ele comprovou.
+    // Enquanto não é conciliado fica em "a conciliar", fora do total.
+    db.query<{ total: number; unreconciled: number }>(
+      `select coalesce(sum(${EXTERNAL_COUNTED_CENTS}) filter (where e.resolution = 'linked'),0)::bigint as total,
+              coalesce(sum(e.value_cents) filter (where e.resolution = 'pending'),0)::bigint as unreconciled
+         from public.asaas_external_payments e
+        where e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH')
+          and e.payment_date >= $1::date and e.payment_date < $2::date`,
       [from, to]),
   ]);
   const values = {
@@ -69,5 +79,6 @@ export async function receiptTotals(
     store: Number(store.rows[0]!.total),
     external: Number(external.rows[0]!.total),
   };
-  return { ...values, total: Object.values(values).reduce((sum, value) => sum + value, 0) };
+  return { ...values, total: Object.values(values).reduce((sum, value) => sum + value, 0),
+    unreconciled: Number(external.rows[0]!.unreconciled) };
 }

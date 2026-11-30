@@ -54,8 +54,8 @@ afterAll(async () => { await app.close(); await state.db.close(); });
 
 beforeEach(async () => {
   state.deleteSubscription.mockClear(); state.deletePayment.mockClear();
-  await state.db.exec(`delete from asaas_external_payments; delete from asaas_operations;
-    delete from project_payments; delete from projects; delete from clients;`);
+  await state.db.exec(`delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
+    delete from subscription_payments; delete from project_subscriptions; delete from project_payments; delete from projects; delete from clients;`);
   const client = await state.db.query<{ id: string }>(
     `insert into clients(name,email,cpf_cnpj) values ('Cliente','c@example.com','52998224725') returning id`);
   clientId = client.rows[0]!.id;
@@ -71,8 +71,9 @@ describe('cobranças do Asaas fora da Tenka', () => {
     const row = (await state.db.query<{ kind: string; client_id: string; client_match: string; resolution: string }>(
       'select * from asaas_external_payments')).rows[0]!;
     expect(row).toMatchObject({ kind: 'pix_direct', client_id: clientId, client_match: 'document', resolution: 'pending' });
+    // Antes da conciliação fica "a conciliar", fora do total recebido.
     const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
-    expect(totals.external).toBe(10657);
+    expect(totals).toMatchObject({ external: 0, unreconciled: 10657 });
     // Aviso antigo chegando depois não desfaz o estado mais novo.
     await recordExternalAsaasPayment({ event_at: '2026-11-12T09:00:00Z' }, pix({ status: 'PENDING' }), 'PENDING');
     const status = await state.db.query<{ provider_status: string }>('select provider_status from asaas_external_payments');
@@ -159,5 +160,60 @@ describe('fila do Asaas sem pendência à toa', () => {
     const stage = await state.db.query<{ sync_status: string }>(
       'select sync_status from project_payments where id = $1', [payments.rows[1]!.id]);
     expect(stage.rows[0]!.sync_status).toBe('local');
+  });
+});
+
+describe('conciliação de Pix recebido direto', () => {
+  async function scenario() {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Site','2099-01-01',$1,1000) returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status,payment_date)
+       values ($1,'Entrada',4667,'paid',1,'2026-11-10','local','2026-11-12'),
+              ($1,'Final',4667,'pending',2,'2026-11-20','local',null),
+              ($1,'Emitida',4667,'pending',3,'2026-11-25','synced',null)
+       returning id`, [projectId]);
+    await state.db.query(`update project_payments set asaas_payment_id = 'pay_emitida' where id = $1`, [stages.rows[2]!.id]);
+    const sub = await state.db.query<{ id: string }>(
+      `insert into project_subscriptions (project_id, amount_cents, due_day, next_due_date, first_due_date,
+         status, app_managed, hosting_status, service_name, frequency, external_reference)
+       values ($1,5990,10,'2026-12-10','2026-11-10','inactive',false,'legacy','Hospedagem','monthly',$2) returning id`,
+      [projectId, `project-subscription:${projectId}`]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-12T10:00:00Z' }, pix(), 'RECEIVED');
+    return { projectId, paid: stages.rows[0]!.id, open: stages.rows[1]!.id, issued: stages.rows[2]!.id, subscriptionId: sub.rows[0]!.id };
+  }
+  const reconcile = (lines: unknown[]) => app.inject({ method: 'POST',
+    url: '/finance/external-payments/pay_pix/reconcile', payload: { clientId, lines } });
+
+  it('divide o Pix entre baixa já registrada e mensalidade nova, sem somar duas vezes', async () => {
+    const s = await scenario();
+    const context = await app.inject({ url: `/finance/external-payments/pay_pix/context?clientId=${clientId}` });
+    expect(context.json().paidStages.map((r: { id: string }) => r.id)).toEqual([s.paid]);
+    const done = await reconcile([
+      { kind: 'existing', projectPaymentId: s.paid, amountCents: 4667 },
+      { kind: 'created', subscriptionId: s.subscriptionId, competence: '2026-11', amountCents: 5990 },
+    ]);
+    expect(done.statusCode, done.body).toBe(200);
+    const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
+    expect(totals).toMatchObject({ projects: 4667, subscriptions: 5990, external: 0, unreconciled: 0 });
+    const again = await reconcile([{ kind: 'other', projectId: s.projectId, amountCents: 10657 }]);
+    expect(again.json().error).toBe('ja-conciliado');
+  });
+
+  it('quita etapa local em aberto e recusa cobrança emitida, valor que não fecha e linha sem projeto', async () => {
+    const s = await scenario();
+    expect((await reconcile([{ kind: 'settled', projectPaymentId: s.issued, amountCents: 4667 },
+      { kind: 'other', projectId: s.projectId, amountCents: 5990 }])).json().error).toBe('cobranca-emitida');
+    expect((await reconcile([{ kind: 'other', projectId: s.projectId, amountCents: 100 }])).json().error).toBe('valor-nao-fecha');
+    expect((await reconcile([{ kind: 'other', amountCents: 10657 }])).json().error).toBe('projeto-obrigatorio');
+    const done = await reconcile([{ kind: 'settled', projectPaymentId: s.open, amountCents: 4667 },
+      { kind: 'other', projectId: s.projectId, amountCents: 5990, note: 'Serviço avulso' }]);
+    expect(done.statusCode, done.body).toBe(200);
+    const stage = await state.db.query<{ status: string; payment_date: string }>(
+      'select status, payment_date::text from project_payments where id = $1', [s.open]);
+    expect(stage.rows[0]).toEqual({ status: 'paid', payment_date: '2026-11-12' });
+    const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
+    expect(totals.external).toBe(5990);
   });
 });

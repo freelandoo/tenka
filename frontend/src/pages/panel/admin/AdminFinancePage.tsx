@@ -57,7 +57,8 @@ export default function AdminFinancePage() {
         <FinanceLedgerView />
       </div>}
       {tab === 'pending' && <div role="tabpanel" id="finance-panel-pending" aria-labelledby="finance-tab-pending">
-        <FinancePendingView projects={projects} onCountChange={setPendingCount} />
+        <FinancePendingView projects={projects} profiles={profiles}
+          onProjectsChanged={() => void refresh()} onCountChange={setPendingCount} />
       </div>}
 
       {tab === 'payments' && status === 'loading' && (

@@ -480,3 +480,33 @@ parados e 6 operações esgotadas. Nenhum era falha de cobrança da Tenka.
   0060) e vira sugestão na aba Pendências; só entra no cadastro quando a
   equipe salva. O CPF/CNPJ continua preenchendo apenas campo vazio, depois
   das checagens de disponibilidade do link.
+
+## Conciliação de Pix recebido direto
+
+Cruzamento em produção (30/11/2026, somente leitura): parte dos Pix diretos
+já tinha baixa manual de mesmo valor na mesma data, e um Pix pagava uma
+etapa e uma mensalidade juntas. Contar o Pix e a baixa duplicava o Recebido.
+
+- **Conciliar** (aba Pendências) mostra o cliente: projetos, etapas e
+  mensalidades em aberto e baixas manuais dos últimos 60 dias ainda sem
+  comprovante. O valor do Pix é dividido em linhas (migração 0062,
+  `external_payment_allocations`):
+  - *já registrado*: o Pix vira comprovante de uma baixa existente;
+  - *quitar*: dá baixa local em etapa ou mensalidade em aberto, na data do Pix;
+  - *mensalidade não registrada*: cria a competência paga;
+  - *avulso*: receita do próprio Pix, sempre ligada a um projeto.
+  A soma precisa fechar com o valor; cada registro só pode ser comprovado
+  por um pagamento. Cobrança já emitida no Asaas/Mercado Pago (ou link com
+  método escolhido) não é quitada aqui: recebe baixa pelo fluxo próprio e
+  depois entra como *já registrado*, para o provedor não seguir cobrando.
+- Recebido: Pix ainda não conciliado aparece como "a conciliar", fora do
+  total (Histórico e lembretes). Depois de conciliado, só a parte avulsa
+  conta pelo Pix; o resto conta pelo registro que ele comprovou.
+- Poucos cliques: a conciliação abre com a combinação que fecha o valor já
+  marcada ou, sem sugestão e com um único projeto, com o valor inteiro como
+  avulso dele. Escolher o cliente ou criar cliente → criar projeto (já
+  preenchido com cliente, nome, valor e descrição) leva direto à conciliação.
+  A pendência só sai da lista quando o Pix é conciliado com projeto (ou
+  arquivado como informação).
+- A migração 0062 devolve para "a conciliar" os Pix que tinham sido apenas
+  confirmados antes desta versão (o cliente escolhido é mantido).

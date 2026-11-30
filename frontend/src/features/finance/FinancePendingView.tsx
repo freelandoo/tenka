@@ -5,6 +5,9 @@ import { ConfirmDialog } from '../panel/ConfirmDialog';
 import { formatCpfCnpj, formatCurrencyFromCents, formatDate } from '../panel/format';
 import { useToast } from '../panel/ToastContext';
 import type { BoardProject } from '../projects/services/projectsService';
+import { ProjectFormModal } from '../projects/components/ProjectFormModal';
+import type { ProfileRow } from '../../lib/supabase/database.types';
+import { ReconcileDialog } from './ReconcileDialog';
 import * as finance from './financeService';
 
 const STATUS: Record<string, string> = {
@@ -30,8 +33,8 @@ function title(group: Group) {
   return main.client_id ? 'Assinatura criada no Asaas' : 'Mensalidade sem cliente atribuído';
 }
 
-export function FinancePendingView({ projects, onCountChange }: {
-  projects: BoardProject[]; onCountChange?(count: number): void;
+export function FinancePendingView({ projects, profiles, onProjectsChanged, onCountChange }: {
+  projects: BoardProject[]; profiles: ProfileRow[]; onProjectsChanged(): void; onCountChange?(count: number): void;
 }) {
   const { toast } = useToast();
   const [items, setItems] = useState<finance.ExternalPayment[] | null>(null);
@@ -40,6 +43,8 @@ export function FinancePendingView({ projects, onCountChange }: {
   const [dialog, setDialog] = useState<{ kind: 'archive' | 'cancel'; group: Group } | null>(null);
   const [busy, setBusy] = useState(false);
   const [suggestions, setSuggestions] = useState<finance.ContactSuggestion[]>([]);
+  const [reconciling, setReconciling] = useState<{ item: finance.ExternalPayment; clientId: string; clientName: string } | null>(null);
+  const [newProject, setNewProject] = useState<{ item: finance.ExternalPayment; clientId: string; clientName: string } | null>(null);
 
   const load = useCallback(() => {
     finance.fetchExternalPayments().then((data) => setItems(data.items))
@@ -47,7 +52,22 @@ export function FinancePendingView({ projects, onCountChange }: {
     finance.fetchContactSuggestions().then((data) => setSuggestions(data.items)).catch(() => {});
   }, [toast]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { fetchClients().then(setClients).catch(() => {}); }, []);
+  const loadClients = useCallback(() => { fetchClients().then(setClients).catch(() => {}); }, []);
+  useEffect(() => { loadClients(); }, [loadClients]);
+
+  /** Cliente criado a partir do Pix: o próximo passo é o projeto, já preenchido. */
+  const createClient = async (item: finance.ExternalPayment) => {
+    setBusy(true);
+    try {
+      const { clientId } = await finance.createClientFromExternalPayment(item.asaas_payment_id);
+      toast('success', 'Cliente criado. Agora crie o projeto para atribuir o pagamento.');
+      loadClients(); load();
+      setNewProject({ item, clientId, clientName: item.payer_name });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      toast('error', ERRORS[code] ?? 'Não foi possível criar o cliente.');
+    } finally { setBusy(false); }
+  };
 
   const groups = useMemo(() => {
     const byKey = new Map<string, finance.ExternalPayment[]>();
@@ -60,16 +80,18 @@ export function FinancePendingView({ projects, onCountChange }: {
   const count = groups.length + suggestions.length;
   useEffect(() => { onCountChange?.(count); }, [count, onCountChange]);
 
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  const run = async (action: () => Promise<unknown>, done: string): Promise<boolean> => {
     setBusy(true);
     try {
       await action();
       toast('success', done);
       setLinking(null); setDialog(null);
       load();
+      return true;
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       toast('error', ERRORS[code] ?? 'Não foi possível concluir a ação.');
+      return false;
     } finally { setBusy(false); }
   };
 
@@ -93,7 +115,7 @@ export function FinancePendingView({ projects, onCountChange }: {
 
   return <div style={{ display: 'grid', gap: 14 }}>
     <p className="cart-panel__hint">Pagamentos e cobranças que chegaram ao Asaas sem passar pela Tenka.
-      Decida o destino de cada um; o dinheiro recebido já entra no Histórico financeiro.</p>
+      Pix recebido fica "a conciliar" até você dizer o que ele pagou; só então entra no total recebido.</p>
     {suggestionList}
     {groups.map((group) => {
       const { main } = group;
@@ -127,26 +149,33 @@ export function FinancePendingView({ projects, onCountChange }: {
               <option value="">Escolher…</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></label>
-          <label className="panel-field">Projeto (opcional)
+          {main.kind !== 'pix_direct' && <label className="panel-field">Projeto
             <select className="panel-select" value={linking.projectId} disabled={!linking.clientId}
               onChange={(e) => setLinking({ ...linking, projectId: e.target.value })}>
               <option value="">Sem projeto</option>
               {clientProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select></label>
+            </select></label>}
           <button type="button" className="panel-btn" disabled={busy || !linking.clientId}
-            onClick={() => void run(() => finance.linkExternalPayment(main.asaas_payment_id,
-              linking.clientId, linking.projectId || null), 'Vínculo registrado.')}>Salvar vínculo</button>
+            onClick={() => {
+              const chosen = { ...linking };
+              void run(() => finance.linkExternalPayment(main.asaas_payment_id, chosen.clientId, chosen.projectId || null),
+                main.kind === 'pix_direct' ? 'Cliente definido.' : 'Vínculo registrado.').then((ok) => {
+                if (!ok) return;
+                // Pix: com o cliente escolhido, a conciliação abre em seguida.
+                if (main.kind === 'pix_direct') setReconciling({ item: { ...main, client_id: chosen.clientId },
+                  clientId: chosen.clientId, clientName: clients.find((c) => c.id === chosen.clientId)?.name ?? '' });
+              });
+            }}>{main.kind === 'pix_direct' ? 'Continuar para conciliar' : 'Salvar vínculo'}</button>
           <button type="button" className="panel-btn panel-btn--ghost" onClick={() => setLinking(null)}>Voltar</button>
         </div> : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          {main.client_id && <button type="button" className="panel-btn" disabled={busy}
-            onClick={() => void run(() => finance.linkExternalPayment(main.asaas_payment_id, main.client_id!, null),
-              'Vínculo confirmado.')}>Confirmar cliente</button>}
+          {main.kind === 'pix_direct' && main.client_id && <button type="button" className="panel-btn" disabled={busy}
+            onClick={() => setReconciling({ item: main, clientId: main.client_id!, clientName: main.client_name ?? '' })}>
+            Conciliar</button>}
           <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
             onClick={() => setLinking({ id: main.asaas_payment_id, clientId: main.client_id ?? '', projectId: '' })}>
-            {main.client_id ? 'Atribuir a projeto' : 'Vincular a cliente'}</button>
+            {main.client_id ? (main.kind === 'pix_direct' ? 'Trocar cliente' : 'Atribuir a projeto') : 'Vincular a cliente'}</button>
           {!main.client_id && main.payer_name && <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
-            onClick={() => void run(() => finance.createClientFromExternalPayment(main.asaas_payment_id),
-              'Cliente criado com os dados do pagador.')}>Criar cliente com estes dados</button>}
+            onClick={() => void createClient(main)}>Criar cliente com estes dados</button>}
           {open.length > 0 && main.kind !== 'pix_direct' && <button type="button" className="panel-btn panel-btn--danger"
             disabled={busy} onClick={() => setDialog({ kind: 'cancel', group })}>Cancelar no Asaas</button>}
           <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
@@ -156,6 +185,25 @@ export function FinancePendingView({ projects, onCountChange }: {
         </div>}
       </section>;
     })}
+
+    {reconciling && <ReconcileDialog item={reconciling.item} clientId={reconciling.clientId}
+      clientName={reconciling.clientName}
+      onClose={() => setReconciling(null)}
+      onDone={() => { toast('success', 'Pagamento conciliado.'); setReconciling(null); load(); onProjectsChanged(); }}
+      onCreateProject={() => { setNewProject(reconciling); setReconciling(null); }} />}
+
+    {newProject && <ProjectFormModal project={null} profiles={profiles}
+      initialValues={{ clientId: newProject.clientId, clientName: newProject.clientName,
+        name: newProject.clientName,
+        description: `Projeto aberto a partir do Pix de ${formatCurrencyFromCents(newProject.item.value_cents)}`
+          + (newProject.item.payment_date ? ` recebido em ${formatDate(newProject.item.payment_date)}.` : '.'),
+        value: formatCurrencyFromCents(newProject.item.value_cents) }}
+      onClose={() => setNewProject(null)}
+      onSaved={() => {
+        // Com o projeto criado, a conciliação abre em seguida para atribuir o Pix.
+        onProjectsChanged();
+        setReconciling(newProject); setNewProject(null);
+      }} />}
 
     {dialog && <ConfirmDialog
       title={dialog.kind === 'cancel' ? 'Cancelar no Asaas' : 'Arquivar pendência'}

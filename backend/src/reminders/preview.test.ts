@@ -44,7 +44,8 @@ describe('prévia diária', () => {
         alter table store_charge_payments add column provider_payment_id text;
         alter table store_charge_payments add column approved_at timestamptz;`);
       await db.exec(`alter table store_charge_payments add column refunded_amount_cents bigint default 0;
-    create table asaas_external_payments (provider_status text, payment_date date, value_cents bigint)`);
+    create table asaas_external_payments (asaas_payment_id text, resolution text, provider_status text, payment_date date, value_cents bigint);
+    create table external_payment_allocations (asaas_payment_id text, kind text, amount_cents bigint)`);
       const snapshot = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo',
         ['agenda', 'receivables', 'receipts', 'costs', 'store'], new Date('2026-11-30T13:00:00Z'));

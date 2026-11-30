@@ -4,13 +4,13 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
 import { getPool } from '../db/pool';
-import { receiptTotals } from '../finance/receipts';
+import { EXTERNAL_COUNTED_CENTS, receiptTotals } from '../finance/receipts';
 
 const filtersSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
   client: z.string().trim().max(80).optional(),
   origin: z.enum(['project', 'subscription', 'store', 'consolidated', 'asaas_direct']).optional(),
-  status: z.enum(['paid', 'pending', 'overdue', 'refunded', 'other']).optional(),
+  status: z.enum(['paid', 'pending', 'overdue', 'refunded', 'unreconciled', 'other']).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
 
@@ -115,11 +115,13 @@ export const FINANCE_FACTS = `with facts as (
          coalesce(p.name, case e.kind when 'pix_direct' then 'Pix recebido direto'
            when 'manual_charge' then 'Cobrança criada no Asaas' else 'Assinatura criada no Asaas' end),
          coalesce(nullif(e.description, ''), 'Sem descrição'), e.value_cents,
-         case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH') then e.value_cents else 0::bigint end,
+         case when e.resolution = 'linked' and e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH')
+              then ${EXTERNAL_COUNTED_CENTS} else 0::bigint end,
          e.due_date,
          case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH','REFUNDED') then
            coalesce(e.payment_date::timestamp at time zone 'America/Sao_Paulo', e.last_event_at) end,
-         case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH') then 'paid'
+         case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH') and e.resolution = 'pending' then 'unreconciled'
+              when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH') then 'paid'
               when e.provider_status = 'REFUNDED' then 'refunded'
               when e.provider_status = 'OVERDUE' then 'overdue'
               when e.provider_status = 'PENDING' then 'pending' else 'other' end,
@@ -144,9 +146,9 @@ export async function financeLedgerRoutes(app: FastifyInstance): Promise<void> {
     const selectedMonth = month ?? `${nowParts.find((part) => part.type === 'year')!.value}-${nowParts.find((part) => part.type === 'month')!.value}`;
     const values = [`${selectedMonth}-01`, client || null, origin || null, status || null];
     const filtered = `from facts f where
-      (case when f.status in ('paid', 'refunded') then timezone('America/Sao_Paulo', f.paid_at)::date else f.due_date end)
+      (case when f.status in ('paid', 'refunded', 'unreconciled') then timezone('America/Sao_Paulo', f.paid_at)::date else f.due_date end)
         >= ${MONTH} and
-      (case when f.status in ('paid', 'refunded') then timezone('America/Sao_Paulo', f.paid_at)::date else f.due_date end)
+      (case when f.status in ('paid', 'refunded', 'unreconciled') then timezone('America/Sao_Paulo', f.paid_at)::date else f.due_date end)
         < ${NEXT_MONTH}
       and ($2::text is null or f.client_name ilike '%' || $2 || '%')
       and ($3::text is null or f.origin = $3)
@@ -186,6 +188,7 @@ export async function financeLedgerRoutes(app: FastifyInstance): Promise<void> {
     ]);
     return { month: selectedMonth, rows: rows.rows, total: count.rows[0]?.total ?? 0,
       page, pageSize: 50, summary: { ...totals.rows[0], ...costs.rows[0],
-        received_cents: receipts.total, store_received_cents: receipts.store } };
+        received_cents: receipts.total, store_received_cents: receipts.store,
+        unreconciled_cents: receipts.unreconciled } };
   });
 }

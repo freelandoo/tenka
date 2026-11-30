@@ -11,7 +11,8 @@ async function paymentColumns(db: PGlite) {
     alter table store_charge_payments add column provider_payment_id text;
     alter table store_charge_payments add column approved_at timestamptz;`);
   await db.exec(`alter table store_charge_payments add column refunded_amount_cents bigint default 0;
-    create table asaas_external_payments (provider_status text, payment_date date, value_cents bigint)`);
+    create table asaas_external_payments (asaas_payment_id text, resolution text, provider_status text, payment_date date, value_cents bigint);
+    create table external_payment_allocations (asaas_payment_id text, kind text, amount_cents bigint)`);
 }
 
 async function fixture() {

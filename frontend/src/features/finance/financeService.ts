@@ -46,7 +46,7 @@ export interface FinanceLedgerRow {
   net_cents: number;
   due_date: string | null;
   paid_at: string | null;
-  status: 'paid' | 'pending' | 'overdue' | 'refunded' | 'other';
+  status: 'paid' | 'pending' | 'overdue' | 'refunded' | 'unreconciled' | 'other';
   provider: 'asaas' | 'mercadopago' | null;
   method: 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'BOLETO' | null;
   archived_at: string | null;
@@ -59,7 +59,8 @@ export interface FinanceLedger {
   page: number;
   pageSize: number;
   summary: { planned_cents: number; receivable_cents: number;
-    received_cents: number; store_received_cents: number; cost_cents: number };
+    received_cents: number; store_received_cents: number; cost_cents: number;
+    unreconciled_cents?: number };
 }
 
 export const fetchFinanceLedger = (filters: {
@@ -605,7 +606,8 @@ const externalAction = (id: string, action: string, body?: Record<string, unknow
 
 export const linkExternalPayment = (id: string, clientId: string, projectId: string | null) =>
   externalAction(id, 'link', { clientId, projectId });
-export const createClientFromExternalPayment = (id: string) => externalAction(id, 'create-client');
+export const createClientFromExternalPayment = (id: string) =>
+  apiRequest<{ clientId: string }>(`/finance/external-payments/${encodeURIComponent(id)}/create-client`, { method: 'POST' });
 export const archiveExternalPayment = (id: string, note: string) => externalAction(id, 'archive', { note });
 export const cancelExternalPayment = (id: string, note: string) => externalAction(id, 'cancel', { note });
 
@@ -614,3 +616,31 @@ export const fetchContactSuggestions = () =>
   apiRequest<{ items: ContactSuggestion[] }>('/finance/contact-suggestions');
 export const resolveContactSuggestion = (id: string, action: 'save' | 'discard') =>
   apiRequest(`/finance/contact-suggestions/${id}/${action}`, { method: 'POST' });
+
+/** O que um pagamento recebido fora da Tenka pode explicar no cadastro do cliente. */
+export interface ReconcileContext {
+  paymentDate: string | null;
+  projects: Array<{ id: string; name: string; archived: boolean }>;
+  openStages: Array<{ id: string; project_id: string; project_name: string; name: string;
+    amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
+  openMonths: Array<{ id: string; project_id: string; project_name: string; competence: string;
+    amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
+  paidStages: Array<{ id: string; project_id: string; project_name: string; name: string;
+    amount_cents: number; paid_on: string | null }>;
+  paidMonths: Array<{ id: string; project_id: string; project_name: string; competence: string;
+    amount_cents: number; paid_on: string | null }>;
+  subscriptions: Array<{ id: string; project_id: string; project_name: string;
+    amount_cents: number; service_name: string }>;
+}
+
+export interface ReconcileLine {
+  kind: 'existing' | 'settled' | 'created' | 'other';
+  projectPaymentId?: string; subscriptionPaymentId?: string;
+  subscriptionId?: string; competence?: string; projectId?: string;
+  amountCents: number; note?: string;
+}
+
+export const fetchReconcileContext = (id: string, clientId: string) =>
+  apiRequest<ReconcileContext>(`/finance/external-payments/${encodeURIComponent(id)}/context`, { query: { clientId } });
+export const reconcileExternalPayment = (id: string, clientId: string, lines: ReconcileLine[]) =>
+  apiRequest(`/finance/external-payments/${encodeURIComponent(id)}/reconcile`, { method: 'POST', body: { clientId, lines } });

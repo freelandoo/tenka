@@ -10,7 +10,7 @@ const initialMonth = `${currentMonth.find((part) => part.type === 'year')!.value
 
 const originNames = { project: 'Projeto', subscription: 'Mensalidade', store: 'Loja', consolidated: 'Cobrança consolidada', asaas_direct: 'Asaas direto' };
 const statusNames = { paid: 'Pago', pending: 'Pendente', overdue: 'Em atraso',
-  refunded: 'Estornado', other: 'Outro' };
+  refunded: 'Estornado', unreconciled: 'A conciliar', other: 'Outro' };
 const methodNames = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito',
   DEBIT_CARD: 'Cartão de débito', BOLETO: 'Boleto' };
 
@@ -68,14 +68,15 @@ export function FinanceLedgerView() {
       <label>Status <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
         <option value="">Todos</option><option value="paid">Pago</option>
         <option value="pending">Pendente</option><option value="overdue">Em atraso</option>
-        <option value="refunded">Estornado</option>
+        <option value="refunded">Estornado</option><option value="unreconciled">A conciliar</option>
       </select></label>
     </div>
     {summary && <div className="finance-admin__status">
       <div><span>Previsto no mês</span><strong>{formatCurrencyFromCents(summary.planned_cents)}</strong></div>
       <div><span>A receber</span><strong>{formatCurrencyFromCents(summary.receivable_cents)}</strong></div>
       <div><span>Recebido</span><strong>{formatCurrencyFromCents(summary.received_cents)}</strong>
-        <small>Inclui {formatCurrencyFromCents(summary.store_received_cents)} da Loja</small></div>
+        <small>Inclui {formatCurrencyFromCents(summary.store_received_cents)} da Loja</small>
+        {summary.unreconciled_cents ? <small>+ {formatCurrencyFromCents(summary.unreconciled_cents)} recebido a conciliar (fora do total)</small> : null}</div>
       <div><span>Custos cadastrados no mês</span><strong>{formatCurrencyFromCents(summary.cost_cents)}</strong></div>
     </div>}
     {error && <p role="alert">Não foi possível consultar os pagamentos. <button type="button"
