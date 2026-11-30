@@ -113,6 +113,8 @@ class FakeDb {
   projectCheckoutSessions: ProjectCheckoutSessionRow[] = [];
   events: EventRow[] = [];
   issued: IssuedQuery[] = [];
+  /** Uma ativação de assinatura está em andamento na fila de operações. */
+  activating = false;
   readonly pool = {
     query: (sql: string, values: unknown[] = []) => this.run(sql, values),
     connect: async () => ({
@@ -213,7 +215,10 @@ class FakeDb {
     if (sql.includes('set_config')) return { rows: [], rowCount: 0 };
 
     // Fila de operações: vazia nestes testes (hasAsaas === false já corta antes).
-    if (sql.includes('public.asaas_operations')) return { rows: [], rowCount: 0 };
+    if (sql.includes('public.asaas_operations')) {
+      return sql.includes("kind in ('activate_subscription'") && this.activating
+        ? { rows: [{}], rowCount: 1 } : { rows: [], rowCount: 0 };
+    }
     if (sql.includes('from public.asaas_checkout_sessions')
         && !sql.includes('from public.project_subscriptions')) {
       return { rows: [], rowCount: 0 };
@@ -609,6 +614,7 @@ describe('worker financeiro — defeitos da auditoria', () => {
     // O Asaas emite PAYMENT_CREATED logo após createSubscription, antes de a
     // Tenka gravar o asaas_subscription_id. O INSERT ... SELECT não encontra a
     // assinatura, grava zero linhas — e hoje o evento é marcado como concluído.
+    hoisted.db.activating = true;
     hoisted.db.seedEvent(paymentEvent({ subscription: 'sub_ainda_nao_vinculada' }, 'PAYMENT_CREATED'));
 
     await runFinanceWorker();
@@ -700,7 +706,7 @@ describe('worker financeiro — pagamentos de projeto', () => {
     expect(hoisted.db.event().status).toBe('done');
   });
 
-  it('manda referência externa desconhecida para revisão', async () => {
+  it('registra como cobrança fora da Tenka a referência que não é da Tenka', async () => {
     hoisted.db.seedEvent(paymentEvent({
       subscription: undefined,
       externalReference: 'origem-desconhecida:123',
@@ -708,8 +714,30 @@ describe('worker financeiro — pagamentos de projeto', () => {
 
     await runFinanceWorker();
 
-    expect(hoisted.db.event().status).toBe('needs_review');
-    expect(hoisted.db.event().attempts).toBe(1);
+    expect(hoisted.db.event().status).toBe('done');
+    expect(hoisted.db.insertOf('asaas_external_payments')).toBeDefined();
+  });
+
+  it('assinatura do Asaas criada fora da Tenka vira registro, sem parar a fila', async () => {
+    hoisted.db.seedEvent(paymentEvent({ subscription: 'sub_externa' }, 'PAYMENT_CREATED'));
+
+    await runFinanceWorker();
+
+    expect(hoisted.db.payments).toHaveLength(0);
+    expect(hoisted.db.event().status).toBe('done');
+    expect(hoisted.db.insertOf('asaas_external_payments')).toBeDefined();
+  });
+
+  it('referência no formato da Tenka sem alvo continua tentando', async () => {
+    hoisted.db.seedEvent(paymentEvent({
+      subscription: undefined,
+      externalReference: 'project-payment:00000000-0000-4000-8000-000000000000',
+    }));
+
+    await runFinanceWorker();
+
+    expect(hoisted.db.event().status).not.toBe('done');
+    expect(hoisted.db.insertOf('asaas_external_payments')).toBeUndefined();
   });
 });
 

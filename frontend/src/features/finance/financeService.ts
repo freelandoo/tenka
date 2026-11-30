@@ -36,7 +36,7 @@ export interface SubscriptionHistory {
 
 export interface FinanceLedgerRow {
   id: string;
-  origin: 'project' | 'subscription' | 'store' | 'consolidated';
+  origin: 'project' | 'subscription' | 'store' | 'consolidated' | 'asaas_direct';
   project_id: string | null;
   client_id: string | null;
   client_name: string;
@@ -575,3 +575,36 @@ export const discardFinanceOperation = (id: string, notes: string) =>
   apiRequest<{ discarded: true }>(`/admin/finance/operations/${id}/discard`, {
     method: 'POST', body: { notes },
   });
+
+/** Cobrança do Asaas que não nasceu na Tenka (Pix direto, cobrança manual, assinatura externa). */
+export interface ExternalPayment {
+  asaas_payment_id: string;
+  kind: 'pix_direct' | 'manual_charge' | 'external_subscription';
+  asaas_subscription_id: string | null;
+  payer_name: string;
+  payer_document: string;
+  payer_email: string;
+  client_id: string | null;
+  client_name: string | null;
+  client_match: 'asaas_customer' | 'document' | null;
+  project_id: string | null;
+  project_name: string | null;
+  description: string;
+  value_cents: number;
+  provider_status: string;
+  due_date: string | null;
+  payment_date: string | null;
+  invoice_url: string | null;
+}
+
+export const fetchExternalPayments = () =>
+  apiRequest<{ items: ExternalPayment[] }>('/finance/external-payments');
+
+const externalAction = (id: string, action: string, body?: Record<string, unknown>) =>
+  apiRequest(`/finance/external-payments/${encodeURIComponent(id)}/${action}`, { method: 'POST', body });
+
+export const linkExternalPayment = (id: string, clientId: string, projectId: string | null) =>
+  externalAction(id, 'link', { clientId, projectId });
+export const createClientFromExternalPayment = (id: string) => externalAction(id, 'create-client');
+export const archiveExternalPayment = (id: string, note: string) => externalAction(id, 'archive', { note });
+export const cancelExternalPayment = (id: string, note: string) => externalAction(id, 'cancel', { note });

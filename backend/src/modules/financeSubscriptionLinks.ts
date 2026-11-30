@@ -7,6 +7,7 @@ import { asaas, AsaasError } from '../finance/asaas';
 import { followingMonthlyDueDate, nextMonthlyDueDate } from '../finance/dueDate';
 import { centsToReais, createPreapproval, mpConfig } from '../payments/mercadopago';
 import { notificationUrl, SITE_URL } from '../store/checkout';
+import { contactInput, fillMissingClientContact } from '../finance/clientContact';
 
 const uuid = z.string().uuid();
 const token = z.string().regex(/^[0-9a-f]{48}$/i);
@@ -52,6 +53,10 @@ function visible(row: Link) {
       : row.method === 'card' && row.subscription_status === 'active' ? 'authorized' : 'pending',
     recurringActive: row.subscription_status === 'active',
     method: row.method, allowedMethod: row.allowed_method, checkoutState: row.checkout_state,
+    missing: row.client_id ? [
+      ...(row.client_email?.trim() ? [] : ['email']),
+      ...((row.cpf_cnpj ?? '').replace(/\D/g, '') ? [] : ['document']),
+    ] : [],
     checkoutUrl: available && !paid ? row.method === 'pix'
       ? row.payment_url || null : row.checkout_url || null : null,
   };
@@ -161,7 +166,7 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
 
   app.post('/finance/subscription-links/:token/choose', async (req, reply) => {
     const parsed = token.safeParse((req.params as { token: string }).token);
-    const choice = z.object({ method: z.enum(['pix', 'card']) }).safeParse(req.body);
+    const choice = z.object({ method: z.enum(['pix', 'card']) }).merge(contactInput).safeParse(req.body);
     if (!parsed.success) return reply.code(404).send({ error: 'link-invalido' });
     if (!choice.success) return reply.code(400).send({ error: 'metodo-invalido' });
     if (choice.data.method === 'pix' && !hasAsaas) return reply.code(503).send({ error: 'pix-indisponivel' });
@@ -170,6 +175,13 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       const found = await db.query<Link>(`${SELECT} where l.token = $1 and l.revoked_at is null for update of l`, [parsed.data]);
       const row = found.rows[0];
       if (!row) return 'missing' as const;
+      if (row.client_id && (choice.data.email || choice.data.cpfCnpj)) {
+        if (await fillMissingClientContact(db, row.client_id, choice.data) === 'email-em-uso') {
+          return 'email-used' as const;
+        }
+        if (!row.client_email?.trim()) row.client_email = choice.data.email ?? '';
+        if (!(row.cpf_cnpj ?? '').replace(/\D/g, '')) row.cpf_cnpj = choice.data.cpfCnpj ?? '';
+      }
       if (row.method_change_pending) return 'unavailable' as const;
       if (row.allowed_method && row.allowed_method !== choice.data.method) return 'method-locked' as const;
       if (row.archived_at || row.archive_requested_at || row.subscription_status === 'cancelled') return 'unavailable' as const;
@@ -207,7 +219,7 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       const errors: Record<string, string> = {
         missing: 'link-invalido', unavailable: 'assinatura-indisponivel',
         'method-locked': 'metodo-ja-escolhido', 'past-due': 'vencimento-inicial-no-passado',
-        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio',
+        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio', 'email-used': 'email-em-uso',
         'already-issued': 'cobranca-ja-emitida',
       };
       return reply.code(selected === 'missing' ? 404 : 409).send({ error: errors[selected] });

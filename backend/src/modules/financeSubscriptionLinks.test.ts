@@ -114,6 +114,26 @@ async function link() {
 }
 
 describe('mensalidade no link Tenka', () => {
+  it('o cliente informa no link o e-mail que faltava, sem sobrescrever dado existente', async () => {
+    await state.db.exec(`update clients set email = '', cpf_cnpj = ''`);
+    const key = await link();
+    const shown = await app.inject({ url: `/finance/subscription-links/${key}` });
+    expect(shown.json().missing).toEqual(['email', 'document']);
+    const invalid = await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`,
+      payload: { method: 'card', cpfCnpj: '111.111.111-11' } });
+    expect(invalid.statusCode).toBe(400);
+    const chosen = await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`,
+      payload: { method: 'card', email: 'Novo@Example.com' } });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    expect(state.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ payer_email: 'novo@example.com' }), expect.anything());
+    await state.db.exec(`update clients set email = 'equipe@example.com'`);
+    const { fillMissingClientContact } = await import('../finance/clientContact');
+    const client = await state.db.query<{ id: string }>('select id from clients');
+    await fillMissingClientContact(state.db as never, client.rows[0]!.id, { email: 'outro@example.com' });
+    const saved = await state.db.query<{ email: string }>('select email from clients');
+    expect(saved.rows[0]!.email).toBe('equipe@example.com');
+  });
+
   it('troca cartão por Pix após confirmar cancelamento e mantém avisos antigos fora da recorrência nova', async () => {
     const key = await link();
     await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });

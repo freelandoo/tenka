@@ -20,6 +20,8 @@ interface PaymentLink {
   allowedMethod?: 'pix' | 'card' | null;
   checkoutState: 'open' | 'creating' | 'ready' | 'uncertain';
   checkoutUrl: string | null;
+  /** Dados que faltam no cadastro do cliente e podem ser informados aqui. */
+  missing?: Array<'email' | 'document'>;
 }
 
 async function loadPayment(token: string, monthly: boolean): Promise<PaymentLink> {
@@ -31,24 +33,28 @@ async function loadPayment(token: string, monthly: boolean): Promise<PaymentLink
   return response.json() as Promise<PaymentLink>;
 }
 
-async function choosePayment(token: string, method: 'pix' | 'card', monthly: boolean): Promise<PaymentLink> {
+async function choosePayment(token: string, method: 'pix' | 'card', monthly: boolean,
+  contact: { email?: string; cpfCnpj?: string }): Promise<PaymentLink> {
   const path = monthly ? 'subscription-links' : 'payment-links';
   const response = await fetch(`${API_BASE_URL}/finance/${path}/${encodeURIComponent(token)}/choose`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method }),
+    body: JSON.stringify({ method, ...contact }),
   });
   if (!response.ok) {
     const data = (await response.json().catch(() => ({}))) as { error?: string };
     const messages: Record<string, string> = {
       'metodo-ja-escolhido': 'Esta cobrança já tem uma forma de pagamento escolhida.',
-      'cpf-cnpj-obrigatorio': 'Precisamos completar o cadastro antes de liberar o Pix. Fale com a equipe TENKA.',
-      'email-obrigatorio': 'Precisamos do e-mail cadastrado antes de liberar o cartão. Fale com a equipe TENKA.',
+      'cpf-cnpj-obrigatorio': 'Informe seu CPF ou CNPJ para liberar o Pix.',
+      'email-obrigatorio': 'Informe seu e-mail para liberar o cartão.',
+      'email-em-uso': 'Este e-mail já está em outro cadastro. Use outro ou fale com a equipe TENKA.',
       'checkout-incerto-revisao-necessaria': 'Estamos conferindo a criação deste pagamento. Fale com a equipe TENKA antes de tentar novamente.',
       'pagamento-indisponivel': 'Esta cobrança não está disponível para pagamento.',
       'assinatura-indisponivel': 'Esta mensalidade não está disponível para pagamento.',
       'cobranca-ja-emitida': 'Esta mensalidade já tem cobrança em andamento. Fale com a equipe TENKA.',
     };
-    throw new Error(messages[data.error ?? ''] ?? 'Não foi possível preparar o pagamento. Tente novamente.');
+    throw new Error(messages[data.error ?? '']
+      ?? (data.error === 'metodo-invalido' ? 'Confira o e-mail e o CPF/CNPJ informados.'
+        : 'Não foi possível preparar o pagamento. Tente novamente.'));
   }
   return response.json() as Promise<PaymentLink>;
 }
@@ -61,6 +67,8 @@ export default function FinancePaymentPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [email, setEmail] = useState('');
+  const [cpfCnpj, setCpfCnpj] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -82,7 +90,12 @@ export default function FinancePaymentPage() {
   const choose = async (method: 'pix' | 'card') => {
     setBusy(true);
     setError('');
-    try { setPayment(await choosePayment(token, method, monthly)); }
+    try {
+      setPayment(await choosePayment(token, method, monthly, {
+        ...(email.trim() ? { email: email.trim() } : {}),
+        ...(cpfCnpj.trim() ? { cpfCnpj: cpfCnpj.trim() } : {}),
+      }));
+    }
     catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível preparar o pagamento.'); }
     finally { setBusy(false); }
   };
@@ -110,6 +123,13 @@ export default function FinancePaymentPage() {
           : !payment.dueDate ? <p role="status">A data de vencimento ainda está sendo definida. Fale com a equipe TENKA.</p>
           : !['pending', 'overdue'].includes(payment.status) ? <p role="status">Esta cobrança não está disponível para pagamento.</p>
             : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24 }}>
+              {!payment.method && payment.missing?.length ? <div style={{ display: 'grid', gap: 10, width: '100%' }}>
+                <p>Para concluir, complete seus dados. Eles ficam registrados no seu cadastro.</p>
+                {payment.missing.includes('email') && <label style={{ display: 'grid', gap: 4 }}>E-mail
+                  <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+                {payment.missing.includes('document') && <label style={{ display: 'grid', gap: 4 }}>CPF ou CNPJ
+                  <input inputMode="numeric" value={cpfCnpj} onChange={(e) => setCpfCnpj(e.target.value)} /></label>}
+              </div> : null}
               {!payment.method && <>
                 {payment.allowedMethod !== 'pix' && <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('card')}>{monthly ? 'Cartão de crédito com cobrança automática' : 'Pagar com cartão de crédito'}</button>}
                 {payment.allowedMethod !== 'card' && <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('pix')}>Pagar com Pix</button>}

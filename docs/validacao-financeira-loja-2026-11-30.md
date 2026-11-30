@@ -443,3 +443,34 @@ Essas capacidades não comprovam que todas estejam habilitadas nas contas Tenka.
 - Validação: compilação backend/frontend, 377 testes de backend e testes de
   frontend das áreas financeiras passaram. Sem validação visual, sem
   transação real nos provedores e sem teste Postgres via Docker.
+
+## Fila do Asaas: um destino para cada acontecimento
+
+Leitura da produção em 30/11/2026 (transação somente leitura): 44 avisos
+parados e 6 operações esgotadas. Nenhum era falha de cobrança da Tenka.
+
+| Acontecimento | Tratamento |
+| --- | --- |
+| Pix recebido direto na chave (30 avisos, 15 pagamentos) | Vira registro "Pix direto" e entra no Recebido do Histórico. O pagador vem do Asaas; se o CPF/CNPJ ou o cliente do Asaas bate com um cadastro, o cliente já aparece identificado. Ações: confirmar cliente, atribuir a projeto, criar cliente com os dados do pagador, arquivar. |
+| Assinatura criada fora da Tenka (10 avisos, 2 assinaturas) | Um item por assinatura ("Mensalidade sem cliente atribuído" quando não há cadastro). Ações: vincular, cancelar no Asaas (encerra a assinatura e remove as cobranças em aberto), arquivar. A decisão vale para os meses seguintes. |
+| Cobrança criada à mão no Asaas (4 avisos, 2 cobranças) | Registro com o status atualizado pelos avisos seguintes. Ações: vincular, cancelar no Asaas se estiver em aberto, arquivar. |
+| Aviso sem efeito ou de evento que a Tenka não usa | Arquivado automaticamente. Cobrança removida no Asaas sai sozinha das pendências. |
+| Operação esgotada cujo pagamento já foi cancelado/pago, ou projeto arquivado | Encerrada automaticamente com o motivo registrado. |
+| Checkout Asaas de etapa que falhou (caminho desligado na etapa 2) | Encerrado; a etapa volta a poder receber o link Tenka. |
+| Atualização de assinatura com vencimento já passado | O próximo vencimento avança mês a mês até a primeira data válida antes de ir ao Asaas. |
+
+- As pendências ficam na aba **Pendências** do Financeiro, com link
+  "Abrir no Asaas" em cada item. Cancelar exige motivo e só é registrado
+  depois que o Asaas aceita. Resultado incerto do provedor continua indo
+  para o aviso do topo; ele não é decidido automaticamente.
+- Referência no formato da Tenka sem alvo continua tentando (pode ser
+  corrida com a emissão). Assinatura do Asaas só vira externa quando não há
+  ativação em andamento.
+- Link de pagamento: quando falta e-mail ou CPF/CNPJ no cadastro, a página
+  pede o dado e grava no cliente. Só preenche campo vazio; nunca sobrescreve.
+- A migração 0059 devolve os 44 avisos à fila uma vez para serem
+  registrados pelo novo fluxo.
+- Pendente de decisão do operador após o deploy: cancelar a assinatura de
+  R$ 79 e as cobranças de R$ 1.000 e R$ 200 pela aba Pendências (o operador
+  autorizou). A assinatura antiga ativa do Asaas, em erro por vencimento
+  passado, precisa de nova sincronização manual na gestão da mensalidade.

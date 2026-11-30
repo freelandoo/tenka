@@ -14,6 +14,7 @@ import {
   parseProjectSubscriptionReference,
 } from './hostingCheckout';
 import { loadActiveCardAuthorization } from './cardAuthorization';
+import { recordExternalAsaasPayment } from './externalPayments';
 
 export interface Operation {
   id: string;
@@ -1177,7 +1178,7 @@ export async function executeOperation(operation: Operation): Promise<string | n
     customer: customerId,
     billingType: ctx.billing_type,
     value: ctx.amount_cents / 100,
-    nextDueDate: ctx.next_due_date,
+    nextDueDate: upcomingDueDate(ctx.next_due_date),
     cycle: 'MONTHLY',
     externalReference: ctx.external_reference,
     description: 'Mensalidade TENKA',
@@ -1399,8 +1400,59 @@ interface WebhookEvent {
 
 class WebhookNeedsReviewError extends Error {}
 
+/**
+ * O Asaas recusa vencimento anterior a hoje. Um próximo vencimento local
+ * defasado avança mês a mês, mantendo o dia, até a primeira data válida.
+ */
+export function upcomingDueDate(date: string, today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo' }).format(new Date())): string {
+  const day = Number(date.slice(8, 10));
+  let [year, month] = [Number(date.slice(0, 4)), Number(date.slice(5, 7))];
+  let current = date.slice(0, 10);
+  while (current < today) {
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    current = `${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`;
+  }
+  return current;
+}
+
+/**
+ * Operações que esgotaram as tentativas mas cujo alvo já se resolveu (pagamento
+ * cancelado/pago, projeto arquivado) ou cujo caminho foi desligado (Checkout
+ * Asaas de etapa, substituído pelo link Tenka) não pedem decisão: são
+ * encerradas com o motivo registrado. Resultado incerto nunca entra aqui.
+ */
+export async function closeResolvedOperations(): Promise<void> {
+  await withActor(null, async (db) => {
+    const closed = await db.query<{ kind: string; project_payment_id: string | null }>(
+      `update public.asaas_operations ao
+          set status = 'discarded', reviewed_at = now(),
+              review_notes = case when ao.kind = 'create_project_checkout'
+                then 'Encerrada automaticamente: Checkout Asaas de etapa substituído pelo link Tenka.'
+                else 'Encerrada automaticamente: a cobrança ligada já foi resolvida.' end
+        where ao.status = 'failed' and ao.attempts >= 5
+          and (ao.kind = 'create_project_checkout'
+            or exists (select 1 from public.project_payments pp where pp.id = ao.project_payment_id
+                        and pp.status in ('cancelled','paid','refunded'))
+            or exists (select 1 from public.projects p where p.id = ao.project_id
+                        and p.archived_at is not null))
+        returning ao.kind, ao.project_payment_id`);
+    for (const row of closed.rows) {
+      if (row.kind !== 'create_project_checkout' || !row.project_payment_id) continue;
+      // O Checkout nunca foi criado: a etapa volta a poder receber o link Tenka.
+      await db.query(
+        `update public.project_payments set sync_status = 'local', sync_error = null
+          where id = $1 and sync_status = 'failed' and asaas_payment_id is null
+            and status in ('pending','overdue')`, [row.project_payment_id]);
+    }
+  });
+}
+
 const PROJECT_PAYMENT_REFERENCE = /^project-payment:([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const PROJECT_INSTALLMENT_REFERENCE = /^project-installment:([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const TENKA_REFERENCE = /^[a-z-]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BILLING_BATCH_REFERENCE = /^client-billing:([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 
 function providerStatusForEvent(eventType: string, payment: Record<string, unknown>): string {
@@ -1787,7 +1839,16 @@ async function processSubscriptionPaymentWebhook(
       [subscriptionRef],
     );
     linked = subscription.rows[0] ?? null;
-    if (!linked) throw new Error(`Assinatura do webhook ainda não vinculada: ${subscriptionRef}.`);
+    if (!linked) {
+      // Uma ativação em andamento pode gravar o vínculo depois deste aviso.
+      const activating = await getPool().query(
+        `select 1 from public.asaas_operations
+          where kind in ('activate_subscription','reactivate_subscription','sync_subscription')
+            and status in ('pending','processing','uncertain') limit 1`);
+      if (activating.rows[0]) throw new Error(`Assinatura do webhook ainda não vinculada: ${subscriptionRef}.`);
+      await recordExternalAsaasPayment(event, payment, providerStatus);
+      return;
+    }
   }
   if (!exactPayment.rows[0]) {
     // A tela pode ter criado uma competência pendente antes da emissão no Asaas.
@@ -1942,6 +2003,9 @@ async function processSubscriptionWebhook(
   );
   const local = target.rows[0];
   if (!local) {
+    // Assinatura criada fora da Tenka: as cobranças dela já viram registro
+    // externo pelos avisos de pagamento; o aviso da assinatura não tem alvo.
+    if (!reference.projectId && !reference.checkoutSessionId) return;
     throw new WebhookNeedsReviewError(
       `Assinatura sem referência local reconhecida: ${externalReference || providerId}.`,
     );
@@ -2304,10 +2368,12 @@ async function processWebhook(event: WebhookEvent): Promise<void> {
             [String(payment.id)],
           )).rows[0]) {
             await processSubscriptionPaymentWebhook(event, payment, providerStatus);
+          } else if (TENKA_REFERENCE.test(externalReference)) {
+            // Referência no formato da Tenka sem alvo: pode ser corrida com a
+            // emissão. Continua tentando e, se persistir, vai para revisão.
+            throw new Error(`Cobrança sem referência reconhecida: ${externalReference}.`);
           } else {
-            throw new WebhookNeedsReviewError(
-              `Cobrança sem referência reconhecida: ${externalReference || String(payment.id)}.`,
-            );
+            await recordExternalAsaasPayment(event, payment, providerStatus);
           }
         }
       }
@@ -2320,7 +2386,7 @@ async function processWebhook(event: WebhookEvent): Promise<void> {
       } else if (event.event_type.startsWith('CHECKOUT_') && checkout?.id) {
         await processCheckoutWebhook(event, checkout);
       } else {
-        throw new WebhookNeedsReviewError(`Evento Asaas não suportado: ${event.event_type}.`);
+        // Eventos que a Tenka não usa (transferências, notas, etc.) são arquivados.
       }
     }
     await getPool().query(
@@ -2368,6 +2434,7 @@ export async function runFinanceWorker(): Promise<void> {
       if (!operation) break;
       await finishOperation(operation);
     }
+    await closeResolvedOperations();
     const pendingArchives = await getPool().query<{ id: string }>(
       `select id from public.projects
         where archive_requested_at is not null and archived_at is null

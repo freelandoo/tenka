@@ -6,6 +6,7 @@ import { hasAsaas } from '../env';
 import { financeWorker } from '../finance/worker';
 import { queueProjectPaymentOperation } from '../finance/queue';
 import { projectStageDescription } from '../finance/projectStageDescription';
+import { contactInput, fillMissingClientContact } from '../finance/clientContact';
 import { centsToReais, createPreference, mpConfig } from '../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../store/checkout';
 
@@ -68,6 +69,10 @@ function publicLink(row: LinkRow) {
     }),
     amountCents: Number(row.amount_cents),
     dueDate: row.due_date,
+    missing: row.client_id ? [
+      ...(row.client_email?.trim() ? [] : ['email']),
+      ...((row.client_cpf_cnpj ?? '').replace(/\D/g, '') ? [] : ['document']),
+    ] : [],
     status: row.status,
     method: row.method,
     checkoutState: row.method === 'pix' && row.payment_url ? 'ready' : row.checkout_state,
@@ -148,7 +153,7 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
 
   app.post('/finance/payment-links/:token/choose', async (req, reply) => {
     const token = tokenSchema.safeParse((req.params as { token: string }).token);
-    const choice = z.object({ method: z.enum(['pix', 'card']) }).safeParse(req.body);
+    const choice = z.object({ method: z.enum(['pix', 'card']) }).merge(contactInput).safeParse(req.body);
     if (!token.success) return reply.code(404).send({ error: 'link-invalido' });
     if (!choice.success) return reply.code(400).send({ error: 'metodo-invalido' });
     if (choice.data.method === 'pix' && !hasAsaas) {
@@ -163,6 +168,14 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
         [token.data]);
       const row = found.rows[0];
       if (!row) return 'missing' as const;
+      if (row.client_id && (choice.data.email || choice.data.cpfCnpj)) {
+        // O cliente completa no próprio link o que faltava no cadastro.
+        if (await fillMissingClientContact(client, row.client_id, choice.data) === 'email-em-uso') {
+          return 'email-used' as const;
+        }
+        if (!row.client_email?.trim()) row.client_email = choice.data.email ?? '';
+        if (!(row.client_cpf_cnpj ?? '').replace(/\D/g, '')) row.client_cpf_cnpj = choice.data.cpfCnpj ?? '';
+      }
       if (!row.due_date) return 'due-date' as const;
       if (!['pending', 'overdue'].includes(row.status) || row.financial_plan_status !== 'active'
         || row.archived_at || row.archive_requested_at) return 'unavailable' as const;
@@ -226,7 +239,7 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
         missing: 'link-invalido', description: 'descricao-cobranca-obrigatoria',
         'due-date': 'vencimento-obrigatorio',
         unavailable: 'pagamento-indisponivel', 'method-locked': 'metodo-ja-escolhido',
-        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio',
+        document: 'cpf-cnpj-obrigatorio', email: 'email-obrigatorio', 'email-used': 'email-em-uso',
         'already-issued': 'cobranca-ja-em-processamento',
         'checkout-uncertain': 'checkout-incerto-revisao-necessaria',
       };

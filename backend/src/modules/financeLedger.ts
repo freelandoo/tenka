@@ -9,7 +9,7 @@ import { receiptTotals } from '../finance/receipts';
 const filtersSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
   client: z.string().trim().max(80).optional(),
-  origin: z.enum(['project', 'subscription', 'store', 'consolidated']).optional(),
+  origin: z.enum(['project', 'subscription', 'store', 'consolidated', 'asaas_direct']).optional(),
   status: z.enum(['paid', 'pending', 'overdue', 'refunded', 'other']).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
@@ -109,6 +109,25 @@ export const FINANCE_FACTS = `with facts as (
                       where pp.mp_payment_id = scp.provider_payment_id)
      and not exists (select 1 from public.subscription_payments sp
                       where sp.mp_payment_id = scp.provider_payment_id)
+  union all
+  select 'asaas:' || e.asaas_payment_id, 'asaas_direct', e.project_id, e.client_id,
+         coalesce(c.name, nullif(e.payer_name, ''), 'Pagador não identificado'),
+         coalesce(p.name, case e.kind when 'pix_direct' then 'Pix recebido direto'
+           when 'manual_charge' then 'Cobrança criada no Asaas' else 'Assinatura criada no Asaas' end),
+         coalesce(nullif(e.description, ''), 'Sem descrição'), e.value_cents,
+         case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH') then e.value_cents else 0::bigint end,
+         e.due_date,
+         case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH','REFUNDED') then
+           coalesce(e.payment_date::timestamp at time zone 'America/Sao_Paulo', e.last_event_at) end,
+         case when e.provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH') then 'paid'
+              when e.provider_status = 'REFUNDED' then 'refunded'
+              when e.provider_status = 'OVERDUE' then 'overdue'
+              when e.provider_status = 'PENDING' then 'pending' else 'other' end,
+         'asaas', nullif(e.billing_type, 'UNDEFINED'), p.archived_at, null::text
+    from public.asaas_external_payments e
+    left join public.clients c on c.id = e.client_id
+    left join public.projects p on p.id = e.project_id
+   where e.provider_status <> 'DELETED'
 )`;
 
 const MONTH = `date_trunc('month', $1::date)`;
@@ -141,9 +160,9 @@ export async function financeLedgerRoutes(app: FastifyInstance): Promise<void> {
         limit 50 offset $5`, [...values, (page - 1) * 50]),
       getPool().query<{ planned_cents: number; receivable_cents: number;
         received_cents: number; store_received_cents: number }>(`${FINANCE_FACTS}
-        select coalesce(sum(amount_cents) filter (where origin <> 'store' and due_date >= ${MONTH}
+        select coalesce(sum(amount_cents) filter (where origin not in ('store', 'asaas_direct') and due_date >= ${MONTH}
           and due_date < ${NEXT_MONTH} and status not in ('other', 'refunded')), 0)::bigint as planned_cents,
-          coalesce(sum(amount_cents) filter (where origin <> 'store' and due_date >= ${MONTH}
+          coalesce(sum(amount_cents) filter (where origin not in ('store', 'asaas_direct') and due_date >= ${MONTH}
           and due_date < ${NEXT_MONTH} and status in ('pending', 'overdue')), 0)::bigint as receivable_cents,
           coalesce(sum(net_cents) filter (where status = 'paid' and
           timezone('America/Sao_Paulo', paid_at)::date >= ${MONTH}

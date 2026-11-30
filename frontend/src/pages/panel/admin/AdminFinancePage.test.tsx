@@ -12,7 +12,12 @@ vi.mock('../../../features/projects/components/CarteiraView', () => ({
 vi.mock('../../../features/finance/FinanceLedgerView', () => ({
   FinanceLedgerView: () => <div data-testid="recebimentos">Recebimentos e cobranças</div>,
 }));
-vi.mock('../../../features/finance/financeService', () => ({ fetchFinanceQueue: vi.fn() }));
+vi.mock('../../../features/finance/financeService', () => ({
+  fetchFinanceQueue: vi.fn(), fetchExternalPayments: vi.fn(async () => ({ items: [] })),
+}));
+vi.mock('../../../features/finance/FinancePendingView', () => ({
+  FinancePendingView: () => <div data-testid="pendencias">Pendências</div>,
+}));
 vi.mock('../../../lib/api/events', () => ({ subscribeRealtime: () => () => {} }));
 
 const fetchQueue = vi.mocked(finance.fetchFinanceQueue);
@@ -39,6 +44,8 @@ describe('AdminFinancePage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Histórico financeiro' }));
     expect(screen.getByTestId('recebimentos')).toBeInTheDocument();
     expect(screen.queryByTestId('carteira')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Pendências' }));
+    expect(screen.getByTestId('pendencias')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Visão de pagamentos' }));
     expect(screen.getByTestId('carteira')).toBeInTheDocument();
   });

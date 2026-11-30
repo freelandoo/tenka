@@ -140,6 +140,10 @@ export const asaas = {
       method: 'PUT', body: JSON.stringify(input),
     });
   },
+  getCustomer(id: string) {
+    return request<AsaasCustomer & { cpfCnpj?: string; email?: string }>(
+      `/customers/${encodeURIComponent(id)}`);
+  },
   listCustomerNotifications(id: string) {
     return request<AsaasPage<AsaasNotification>>(
       `/customers/${encodeURIComponent(id)}/notifications`,

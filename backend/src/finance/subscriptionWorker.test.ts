@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
   queries: [] as Array<{ sql: string; values: unknown[] }>,
@@ -41,7 +41,11 @@ const operation = (kind: Operation['kind'], requestPayload: Record<string, unkno
 });
 
 describe('worker de mensalidades', () => {
+  afterEach(() => { vi.useRealTimers(); });
   beforeEach(() => {
+    // Datas do cenário em setembro/outubro de 2026: o relógio fica antes delas.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-10T12:00:00Z'));
     hoisted.queries.length = 0;
     vi.clearAllMocks();
     hoisted.asaas.updateCustomer.mockResolvedValue({ id: 'cus-1' });

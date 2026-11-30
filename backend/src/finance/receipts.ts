@@ -5,6 +5,7 @@ export interface ReceiptTotals {
   subscriptions: number;
   consolidated: number;
   store: number;
+  external: number;
   total: number;
 }
 
@@ -16,7 +17,7 @@ export interface ReceiptTotals {
 export async function receiptTotals(
   db: Pick<Pool, 'query'>, from: string, to: string, timeZone: string,
 ): Promise<ReceiptTotals> {
-  const [projects, subscriptions, consolidated, store] = await Promise.all([
+  const [projects, subscriptions, consolidated, store, external] = await Promise.all([
     db.query<{ total: number }>(
       `select coalesce(sum(greatest(pp.amount_cents - coalesce(pp.refunded_amount_cents, 0), 0)),0)::bigint as total
          from public.project_payments pp
@@ -53,12 +54,20 @@ export async function receiptTotals(
           and not exists (select 1 from public.project_payments pp where pp.mp_payment_id = p.provider_payment_id)
           and not exists (select 1 from public.subscription_payments sp where sp.mp_payment_id = p.provider_payment_id)`,
       [from, to, timeZone]),
+    // Pix direto e cobranças criadas no Asaas fora da Tenka: dinheiro que entrou.
+    db.query<{ total: number }>(
+      `select coalesce(sum(value_cents),0)::bigint as total
+         from public.asaas_external_payments
+        where provider_status in ('RECEIVED','CONFIRMED','RECEIVED_IN_CASH')
+          and payment_date >= $1::date and payment_date < $2::date`,
+      [from, to]),
   ]);
   const values = {
     projects: Number(projects.rows[0]!.total),
     subscriptions: Number(subscriptions.rows[0]!.total),
     consolidated: Number(consolidated.rows[0]!.total),
     store: Number(store.rows[0]!.total),
+    external: Number(external.rows[0]!.total),
   };
   return { ...values, total: Object.values(values).reduce((sum, value) => sum + value, 0) };
 }

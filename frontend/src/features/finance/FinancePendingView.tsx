@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { fetchClients } from '../clients/clientsService';
+import { ConfirmDialog } from '../panel/ConfirmDialog';
+import { formatCpfCnpj, formatCurrencyFromCents, formatDate } from '../panel/format';
+import { useToast } from '../panel/ToastContext';
+import type { BoardProject } from '../projects/services/projectsService';
+import * as finance from './financeService';
+
+const STATUS: Record<string, string> = {
+  PENDING: 'Em aberto', OVERDUE: 'Em atraso', RECEIVED: 'Recebido', CONFIRMED: 'Recebido',
+  RECEIVED_IN_CASH: 'Recebido', REFUNDED: 'Estornado', DELETED: 'Removida',
+};
+const OPEN = ['PENDING', 'OVERDUE'];
+const ERRORS: Record<string, string> = {
+  'asaas-recusou': 'O Asaas não confirmou o cancelamento. Confira no Asaas antes de tentar de novo.',
+  'projeto-de-outro-cliente': 'Este projeto pertence a outro cliente.',
+  'pagador-sem-nome': 'O Asaas não informou o nome do pagador. Vincule a um cliente existente.',
+  'nada-para-cancelar': 'Não há cobrança em aberto para cancelar.',
+};
+
+/** Uma assinatura externa aparece como um item só; as demais, cobrança a cobrança. */
+interface Group { key: string; items: finance.ExternalPayment[]; main: finance.ExternalPayment }
+
+function title(group: Group) {
+  const { main } = group;
+  if (main.kind === 'pix_direct') return 'Pix recebido direto na chave';
+  if (main.kind === 'manual_charge') return 'Cobrança criada no Asaas';
+  return main.client_id ? 'Assinatura criada no Asaas' : 'Mensalidade sem cliente atribuído';
+}
+
+export function FinancePendingView({ projects, onCountChange }: {
+  projects: BoardProject[]; onCountChange?(count: number): void;
+}) {
+  const { toast } = useToast();
+  const [items, setItems] = useState<finance.ExternalPayment[] | null>(null);
+  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
+  const [linking, setLinking] = useState<{ id: string; clientId: string; projectId: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'archive' | 'cancel'; group: Group } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    finance.fetchExternalPayments().then((data) => setItems(data.items))
+      .catch(() => toast('error', 'Não foi possível carregar as pendências.'));
+  }, [toast]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { fetchClients().then(setClients).catch(() => {}); }, []);
+
+  const groups = useMemo(() => {
+    const byKey = new Map<string, finance.ExternalPayment[]>();
+    for (const item of items ?? []) {
+      const key = item.asaas_subscription_id ?? item.asaas_payment_id;
+      byKey.set(key, [...(byKey.get(key) ?? []), item]);
+    }
+    return [...byKey].map(([key, list]) => ({ key, items: list, main: list[0]! }));
+  }, [items]);
+  useEffect(() => { onCountChange?.(groups.length); }, [groups.length, onCountChange]);
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await action();
+      toast('success', done);
+      setLinking(null); setDialog(null);
+      load();
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      toast('error', ERRORS[code] ?? 'Não foi possível concluir a ação.');
+    } finally { setBusy(false); }
+  };
+
+  if (!items) return <p className="cart-panel__hint">Carregando pendências…</p>;
+  if (!groups.length) {
+    return <section className="cart-panel"><p className="cart-panel__hint">
+      Nenhuma pendência. Pagamentos que chegarem ao Asaas sem cobrança da Tenka aparecem aqui.</p></section>;
+  }
+
+  return <div style={{ display: 'grid', gap: 14 }}>
+    <p className="cart-panel__hint">Pagamentos e cobranças que chegaram ao Asaas sem passar pela Tenka.
+      Decida o destino de cada um; o dinheiro recebido já entra no Histórico financeiro.</p>
+    {groups.map((group) => {
+      const { main } = group;
+      const open = group.items.filter((item) => OPEN.includes(item.provider_status));
+      const invoice = group.items.find((item) => item.invoice_url)?.invoice_url;
+      const clientProjects = linking ? projects.filter((p) => p.clientId === linking.clientId) : [];
+      return <section key={group.key} className="cart-panel" style={{ display: 'grid', gap: 10 }}>
+        <header style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <h3 className="cart-panel__title">{title(group)}</h3>
+            <small>{main.description || 'Sem descrição'}</small>
+          </div>
+          <strong>{formatCurrencyFromCents(main.value_cents)}{main.kind === 'external_subscription' ? '/mês' : ''}</strong>
+        </header>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--panel-text-dim)' }}>
+          <li>Pagador: {main.payer_name || 'não informado pelo Asaas'}
+            {main.payer_document ? ` · ${formatCpfCnpj(main.payer_document)}` : ''}</li>
+          {main.client_name && <li>Cliente: <strong>{main.client_name}</strong>
+            {main.client_match === 'document' ? ' (identificado pelo CPF/CNPJ)' : main.client_match ? ' (mesmo cadastro no Asaas)' : ''}</li>}
+          {group.items.map((item) => <li key={item.asaas_payment_id}>
+            {STATUS[item.provider_status] ?? item.provider_status}
+            {item.payment_date ? ` em ${formatDate(item.payment_date)}` : item.due_date ? ` · vence ${formatDate(item.due_date)}` : ''}
+            {group.items.length > 1 ? ` · ${formatCurrencyFromCents(item.value_cents)}` : ''}
+          </li>)}
+        </ul>
+
+        {linking?.id === main.asaas_payment_id ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+          <label className="panel-field">Cliente
+            <select className="panel-select" value={linking.clientId}
+              onChange={(e) => setLinking({ ...linking, clientId: e.target.value, projectId: '' })}>
+              <option value="">Escolher…</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></label>
+          <label className="panel-field">Projeto (opcional)
+            <select className="panel-select" value={linking.projectId} disabled={!linking.clientId}
+              onChange={(e) => setLinking({ ...linking, projectId: e.target.value })}>
+              <option value="">Sem projeto</option>
+              {clientProjects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
+          <button type="button" className="panel-btn" disabled={busy || !linking.clientId}
+            onClick={() => void run(() => finance.linkExternalPayment(main.asaas_payment_id,
+              linking.clientId, linking.projectId || null), 'Vínculo registrado.')}>Salvar vínculo</button>
+          <button type="button" className="panel-btn panel-btn--ghost" onClick={() => setLinking(null)}>Voltar</button>
+        </div> : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {main.client_id && <button type="button" className="panel-btn" disabled={busy}
+            onClick={() => void run(() => finance.linkExternalPayment(main.asaas_payment_id, main.client_id!, null),
+              'Vínculo confirmado.')}>Confirmar cliente</button>}
+          <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
+            onClick={() => setLinking({ id: main.asaas_payment_id, clientId: main.client_id ?? '', projectId: '' })}>
+            {main.client_id ? 'Atribuir a projeto' : 'Vincular a cliente'}</button>
+          {!main.client_id && main.payer_name && <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
+            onClick={() => void run(() => finance.createClientFromExternalPayment(main.asaas_payment_id),
+              'Cliente criado com os dados do pagador.')}>Criar cliente com estes dados</button>}
+          {open.length > 0 && main.kind !== 'pix_direct' && <button type="button" className="panel-btn panel-btn--danger"
+            disabled={busy} onClick={() => setDialog({ kind: 'cancel', group })}>Cancelar no Asaas</button>}
+          <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
+            onClick={() => setDialog({ kind: 'archive', group })}>Arquivar</button>
+          {invoice && <a href={invoice} target="_blank" rel="noreferrer" className="panel-btn panel-btn--ghost">
+            <ExternalLink size={14} aria-hidden="true" /> Abrir no Asaas</a>}
+        </div>}
+      </section>;
+    })}
+
+    {dialog && <ConfirmDialog
+      title={dialog.kind === 'cancel' ? 'Cancelar no Asaas' : 'Arquivar pendência'}
+      description={dialog.kind === 'cancel'
+        ? dialog.group.main.kind === 'external_subscription'
+          ? 'A assinatura é encerrada no Asaas e as cobranças em aberto dela são removidas. Cobranças já pagas ficam no histórico.'
+          : 'A cobrança em aberto é removida no Asaas.'
+        : 'Sai da lista de pendências e fica registrado como informação. Nada muda no Asaas.'}
+      details={[{ label: 'Item', value: title(dialog.group) },
+        { label: 'Valor', value: formatCurrencyFromCents(dialog.group.main.value_cents) }]}
+      textField={{ label: 'Motivo', placeholder: 'Ex.: assinatura antiga, cliente já pagou por outro meio', minLength: 3 }}
+      confirmLabel={dialog.kind === 'cancel' ? 'Cancelar no Asaas' : 'Arquivar'}
+      tone={dialog.kind === 'cancel' ? 'danger' : 'primary'}
+      warning={dialog.kind === 'cancel' ? 'O cancelamento no Asaas não pode ser desfeito por aqui.' : undefined}
+      busy={busy}
+      onCancel={() => setDialog(null)}
+      onConfirm={(_date, note) => void run(
+        () => dialog.kind === 'cancel'
+          ? finance.cancelExternalPayment(dialog.group.main.asaas_payment_id, note)
+          : finance.archiveExternalPayment(dialog.group.main.asaas_payment_id, note),
+        dialog.kind === 'cancel' ? 'Cancelado no Asaas.' : 'Pendência arquivada.')}
+    />}
+  </div>;
+}

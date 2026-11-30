@@ -1,0 +1,130 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { adminOnly } from '../auth/middleware';
+import { getPool, withActor } from '../db/pool';
+import { asaas } from '../finance/asaas';
+import { fillMissingClientContact } from '../finance/clientContact';
+import { hasAsaas } from '../env';
+
+const idParam = z.object({ id: z.string().min(1).max(100) });
+const linkBody = z.object({ clientId: z.string().uuid(), projectId: z.string().uuid().nullable().optional() });
+const noteBody = z.object({ note: z.string().trim().min(3).max(500) });
+
+/** Uma assinatura externa é decidida por inteiro; o resto, cobrança a cobrança. */
+const GROUP = `select asaas_payment_id from public.asaas_external_payments g
+  where g.asaas_payment_id = $1
+     or (g.asaas_subscription_id is not null and g.asaas_subscription_id =
+         (select asaas_subscription_id from public.asaas_external_payments where asaas_payment_id = $1))`;
+
+interface External {
+  asaas_payment_id: string; kind: string; asaas_subscription_id: string | null;
+  payer_name: string; payer_document: string; payer_email: string;
+  provider_status: string; resolution: string;
+}
+
+async function load(id: string) {
+  const { rows } = await getPool().query<External>(
+    'select * from public.asaas_external_payments where asaas_payment_id = $1', [id]);
+  return rows[0] ?? null;
+}
+
+async function resolve(userId: string, id: string, resolution: string, note: string | null,
+  clientId?: string | null, projectId?: string | null) {
+  await withActor(userId, (db) => db.query(
+    `update public.asaas_external_payments
+        set resolution = $2, resolution_note = $3, resolved_by = $4, resolved_at = now(),
+            client_id = coalesce($5, client_id), project_id = coalesce($6, project_id), updated_at = now()
+      where asaas_payment_id in (${GROUP})`,
+    [id, resolution, note, userId, clientId ?? null, projectId ?? null]));
+}
+
+export async function financeExternalPaymentRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/finance/external-payments', adminOnly, async (req) => {
+    const pending = (req.query as { all?: string }).all !== '1';
+    const { rows } = await getPool().query(
+      `select e.*, e.due_date::text as due_date, e.payment_date::text as payment_date,
+              c.name as client_name, p.name as project_name
+         from public.asaas_external_payments e
+         left join public.clients c on c.id = e.client_id
+         left join public.projects p on p.id = e.project_id
+        where ($1::boolean is false or e.resolution = 'pending')
+        order by coalesce(e.payment_date, e.due_date) desc nulls last limit 300`, [pending]);
+    return { items: rows };
+  });
+
+  app.post('/finance/external-payments/:id/link', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    const body = linkBody.safeParse(req.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const item = await load(params.data.id);
+    if (!item) return reply.code(404).send({ error: 'registro-inexistente' });
+    const { clientId, projectId } = body.data;
+    if (projectId) {
+      const project = await getPool().query('select 1 from public.projects where id = $1 and client_id = $2',
+        [projectId, clientId]);
+      if (!project.rows[0]) return reply.code(409).send({ error: 'projeto-de-outro-cliente' });
+    }
+    await withActor(req.userId!, (db) => fillMissingClientContact(db, clientId,
+      { cpfCnpj: item.payer_document.length >= 11 ? item.payer_document : undefined }));
+    await resolve(req.userId!, item.asaas_payment_id, 'linked', null, clientId, projectId);
+    return { linked: true };
+  });
+
+  app.post('/finance/external-payments/:id/create-client', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const item = await load(params.data.id);
+    if (!item) return reply.code(404).send({ error: 'registro-inexistente' });
+    if (!item.payer_name.trim()) return reply.code(409).send({ error: 'pagador-sem-nome' });
+    const client = await withActor(req.userId!, async (db) => {
+      const emailUsed = item.payer_email && (await db.query(
+        'select 1 from public.clients where lower(email) = lower($1) limit 1', [item.payer_email])).rows[0];
+      const { rows } = await db.query<{ id: string }>(
+        `insert into public.clients (name, email, cpf_cnpj, notes, created_by)
+         values ($1, $2, $3, 'Criado a partir de pagamento recebido no Asaas.', $4) returning id`,
+        [item.payer_name.trim(), emailUsed ? '' : item.payer_email, item.payer_document, req.userId]);
+      return rows[0]!;
+    });
+    await resolve(req.userId!, item.asaas_payment_id, 'linked', null, client.id);
+    return reply.code(201).send({ clientId: client.id });
+  });
+
+  app.post('/finance/external-payments/:id/archive', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    const body = noteBody.safeParse(req.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    if (!await load(params.data.id)) return reply.code(404).send({ error: 'registro-inexistente' });
+    await resolve(req.userId!, params.data.id, 'archived', body.data.note);
+    return { archived: true };
+  });
+
+  /** Cancela no Asaas antes de registrar: só marca cancelado o que o provedor aceitou. */
+  app.post('/finance/external-payments/:id/cancel', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    const body = noteBody.safeParse(req.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    if (!hasAsaas) return reply.code(503).send({ error: 'asaas-nao-configurado' });
+    const item = await load(params.data.id);
+    if (!item) return reply.code(404).send({ error: 'registro-inexistente' });
+    try {
+      if (item.kind === 'external_subscription' && item.asaas_subscription_id) {
+        await asaas.deleteSubscription(item.asaas_subscription_id);
+        // Cobranças já emitidas da assinatura e ainda abertas também são retiradas.
+        const open = await getPool().query<{ asaas_payment_id: string }>(
+          `select asaas_payment_id from public.asaas_external_payments
+            where asaas_subscription_id = $1 and provider_status in ('PENDING','OVERDUE')`,
+          [item.asaas_subscription_id]);
+        for (const row of open.rows) await asaas.deletePayment(row.asaas_payment_id);
+      } else if (item.kind === 'manual_charge' && ['PENDING', 'OVERDUE'].includes(item.provider_status)) {
+        await asaas.deletePayment(item.asaas_payment_id);
+      } else {
+        return reply.code(409).send({ error: 'nada-para-cancelar' });
+      }
+    } catch (error) {
+      return reply.code(502).send({ error: 'asaas-recusou',
+        message: error instanceof Error ? error.message : 'O Asaas não confirmou o cancelamento.' });
+    }
+    await resolve(req.userId!, item.asaas_payment_id, 'cancelled', body.data.note);
+    return { cancelled: true };
+  });
+}

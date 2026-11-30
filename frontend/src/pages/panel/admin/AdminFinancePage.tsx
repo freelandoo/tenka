@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { CarteiraView } from '../../../features/projects/components/CarteiraView';
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
 import { FinanceQueueAlert } from '../../../features/finance/FinanceQueueAlert';
 import { FinanceLedgerView } from '../../../features/finance/FinanceLedgerView';
+import { FinancePendingView } from '../../../features/finance/FinancePendingView';
+import { fetchExternalPayments } from '../../../features/finance/financeService';
 import { ProjectDrawer } from '../../../features/projects/components/ProjectDrawer';
 import { ProjectFormModal } from '../../../features/projects/components/ProjectFormModal';
 import type { BoardProject } from '../../../features/projects/services/projectsService';
@@ -19,7 +21,12 @@ type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; foc
  */
 export default function AdminFinancePage() {
   const { status, projects, profiles, refresh } = useAdminBoardData();
-  const [tab, setTab] = useState<'payments' | 'history'>('payments');
+  const [tab, setTab] = useState<'payments' | 'history' | 'pending'>('payments');
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    fetchExternalPayments().then(({ items }) => setPendingCount(
+      new Set(items.map((item) => item.asaas_subscription_id ?? item.asaas_payment_id)).size)).catch(() => {});
+  }, []);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const selectedProject = selectedProjectId
@@ -39,13 +46,17 @@ export default function AdminFinancePage() {
         </p>
       </header>
       <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
-        {([['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro']] as const).map(([value, label]) =>
+        {([['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro'],
+          ['pending', pendingCount ? `Pendências (${pendingCount})` : 'Pendências']] as const).map(([value, label]) =>
           <button key={value} type="button" role="tab" className="view-tab"
             id={`finance-tab-${value}`} aria-controls={`finance-panel-${value}`}
             aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
       </div>
       {tab === 'history' && <div role="tabpanel" id="finance-panel-history" aria-labelledby="finance-tab-history">
         <FinanceLedgerView />
+      </div>}
+      {tab === 'pending' && <div role="tabpanel" id="finance-panel-pending" aria-labelledby="finance-tab-pending">
+        <FinancePendingView projects={projects} onCountChange={setPendingCount} />
       </div>}
 
       {tab === 'payments' && status === 'loading' && (
