@@ -120,30 +120,42 @@ export function needsAction(item: FollowupItem): boolean {
 }
 
 export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string | null): Promise<FollowupRow[]> {
-  // Conversas do projeto: vínculo direto (inclui grupos) ou telefone do cliente
-  // (últimos 8 dígitos, mesma regra de contactStatusForProject).
+  // O contato é com o CLIENTE: conversas e contatos manuais de qualquer projeto
+  // do mesmo cliente contam. Conversa vale por vínculo direto (inclui grupos)
+  // ou pelo telefone do projeto/cadastro (últimos 8 dígitos).
+  // Cliente ou projeto arquivado não entra.
   const { rows } = await db.query<FollowupRow>(
     `with visible as (
-       select p.*, right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8) as phone_key
+       select p.*, c.name as registered_name,
+              right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8) as project_key,
+              right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8) as client_key_phone
          from public.projects p
-        where p.archived_at is null
+         left join public.clients c on c.id = p.client_id
+        where p.archived_at is null and c.archived_at is null
           and ($1::uuid is null or exists (
             select 1 from public.project_assignees pa where pa.project_id = p.id and pa.user_id = $1))
+     ), family as (
+       select v.id as project_id, s.id as sibling_id
+         from visible v
+         join public.projects s on s.id = v.id or (v.client_id is not null and s.client_id = v.client_id)
      ), links as (
-       select v.id as project_id, w.id as conversation_id, w.is_group, w.last_message_at
+       select distinct v.id as project_id, w.id as conversation_id, w.is_group, w.last_message_at
          from visible v
          join public.wa_conversations w
-           on w.project_id = v.id
-           or (not w.is_group and length(v.phone_key) = 8 and right(w.phone, 8) = v.phone_key)
+           on w.project_id in (select f.sibling_id from family f where f.project_id = v.id)
+           or (not w.is_group and length(w.phone) >= 8
+               and right(w.phone, 8) in (nullif(v.project_key, ''), nullif(v.client_key_phone, ''))
+               and length(right(w.phone, 8)) = 8)
+        where not w.is_internal
      )
      select v.id as project_id, v.name as project_name,
-            coalesce(v.client_id::text, nullif(v.phone_key, ''), v.id::text) as client_key,
-            coalesce(c.name, nullif(v.client_name, ''), v.name) as client_name,
+            coalesce(v.client_id::text, nullif(v.project_key, ''), v.id::text) as client_key,
+            coalesce(v.registered_name, nullif(v.client_name, ''), v.name) as client_name,
             v.status, v.followup_paused as paused, v.created_at,
             (select max(a.created_at) from public.project_activity a
               where a.project_id = v.id and a.action = 'projeto_finalizado') as finished_at,
-            (select max(a.created_at) from public.project_activity a
-              where a.project_id = v.id and a.action = 'contato_registrado') as manual_at,
+            (select max(a.created_at) from public.project_activity a join family f on f.sibling_id = a.project_id
+              where f.project_id = v.id and a.action = 'contato_registrado') as manual_at,
             (select max(m.sent_at) from links l join public.wa_messages m on m.conversation_id = l.conversation_id
               where l.project_id = v.id and m.direction = 'out' and m.error is null) as last_out_at,
             (select count(*)::int from links l where l.project_id = v.id) as conversation_count,
@@ -152,8 +164,7 @@ export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string 
               order by m.sent_at desc limit 1) as last_direction,
             (select l.conversation_id::text from links l where l.project_id = v.id
               order by l.is_group, l.last_message_at desc limit 1) as conversation_id
-       from visible v
-       left join public.clients c on c.id = v.client_id`,
+       from visible v`,
     [userId],
   );
   return rows;

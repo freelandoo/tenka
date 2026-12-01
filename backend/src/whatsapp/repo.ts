@@ -151,19 +151,41 @@ export async function ensureConversation(
   return rows[0]!; // insert com returning: sempre uma linha
 }
 
-/** Projeto cujo telefone do cliente casa pelos últimos 8 dígitos. */
-async function projectIdByPhone(client: PoolClient, phone: string): Promise<string | null> {
+/**
+ * Projeto do dono deste telefone (últimos 8 dígitos), pelo telefone do projeto
+ * ou do cadastro do cliente. Cliente/projeto arquivado não conta; projeto em
+ * produção ganha de entregue, e o mais recente desempata.
+ */
+export async function projectIdByPhone(
+  client: Pick<PoolClient, 'query'>,
+  phone: string,
+): Promise<string | null> {
   const key = phoneKey(phone);
   if (!key) return null;
   const { rows } = await client.query<{ id: string }>(
-    `select id from public.projects
-      where archived_at is null
-        and client_phone <> ''
-        and right(regexp_replace(client_phone, '\\D', '', 'g'), 8) = $1
-      order by created_at desc limit 1`,
+    `select p.id from public.projects p
+       left join public.clients c on c.id = p.client_id
+      where p.archived_at is null and c.archived_at is null
+        and $1 in (right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8),
+                   right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8))
+      order by (p.status = 'finalizado'), p.created_at desc limit 1`,
     [key],
   );
   return rows[0]?.id ?? null;
+}
+
+/** Amarra a conversa ao projeto só se ela ainda não tem vínculo. */
+export async function linkConversationIfFree(
+  client: Pick<PoolClient, 'query'>,
+  conversationId: string,
+  projectId: string,
+): Promise<boolean> {
+  const { rows } = await client.query(
+    `update public.wa_conversations set project_id = $2
+      where id = $1 and project_id is null and not is_internal returning id`,
+    [conversationId, projectId],
+  );
+  return rows.length > 0;
 }
 
 /** Conversa do cliente de um projeto: cria (sem mensagem) se ainda não existe. */

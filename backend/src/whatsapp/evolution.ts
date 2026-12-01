@@ -11,6 +11,7 @@
  */
 
 import { env } from '../env';
+import { phoneFromJid } from './phone';
 
 const TIMEOUT_MS = 15_000;
 
@@ -235,6 +236,41 @@ export interface DownloadedMedia {
   mimetype: string;
   fileName: string;
 }
+
+export interface GroupMembers extends GroupSummary {
+  /** Telefones (só dígitos) dos participantes; membro só com @lid fica de fora. */
+  phones: string[];
+}
+
+/**
+ * Grupos com participantes, para descobrir de qual cliente é cada grupo. Em
+ * instância @lid o participante traz `id` opaco e o número em `phoneNumber`;
+ * aceitamos os dois formatos. Lança se a Evolution falhar: quem chama decide.
+ */
+export async function listGroupMembers(cfg: EvolutionConfig, name: string): Promise<GroupMembers[]> {
+  const instance = encodeURIComponent(validInstanceName(name));
+  const { status, data } = await call(cfg, 'GET', `/group/fetchAllGroups/${instance}?getParticipants=true`);
+  if (status >= 400) throw new EvolutionError(errorMessage(data), status);
+  return parseGroupMembers(data);
+}
+
+/** Puro, para teste: aceita array direto ou `{ groups }`, e participante @lid com `phoneNumber`. */
+export function parseGroupMembers(data: unknown): GroupMembers[] {
+  const raw = Array.isArray(data) ? data : ((data as { groups?: unknown } | null)?.groups ?? []);
+  const groups: GroupMembers[] = [];
+  for (const g of Array.isArray(raw) ? raw : []) {
+    const { id, subject, participants } = (g ?? {}) as { id?: unknown; subject?: unknown; participants?: unknown };
+    const jid = String(id ?? '').trim();
+    if (!jid.endsWith('@g.us')) continue;
+    const phones = (Array.isArray(participants) ? participants : []).map((p) => {
+      const { id: pid, phoneNumber, jid: pjid } = (p ?? {}) as Record<string, unknown>;
+      return [phoneNumber, pjid, pid].map((v) => phoneFromJid(String(v ?? ''))).find(Boolean) ?? '';
+    }).filter(Boolean);
+    groups.push({ jid, subject: String(subject ?? '').trim(), phones });
+  }
+  return groups;
+}
+
 
 /**
  * Baixa a mídia de uma mensagem recebida, pelo `wa_message_id` que guardamos.

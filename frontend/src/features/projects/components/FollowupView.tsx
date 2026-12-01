@@ -90,15 +90,25 @@ export function FollowupView({ isAdmin, onOpenProject }: FollowupViewProps) {
 
   const row = (item: FollowupItem) => (
     <li key={item.projectId} className={`followup__row followup__row--${item.band}`}>
-      <span className="followup__band">{item.paused ? 'Pausado' : BAND_LABEL[item.band]}</span>
-      <button type="button" className="followup__who" onClick={() => onOpenProject(item.projectId)}>
+      <button type="button" className="followup__who" onClick={() => onOpenProject(item.projectId)}
+        title="Abrir projeto">
         <strong>{item.clientName}</strong>
-        <span>{item.projectName} · {item.phase === 'producao' ? 'em produção' : 'entregue'}</span>
+        <span className="followup__project">
+          {item.projectName}
+          <span className={`followup__phase followup__phase--${item.phase}`}>
+            {item.phase === 'producao' ? 'Em produção' : 'Entregue'}
+          </span>
+        </span>
       </button>
-      <span className="followup__when">
-        {elapsedLabel(item)}
-        {item.clientWaiting && <span className="followup__waiting">Cliente aguardando</span>}
-      </span>
+      <div className="followup__status">
+        <span className="followup__band">{item.paused ? 'Pausado' : BAND_LABEL[item.band]}</span>
+        <span className="followup__when">
+          {item.band === 'sem_conversa'
+            ? 'Vincula sozinho pelo telefone do cliente, na conversa ou no grupo'
+            : elapsedLabel(item)}
+        </span>
+        {item.clientWaiting && <span className="followup__waiting">Cliente aguardando resposta</span>}
+      </div>
       <span className="followup__actions">
         {isAdmin && item.conversationId && (
           <Link className="panel-btn panel-btn--sm" to={`/painel/atendimento?conversa=${item.conversationId}`}>

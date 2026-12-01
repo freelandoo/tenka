@@ -30,6 +30,18 @@ Mensagem enviada direto do celular também conta: a Evolution devolve o
 `fromMe` no webhook e o ingest grava como saída (`ingest.ts`). Ou seja, não muda
 nada no jeito de trabalhar — basta mandar a mensagem.
 
+Vínculo automático (sem cadastro manual):
+
+- conversa individual: pelo telefone do projeto **ou** do cadastro do cliente;
+- grupo: quando o cliente escreve no grupo, o telefone do participante amarra o
+  grupo ao projeto (webhook da Evolution); e a cada 3 h o backend lê os membros
+  dos grupos (`fetchAllGroups?getParticipants=true`) e amarra o grupo em que o
+  cliente está, mesmo calado. Vínculo existente nunca é trocado; o grupo
+  interno nunca vira conversa de cliente;
+- a conversa vale para **todos os projetos do mesmo cliente**.
+
+Cliente arquivado ou projeto arquivado não entra no acompanhamento.
+
 Contato fora do WhatsApp (ligação, reunião presencial) é registrado à mão por um
 botão **"Registrar contato"** no projeto, que zera o relógio. Isso vira uma
 linha em `project_activity` (`action = 'contato_registrado'`), sem tabela nova.

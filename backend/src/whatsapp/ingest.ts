@@ -16,6 +16,8 @@ import { formatPhone, isConversationJid, isGroupJid, phoneFromJid, redactPhone }
 import {
   currentInstance,
   ensureConversation,
+  linkConversationIfFree,
+  projectIdByPhone,
   recordMessage,
   setInstanceStatus,
 } from './repo';
@@ -111,6 +113,13 @@ export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestR
         remoteJid: msg.remoteJid,
         pushName: group ? '' : msg.pushName,
       });
+
+      // Grupo sem projeto: quando o cliente escreve nele, o telefone do
+      // participante diz de quem é o grupo. Mensagem nossa não serve de pista.
+      if (group && !conversation.project_id && !conversation.is_internal && !msg.fromMe) {
+        const projectId = await projectIdByPhone(client, phoneFromJid(msg.participant));
+        if (projectId) await linkConversationIfFree(client, conversation.id, projectId);
+      }
 
       // fromMe = respondido pelo celular do dono: entra no histórico como saída
       // sem autor de sistema, para o painel ver a conversa inteira.

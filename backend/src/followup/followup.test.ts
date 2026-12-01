@@ -32,7 +32,7 @@ describe('faixas', () => {
 
 const SCHEMA = `
 create table public.profiles (id uuid primary key);
-create table public.clients (id uuid primary key, name text not null);
+create table public.clients (id uuid primary key, name text not null, phone text not null default '', archived_at timestamptz);
 create table public.projects (
   id uuid primary key, name text not null, status text not null, client_id uuid,
   client_name text not null default '', client_phone text not null default '',
@@ -43,7 +43,7 @@ create table public.project_activity (
   action text not null, metadata jsonb not null default '{}', created_at timestamptz not null default now());
 create table public.wa_conversations (
   id uuid primary key, phone text not null default '', is_group boolean not null default false,
-  project_id uuid, last_message_at timestamptz not null default now());
+  is_internal boolean not null default false, project_id uuid, last_message_at timestamptz not null default now());
 create table public.wa_messages (
   id uuid primary key default gen_random_uuid(), conversation_id uuid not null, direction text not null,
   sent_at timestamptz not null, error text);
@@ -57,13 +57,20 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
     await db.exec(SCHEMA);
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0067_client_followup.sql'), 'utf8'));
     await db.exec(`
-      insert into public.clients values ('${id(90)}', 'Cliente A');
+      insert into public.clients (id, name, phone, archived_at) values
+        ('${id(90)}', 'Cliente A', '', null), ('${id(91)}', 'Cliente L', '', null),
+        ('${id(92)}', 'Cliente E', '', now()), ('${id(93)}', 'Cliente F', '(21) 98888-7777', null),
+        ('${id(94)}', 'Cliente G', '', null);
       insert into public.projects (id, name, status, client_id, client_phone, followup_paused) values
         ('${id(1)}', 'Site A', 'finalizado', '${id(90)}', '', false),
-        ('${id(2)}', 'Loja A', 'finalizado', '${id(90)}', '', false),
+        ('${id(2)}', 'Loja A', 'finalizado', '${id(91)}', '', false),
         ('${id(3)}', 'Site B', 'em_andamento', null, '(11) 99999-1234', false),
         ('${id(4)}', 'Site C', 'em_andamento', null, '', false),
-        ('${id(5)}', 'Site D', 'finalizado', null, '', true);
+        ('${id(5)}', 'Site D', 'finalizado', null, '', true),
+        ('${id(6)}', 'Site E', 'em_andamento', '${id(92)}', '', false),
+        ('${id(7)}', 'Site F', 'em_andamento', '${id(93)}', '', false),
+        ('${id(8)}', 'App G', 'em_andamento', '${id(94)}', '', false),
+        ('${id(9)}', 'Site G', 'finalizado', '${id(94)}', '', false);
       insert into public.project_activity (project_id, action, created_at) values
         ('${id(1)}', 'projeto_finalizado', '2026-11-20T15:00Z'),
         ('${id(2)}', 'projeto_finalizado', '2026-11-01T15:00Z');
@@ -81,18 +88,32 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
         ('${id(13)}', 'out', '2026-11-27T15:00Z', null),
         ('${id(13)}', 'out', '2026-11-30T15:00Z', 'falhou'),
         ('${id(13)}', 'in', '2026-11-30T16:00Z', null);
+      -- F: telefone só no cadastro do cliente.
+      insert into public.wa_conversations (id, phone) values ('${id(14)}', '5521988887777');
+      insert into public.wa_messages (conversation_id, direction, sent_at) values
+        ('${id(14)}', 'out', '2026-11-30T15:00Z');
+      -- G: grupo vinculado ao outro projeto do mesmo cliente vale para os dois.
+      insert into public.wa_conversations (id, is_group, project_id) values ('${id(15)}', true, '${id(9)}');
+      insert into public.wa_messages (conversation_id, direction, sent_at) values
+        ('${id(15)}', 'out', '2026-12-01T12:00Z');
+      -- Grupo interno nunca conta como contato com cliente.
+      insert into public.wa_conversations (id, is_group, is_internal, project_id) values ('${id(16)}', true, true, '${id(4)}');
     `);
     const rows = await fetchFollowupRows(db as unknown as Pool, null);
     const items = buildList(rows, new Date('2026-12-01T15:00Z'));
     expect(items.map((i) => [i.projectName, i.band, i.elapsed, i.clientWaiting, i.paused])).toEqual([
       ['Site B', 'critico', 2, true, false],
+      ['Site F', 'contatar', 1, false, false],
       ['Site A', 'contatar', 11, false, false],
       ['Site C', 'sem_conversa', 22, false, false],
+      ['App G', 'em_dia', 0, false, false],
+      ['Loja A', 'em_dia', 0, false, false],
       ['Site D', 'sem_conversa', 31, false, true],
     ]);
-    expect(items.filter(needsAction)).toHaveLength(3);
-    expect(summarize(items)).toEqual({ production: 1, delivered: 1, deliveredLate: 0, unlinked: 1 });
-    expect(items[1]!.conversationId).toBe(id(11));
+    expect(items.filter(needsAction)).toHaveLength(4);
+    expect(summarize(items)).toEqual({ production: 2, delivered: 1, deliveredLate: 0, unlinked: 1 });
+    expect(items[2]!.conversationId).toBe(id(11));
+    expect(items[4]!.conversationId).toBe(id(15));
 
     await db.query(`insert into public.project_assignees values ($1, $2)`, [id(3), id(99)]);
     const mine = await fetchFollowupRows(db as unknown as Pool, id(99));
