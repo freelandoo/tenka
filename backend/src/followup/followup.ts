@@ -213,5 +213,5 @@ export function followupLines(summary: FollowupSummary): string[] {
 
 export function followupLink(panelUrl: string): string | null {
   const base = panelUrl.replace(/\/+$/, '');
-  return /^https?:\/\//.test(base) ? `${base}/painel/atendimento?aba=acompanhamento` : null;
+  return /^https?:\/\//.test(base) ? `${base}/painel/projetos?aba=acompanhamento` : null;
 }
