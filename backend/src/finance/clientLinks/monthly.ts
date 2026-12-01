@@ -11,21 +11,27 @@ export const MONTHLY_LINK_DAYS_BEFORE = 7;
  * acompanhamento" que vencem nos próximos 7 dias (ou já venceram sem
  * lançamento). Nada é enviado ao cliente: a equipe copia e manda.
  * Cada cobrança entra em no máximo um link automático; se a equipe revogar,
- * o sistema não gera outro sozinho.
+ * o sistema não gera outro sozinho. `now` (ativar ou ícone na lista) gera na
+ * hora para o próximo vencimento, mesmo a mais de 7 dias.
  */
-export async function ensureClientMonthlyLink(db: Db, clientId: string): Promise<string | null> {
+export async function ensureClientMonthlyLink(db: Db, clientId: string, now = false): Promise<string | null> {
   const today = (await db.query<{ today: string }>("select timezone('America/Sao_Paulo', now())::date::text as today")).rows[0]!.today;
-  const limit = new Date(Date.parse(today) + MONTHLY_LINK_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10);
-  const due = (await listCandidates(db, clientId))
-    .filter((c) => c.kind !== 'stage' && c.dueDate && c.dueDate <= limit);
+  let limit = new Date(Date.parse(today) + MONTHLY_LINK_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10);
+  const recurring = (await listCandidates(db, clientId)).filter((c) => c.kind !== 'stage' && c.dueDate);
+  // Pedido na hora (ativar ou ícone): vale o próximo vencimento, mesmo a mais de 7 dias.
+  if (now && !recurring.some((c) => c.dueDate! <= limit)) {
+    limit = recurring.map((c) => c.dueDate!).sort()[0] ?? limit;
+  }
+  const due = recurring.filter((c) => c.dueDate! <= limit);
   if (!due.length) return null;
-  const done = await db.query<{ item_key: string }>(
+  // Automático: cada cobrança uma vez só (respeita a revogação). Na hora: pedido explícito.
+  const done = now ? { rows: [] as Array<{ item_key: string }> } : await db.query<{ item_key: string }>(
     'select item_key from public.finance_auto_link_keys where item_key = any($1::text[])', [due.map((c) => c.key)]);
   const fresh = due.filter((c) => !done.rows.some((row) => row.item_key === c.key)).map((c) => c.key);
   if (!fresh.length) return null;
   const link = await createClientLink(db, clientId, fresh, null, 1);
   await db.query('update public.finance_client_links set auto = true where id = $1', [link.id]);
-  await logEvent(db, link.id, 'auto_month', { items: fresh.length });
+  await logEvent(db, link.id, 'auto_month', { items: fresh.length, now });
   // Guarda as chaves pedidas e as das cobranças lançadas agora, para não repetir.
   await db.query(
     `insert into public.finance_auto_link_keys (item_key, link_id)

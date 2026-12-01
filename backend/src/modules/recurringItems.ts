@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
-import { withActor } from '../db/pool';
+import { getPool, withActor } from '../db/pool';
 import { ensureClientMonthlyLink } from '../finance/clientLinks';
+import { SITE_URL } from '../store/checkout';
 
 /**
  * Ativar/pausar a mensalidade pela lista de Mensalidades, item a item, em modo
@@ -47,13 +48,42 @@ export async function recurringItemRoutes(app: FastifyInstance): Promise<void> {
       return 'ok' as const;
     });
     if (result !== 'ok') return reply.code(409).send({ error: result });
-    // Ativou com vencimento a menos de 7 dias: o link do mês já fica pronto para copiar.
-    if (body.data.active) {
-      await withActor(req.userId!, async (db) => {
-        const client = await db.query<{ client_id: string | null }>('select client_id from public.projects where id = $1', [id.data]);
-        if (client.rows[0]?.client_id) await ensureClientMonthlyLink(db, client.rows[0].client_id);
-      }).catch(() => undefined);
-    }
+    // Ativou: o link do próximo vencimento já fica pronto para copiar.
+    if (body.data.active) await generateNow(req.userId!, id.data).catch(() => undefined);
     return { active: body.data.active };
   });
+
+  /** Ícone na lista: gera agora o link do próximo vencimento (ou devolve o aberto). */
+  app.post('/projects/:id/monthly-link', adminOnly, async (req, reply) => {
+    const id = z.string().uuid().safeParse((req.params as { id: string }).id);
+    if (!id.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    await generateNow(req.userId!, id.data);
+    const link = (await openMonthlyLinks(id.data))[0];
+    if (!link) return reply.code(409).send({ error: 'nada-a-cobrar' });
+    return { link };
+  });
+
+  /** Link aberto de cada projeto (mensalidade/serviço), para copiar ao lado do item. */
+  app.get('/projects/monthly-links', adminOnly, async () => ({ links: await openMonthlyLinks(null) }));
+}
+
+/** Gera o link do próximo vencimento, a menos que o projeto já tenha um aberto. */
+async function generateNow(userId: string, projectId: string): Promise<void> {
+  if ((await openMonthlyLinks(projectId)).length) return;
+  await withActor(userId, async (db) => {
+    const client = await db.query<{ client_id: string | null }>('select client_id from public.projects where id = $1', [projectId]);
+    if (client.rows[0]?.client_id) await ensureClientMonthlyLink(db, client.rows[0].client_id, true);
+  });
+}
+
+function openMonthlyLinks(projectId: string | null) {
+  return getPool().query<{ project_id: string; id: string; url: string; sent_at: string | null; opened: boolean; due_date: string | null }>(
+    `select distinct on (sp.project_id) sp.project_id, l.id, $2 || '/pagar/' || l.token as url, l.sent_at,
+            exists (select 1 from public.finance_client_link_events e where e.link_id = l.id and e.kind = 'opened') as opened,
+            sp.due_date::text as due_date
+       from public.finance_client_link_items i
+       join public.finance_client_links l on l.id = i.link_id and l.status = 'open'
+       join public.subscription_payments sp on sp.id = i.subscription_payment_id
+      where $1::uuid is null or sp.project_id = $1::uuid
+      order by sp.project_id, l.created_at desc`, [projectId, SITE_URL]).then((r) => r.rows);
 }

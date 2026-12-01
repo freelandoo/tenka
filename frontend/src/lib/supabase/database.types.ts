@@ -367,12 +367,6 @@ export interface SubscriptionPaymentRow {
   /** Nome do item (mensalidade ou serviço) e frequência do serviço, vindos da consulta do mês. */
   item_name?: string;
   item_frequency?: string | null;
-  /** Link do cliente que inclui esta cobrança (ex.: link do mês), quando há. */
-  client_link_id?: string | null;
-  client_link_token?: string | null;
-  client_link_status?: 'open' | 'paid' | 'revoked' | null;
-  client_link_sent_at?: string | null;
-  client_link_opened?: boolean | null;
   competence: string;
   amount_cents: number;
   due_date: string | null;

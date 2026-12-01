@@ -26,6 +26,10 @@ vi.mock('../../finance/financeService', async (importOriginal) => ({
   fetchProjectCardAuthorization: vi.fn(),
   createProjectCardAuthorizationLink: vi.fn(),
   configureProjectRecurringBilling: vi.fn(),
+  setSubscriptionTracking: vi.fn(),
+  fetchMonthlyLinks: vi.fn(),
+  generateMonthlyLink: vi.fn(),
+  markClientLinkSent: vi.fn(),
 }));
 vi.mock('../../panel/ToastContext', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
@@ -39,6 +43,14 @@ const mockedSubscriptionAction = vi.mocked(financeService.subscriptionAction);
 const mockedFetchAuthorization = vi.mocked(financeService.fetchProjectCardAuthorization);
 const mockedCreateAuthorizationLink = vi.mocked(financeService.createProjectCardAuthorizationLink);
 const mockedConfigureRecurringBilling = vi.mocked(financeService.configureProjectRecurringBilling);
+const mockedTracking = vi.mocked(financeService.setSubscriptionTracking);
+const mockedMonthlyLinks = vi.mocked(financeService.fetchMonthlyLinks);
+const mockedGenerateLink = vi.mocked(financeService.generateMonthlyLink);
+/** Mensalidade cobrada pelo provedor: o clique no Ativa/Inativa abre a gestão dela. */
+const openManagement = (name: RegExp) => {
+  mockedTracking.mockRejectedValue(new Error('mensalidade-gerenciada'));
+  fireEvent.click(screen.getByRole('button', { name }));
+};
 
 const defaultProps = {
   competence: '2026-08',
@@ -141,6 +153,7 @@ function makeAuthorization(over: Partial<CardAuthorizationSummary> = {}): CardAu
 beforeEach(() => {
   vi.clearAllMocks();
   mockedFetchPayments.mockResolvedValue([]);
+  mockedMonthlyLinks.mockResolvedValue([]);
   mockedRegisterManual.mockResolvedValue({ paymentId: 'manual-payment-1' });
   mockedFetchFinance.mockResolvedValue(makeFinance(makeProject()));
   mockedSaveSubscription.mockResolvedValue({ subscriptionId: 'subscription-1', queued: true });
@@ -220,12 +233,27 @@ describe('SubscriptionList', () => {
     const { rerender } = render(<SubscriptionList projects={[project]} isAdmin
       competence="2026-10" competenceLabel="Outubro de 2026" onChanged={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('Sem cobrança')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Gerenciar mensalidade inativa de Enzo Cortes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ativar mensalidade de Enzo Cortes' })).toBeInTheDocument();
     expect(screen.getByText('Total ativo · 0 de 1')).toBeInTheDocument();
     rerender(<SubscriptionList projects={[project]} isAdmin
       competence="2026-11" competenceLabel="Novembro de 2026" onChanged={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Gerenciar mensalidade ativa de Enzo Cortes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pausar mensalidade de Enzo Cortes' })).toBeInTheDocument();
     expect(screen.getByText('Total ativo · 1 de 1')).toBeInTheDocument();
+  });
+
+  it('ativa: link do mês ao lado (copiar e abrir); sem link, o ícone gera na hora', async () => {
+    mockedMonthlyLinks.mockResolvedValue([{ project_id: 'a', id: 'l1', url: 'https://tenka.test/pagar/abc',
+      sent_at: null, opened: false, due_date: '2026-08-10' }]);
+    mockedGenerateLink.mockResolvedValue({ project_id: 'b', id: 'l2', url: 'https://tenka.test/pagar/def',
+      sent_at: null, opened: false, due_date: '2026-08-10' });
+    render(<SubscriptionList {...defaultProps} isAdmin onChanged={vi.fn()}
+      projects={[makeProject({ id: 'a', name: 'Alfa' }), makeProject({ id: 'b', name: 'Beta' })]} />);
+    expect(await screen.findByRole('link', { name: 'Abrir link do mês de Alfa' })).toHaveAttribute('href', 'https://tenka.test/pagar/abc');
+    expect(screen.getByRole('button', { name: 'Copiar link do mês de Alfa' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gerenciar/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar link do mês de Beta' }));
+    expect(await screen.findByRole('link', { name: 'Abrir link do mês de Beta' })).toBeInTheDocument();
+    expect(mockedGenerateLink).toHaveBeenCalledWith('b');
   });
 
   it('soma centavos como número mesmo se a API mandar string (bug do bigint)', () => {
@@ -254,7 +282,7 @@ describe('SubscriptionList', () => {
       <SubscriptionList {...defaultProps} projects={[project]} isAdmin onChanged={onChanged} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Gerenciar mensalidade ativa/i }));
+    openManagement(/Pausar mensalidade de/i);
     expect(await screen.findByRole('heading', { name: 'Desativar mensalidade?' })).toBeInTheDocument();
     expect(screen.getByText(/Cobranças já emitidas, inclusive pendentes ou vencidas/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sim, desativar' }));
@@ -272,7 +300,7 @@ describe('SubscriptionList', () => {
       <SubscriptionList {...defaultProps} projects={[project]} isAdmin onChanged={vi.fn()} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Gerenciar mensalidade inativa/i }));
+    openManagement(/Ativar mensalidade de/i);
     expect(await screen.findByRole('heading', { name: 'Reativar mensalidade?' })).toBeInTheDocument();
     expect(screen.getByText(/histórico anterior permanece inalterado/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sim, reativar' }));
@@ -294,7 +322,7 @@ describe('SubscriptionList', () => {
     render(<SubscriptionList {...defaultProps} projects={[project]} isAdmin
       onChanged={vi.fn()} onEditSubscription={onEditSubscription} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Gerenciar mensalidade inativa/i }));
+    openManagement(/Ativar mensalidade de/i);
     await waitFor(() => expect(onEditSubscription).toHaveBeenCalledWith(project));
     expect(mockedSaveSubscription).not.toHaveBeenCalled();
   });
@@ -308,7 +336,7 @@ describe('SubscriptionList', () => {
       <SubscriptionList {...defaultProps} projects={[project]} isAdmin onChanged={vi.fn()} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Gerenciar mensalidade inativa/i }));
+    openManagement(/Ativar mensalidade de/i);
     expect(await screen.findByRole('heading', { name: 'Reativar mensalidade?' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Mês de início')).toHaveValue('2026-10'));
     fireEvent.change(screen.getByLabelText('Mês de início'), { target: { value: '2026-12' } });
@@ -330,7 +358,7 @@ describe('SubscriptionList', () => {
       <SubscriptionList {...defaultProps} projects={[project]} isAdmin onChanged={vi.fn()} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Gerenciar mensalidade inativa/i }));
+    openManagement(/Ativar mensalidade de/i);
     expect(await screen.findByRole('alert')).toHaveTextContent(/vencimento de 10\/09\/2026 já passou/i);
     expect(screen.getByRole('button', { name: 'Sim, reativar' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Usar próximo ciclo' }));

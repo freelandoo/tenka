@@ -676,3 +676,10 @@ Fase 1 (no ar):
 - Testes: `financeClientLinks.test.ts` (link do mês uma vez só e marcar
   enviado), `billingLinks.test.ts` (seção do lembrete), `recurringItems.test.ts`
   (ativar gera o link e o agendador não lança nada).
+- **Ajuste (sem Gerenciar):** em Mensalidades fica só **Ativa/Inativa**. Ativar
+  já gera o link do próximo vencimento (mesmo a mais de 7 dias) e, ao lado,
+  aparecem os ícones **copiar** e **abrir** + **Marcar enviado**. Sem link
+  aberto, o ícone de corrente gera na hora e já copia. O modal de gestão só abre
+  quando a mensalidade é cobrada pelo provedor (assinatura Asaas, cartão). Links
+  abertos por projeto: `GET /projects/monthly-links`; gerar na hora:
+  `POST /projects/:id/monthly-link` (devolve o aberto, se houver).

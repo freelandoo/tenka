@@ -19,7 +19,7 @@ function eventLabel(event: finance.ClientLinkEvent): string {
     case 'installment_pix_ready': return `Pix gerado: ${String(detail.description)}`;
     case 'installment_paid': return `Pago: ${String(detail.description)}`;
     case 'recurring_link': return 'Cliente abriu a escolha da mensalidade dos próximos meses';
-    case 'auto_month': return 'Link do mês gerado (7 dias antes do vencimento)';
+    case 'auto_month': return event.detail?.now ? 'Link do mês gerado na hora' : 'Link do mês gerado (7 dias antes do vencimento)';
     case 'sent': return 'Marcado como enviado ao cliente';
     case 'service_pix': return `Serviço com Pix a cada vencimento: ${String(detail.name)}`;
     case 'pix_ready': return 'Pix gerado no Asaas';

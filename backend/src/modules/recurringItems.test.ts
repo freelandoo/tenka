@@ -68,6 +68,16 @@ describe('ativar mensalidade item a item, só acompanhamento', () => {
     expect(await count()).toBe(before);
   });
 
+  it('link aberto aparece ao lado do item, e o ícone devolve o mesmo link sem duplicar', async () => {
+    const list = await app.inject({ method: 'GET', url: '/projects/monthly-links' });
+    const mine = list.json().links.filter((l: { project_id: string }) => l.project_id === projectId);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].url).toMatch(/\/pagar\//);
+    const again = await app.inject({ method: 'POST', url: `/projects/${projectId}/monthly-link` });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json().link.id).toBe(mine[0].id);
+  });
+
   it('mensalidade cobrada pelo provedor segue pela gestão própria', async () => {
     await state.db.query(`update project_subscriptions set asaas_subscription_id = 'sub_x' where project_id = $1`, [projectId]);
     const res = await app.inject({ method: 'POST', url: `/projects/${projectId}/subscription/tracking`, payload: { active: false } });

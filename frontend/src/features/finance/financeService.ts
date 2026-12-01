@@ -518,6 +518,16 @@ export const fetchActiveClientServices = (options: { includeDrafts?: boolean; in
 export const setSubscriptionTracking = (projectId: string, active: boolean) =>
   apiRequest<{ active: boolean }>(`/projects/${projectId}/subscription/tracking`, { method: 'POST', body: { active } });
 
+/** Link do mês aberto de um projeto (mensalidade/serviço só acompanhados). */
+export interface MonthlyLink {
+  project_id: string; id: string; url: string; sent_at: string | null; opened: boolean; due_date: string | null;
+}
+export const fetchMonthlyLinks = () =>
+  apiRequest<{ links: MonthlyLink[] }>('/projects/monthly-links').then((d) => d.links);
+/** Gera agora o link do próximo vencimento (ou devolve o que já está aberto). */
+export const generateMonthlyLink = (projectId: string) =>
+  apiRequest<{ link: MonthlyLink }>(`/projects/${projectId}/monthly-link`, { method: 'POST' }).then((d) => d.link);
+
 export const fetchProjectServices = (projectId: string) =>
   apiRequest<{
     services: ClientServiceRow[];

@@ -1,5 +1,6 @@
 import { monthComposition, monthStatus, monthTotal, type MonthItem } from './monthComposition';
 import { RecurringItemsBreakdown } from './RecurringItemsBreakdown';
+import { MonthlyLinkActions } from './MonthlyLinkActions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, ChevronDown, Copy, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -171,6 +172,17 @@ export function SubscriptionList({
   useEffect(() => {
     void loadPayments();
   }, [loadPayments]);
+
+  // Link do mês aberto de cada projeto (só admin): fica ao lado do Ativa.
+  const [monthlyLinks, setMonthlyLinks] = useState<Record<string, financeService.MonthlyLink>>({});
+  const loadMonthlyLinks = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const links = await financeService.fetchMonthlyLinks();
+      setMonthlyLinks(Object.fromEntries(links.map((link) => [link.project_id, link])));
+    } catch { /* sem os links, a lista segue funcionando */ }
+  }, [isAdmin]);
+  useEffect(() => { void loadMonthlyLinks(); }, [loadMonthlyLinks, payments]);
   useEffect(
     () => subscribeRealtime(['subscription_payments'], () => void loadPayments()),
     [loadPayments],
@@ -311,11 +323,24 @@ export function SubscriptionList({
     }
   };
 
+  /** Ícone ao lado do Ativa: gera o link do próximo vencimento na hora e já copia. */
+  const generateLink = async (project: BoardProject) => {
+    setBusyPaymentId(project.id);
+    try {
+      const link = await financeService.generateMonthlyLink(project.id);
+      setMonthlyLinks((current) => ({ ...current, [project.id]: link }));
+      await copyLink(link.url);
+    } catch (error) {
+      toast('error', error instanceof Error && error.message === 'nada-a-cobrar'
+        ? 'Nada a cobrar agora para este projeto.' : 'Não foi possível gerar o link do mês.');
+    } finally { setBusyPaymentId(null); }
+  };
+
   const markLinkSent = async (linkId: string) => {
     try {
       await financeService.markClientLinkSent(linkId);
       toast('success', 'Marcado como enviado.');
-      await loadPayments();
+      await loadMonthlyLinks();
     } catch {
       toast('error', 'Não foi possível marcar como enviado.');
     }
@@ -419,7 +444,8 @@ export function SubscriptionList({
         toast('success', `${item.name} ${item.active ? 'pausado' : 'reativado'}.`);
       } else {
         await financeService.setSubscriptionTracking(project.id, !item.active);
-        toast('success', item.active ? 'Mensalidade pausada.' : 'Mensalidade ativa (só acompanhamento, sem cobrança automática).');
+        void loadMonthlyLinks();
+        toast('success', item.active ? 'Mensalidade pausada.' : 'Mensalidade ativa. Link do mês pronto ao lado.');
       }
       onChanged();
     } catch (error) {
@@ -623,20 +649,6 @@ export function SubscriptionList({
                     {paymentsLoading ? 'Consultando' : activeForMonth ? 'Não emitida' : 'Sem cobrança'}
                   </span>
                 </span>}
-                {/* Link do mês: o envio ao cliente é manual; aqui só copia e marca enviado. */}
-                {(() => {
-                  const linked = projectPayments.find((pay) => pay.client_link_token && pay.client_link_status === 'open');
-                  if (!linked) return null;
-                  return <span className="fees__billing-actions">
-                    <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
-                      onClick={() => void copyLink(`${window.location.origin}/pagar/${linked.client_link_token}`)}>
-                      <Copy size={13} aria-hidden="true" /> Link do mês
-                    </button>
-                    <small>{linked.client_link_opened ? 'aberto pelo cliente' : linked.client_link_sent_at ? 'enviado' : 'não enviado'}</small>
-                    {!linked.client_link_sent_at && <button type="button" className="panel-link"
-                      onClick={() => void markLinkSent(linked.client_link_id!)}>Marcar enviado</button>}
-                  </span>;
-                })()}
                 {canRegisterManual && (
                   <button type="button" className="panel-iconbtn fees__billing-icon"
                     aria-label={`Registrar pagamento recebido — ${p.name}`}
@@ -649,14 +661,19 @@ export function SubscriptionList({
               </span>
               {items.length > 1 ? (
                 // Vários itens: cada um tem o próprio Ativar/Pausar na composição (seta).
-                <button type="button" className={`costs__toggle fees__status-button${items.some((i) => i.active) ? ' is-on' : ''}`}
-                  aria-label={`Ver itens de ${p.name}`}
-                  onClick={() => setExpandedProjects((current) => new Set(current).add(p.id))}>
-                  {items.filter((i) => i.active).length} de {items.length} ativos
-                </button>
+                <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button type="button" className={`costs__toggle fees__status-button${items.some((i) => i.active) ? ' is-on' : ''}`}
+                    aria-label={`Ver itens de ${p.name}`}
+                    onClick={() => setExpandedProjects((current) => new Set(current).add(p.id))}>
+                    {items.filter((i) => i.active).length} de {items.length} ativos
+                  </button>
+                  {isAdmin && items.some((i) => i.active) && <MonthlyLinkActions projectName={p.name}
+                    link={monthlyLinks[p.id]} busy={busyPaymentId === p.id} onGenerate={() => void generateLink(p)}
+                    onCopy={(url) => void copyLink(url)} onSent={(linkId) => void markLinkSent(linkId)} />}
+                </span>
               ) : isAdmin ? (
-                // Ativar/pausar direto (só acompanhamento); "Gerenciar" abre as demais opções
-                // (link com cartão automático, pausar no provedor, cancelar).
+                // Ativar/pausar direto (só acompanhamento). Ativa: o link do mês fica ao lado.
+                // Cobrada pelo provedor: o clique abre a gestão dela.
                 <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <button
                     type="button"
@@ -668,9 +685,9 @@ export function SubscriptionList({
                   >
                     {activeForMonth ? 'Ativa' : 'Inativa'}
                   </button>
-                  <button type="button" className="panel-link"
-                    aria-label={`Gerenciar mensalidade ${activeForMonth ? 'ativa' : 'inativa'} de ${p.name}`}
-                    onClick={() => void openSubscriptionManagement(p)}>Gerenciar</button>
+                  {activeForMonth && <MonthlyLinkActions projectName={p.name} link={monthlyLinks[p.id]}
+                    busy={busyPaymentId === p.id} onGenerate={() => void generateLink(p)}
+                    onCopy={(url) => void copyLink(url)} onSent={(linkId) => void markLinkSent(linkId)} />}
                 </span>
               ) : (
                 <span className={`costs__toggle${activeForMonth ? ' is-on' : ''}`}>
@@ -680,8 +697,7 @@ export function SubscriptionList({
               {items.length > 1 && expanded && (
                 <RecurringItemsBreakdown label={`Composição de ${p.name} em ${competenceLabel}`} items={items}
                   paymentStatus={PAYMENT_STATUS} isAdmin={isAdmin} busy={busyPaymentId === p.id}
-                  onToggle={(item) => void toggleRecurringItem(p, item)}
-                  onManage={() => void openSubscriptionManagement(p)} />
+                  onToggle={(item) => void toggleRecurringItem(p, item)} />
               )}
             </li>
           );
