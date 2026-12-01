@@ -686,6 +686,7 @@ export interface ClientLinkSummary {
   id: string; url: string; status: 'open' | 'paid' | 'revoked'; method: 'pix' | 'card' | null;
   checkout_state: string; total_cents: number; created_at: string; chosen_at: string | null;
   paid_at: string | null; revoked_at: string | null; client_name: string;
+  installments: number | null; installment_day: number | null; max_installments: number;
   items: Array<{ description: string; amountCents: number }>;
   events: ClientLinkEvent[];
 }
@@ -695,7 +696,8 @@ export const fetchClientLinkCandidates = (clientId: string) =>
     .then((d) => d.items);
 export const fetchClientLinks = () =>
   apiRequest<{ links: ClientLinkSummary[] }>('/admin/finance/client-links').then((d) => d.links);
-export const createClientLink = (clientId: string, items: string[]) =>
-  apiRequest<{ id: string; url: string }>('/admin/finance/client-links', { method: 'POST', body: { clientId, items } });
+export const createClientLink = (clientId: string, items: string[], maxInstallments: number) =>
+  apiRequest<{ id: string; url: string }>('/admin/finance/client-links', { method: 'POST',
+    body: { clientId, items, maxInstallments } });
 export const revokeClientLink = (id: string) =>
   apiRequest(`/admin/finance/client-links/${id}/revoke`, { method: 'POST' });

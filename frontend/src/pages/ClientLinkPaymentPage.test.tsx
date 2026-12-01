@@ -24,9 +24,23 @@ describe('página do link de cobrança do cliente', () => {
       <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('Hidrovap · Etapa 2')).toBeInTheDocument();
     expect(screen.getByText('Total').parentElement).toHaveTextContent(/390/);
-    fireEvent.click(screen.getByRole('button', { name: 'Pagar com Pix' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pix à vista' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/finance/client-links/abc/choose'),
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ method: 'pix' }) })));
     expect(await screen.findByRole('button', { name: /Copiar código Pix/ })).toBeInTheDocument();
+  });
+
+  it('Pix parcelado: mostra as parcelas, o Pix da que está pronta e quando sai o das próximas', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+      ...link, method: 'pix', plan: { installments: 2, day: 10 }, schedule: [
+        { description: 'Hidrovap · Parcela 1/2', dueDate: '2026-12-10', amountCents: 19500, paid: false,
+          pix: { paymentUrl: 'https://asaas.test/i/1', pixPayload: '000201' }, pixFrom: '2026-12-03' },
+        { description: 'Hidrovap · Parcela 2/2', dueDate: '2027-01-10', amountCents: 19500, paid: false, pix: null, pixFrom: '2027-01-03' },
+      ] })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('Seus pagamentos')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copiar código Pix/ })).toBeInTheDocument();
+    expect(screen.getByText(/Pix disponível a partir de 03\/01\/2027/)).toBeInTheDocument();
   });
 });

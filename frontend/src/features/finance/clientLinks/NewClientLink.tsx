@@ -20,6 +20,7 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
   const [candidates, setCandidates] = useState<finance.ClientLinkCandidate[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [maxInstallments, setMaxInstallments] = useState(6);
 
   useEffect(() => { fetchClients().then(setClients).catch(() => {}); }, []);
   useEffect(() => {
@@ -45,7 +46,7 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
   const generate = async () => {
     setBusy(true);
     try {
-      const link = await finance.createClientLink(clientId, [...selected]);
+      const link = await finance.createClientLink(clientId, [...selected], maxInstallments);
       onCreated(link.url);
     } catch (error) {
       toast('error', ERRORS[error instanceof Error ? error.message : ''] ?? 'Não foi possível gerar o link.');
@@ -73,6 +74,14 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
             {item.toCreate ? ' · será lançada em aberto ao gerar o link' : ''}</small></span>
       </label>)}
     </fieldset>)}
+
+    <label className="panel-field" style={{ maxWidth: 320 }}>Pix parcelado: até quantas vezes?
+      <select className="panel-select" value={maxInstallments} onChange={(e) => setMaxInstallments(Number(e.target.value))}>
+        <option value={1}>Sem parcelamento</option>
+        {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>Até {n}x</option>)}
+      </select>
+      <small style={{ color: 'var(--panel-text-dim)' }}>Só vale quando todos os itens são etapas do mesmo projeto. O cliente escolhe as parcelas e o dia (5, 10, 15 ou 20).</small>
+    </label>
 
     <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
       <strong>{selected.size} item(ns) · {formatCurrencyFromCents(total)}</strong>

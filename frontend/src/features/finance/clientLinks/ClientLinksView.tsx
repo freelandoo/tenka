@@ -13,7 +13,11 @@ function eventLabel(event: finance.ClientLinkEvent): string {
   switch (event.kind) {
     case 'created': return `Criado com ${detail.items} item(ns)`;
     case 'opened': return 'Cliente abriu o link';
-    case 'chosen': return `Escolheu ${detail.method === 'pix' ? 'Pix' : 'cartão'}`;
+    case 'chosen': return detail.installments
+      ? `Escolheu Pix em ${detail.installments}x, todo dia ${detail.day} (1ª em ${String(detail.firstDue).split('-').reverse().join('/')})`
+      : `Escolheu ${detail.method === 'pix' ? 'Pix' : 'cartão'}`;
+    case 'installment_pix_ready': return `Pix gerado: ${String(detail.description)}`;
+    case 'installment_paid': return `Pago: ${String(detail.description)}`;
     case 'pix_ready': return 'Pix gerado no Asaas';
     case 'paid': return `Pago${detail.method === 'card' && detail.installments ? ` no cartão em ${detail.installments}x` : ''}`;
     case 'revoked': return 'Revogado';
@@ -75,7 +79,8 @@ export function ClientLinksView() {
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <strong>{formatCurrencyFromCents(Number(link.total_cents))}</strong>
                 <span className={`finance-badge finance-badge--${link.status === 'paid' ? 'received' : link.status === 'revoked' ? 'cancelled' : 'pending'}`}>
-                  {STATUS[link.status]}{link.method ? ` · ${METHOD[link.method]}` : ''}</span>
+                  {STATUS[link.status]}{link.method ? ` · ${METHOD[link.method]}` : ''}
+                  {link.installments ? ` ${link.installments}x · dia ${link.installment_day}` : ''}</span>
               </span>
             </header>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

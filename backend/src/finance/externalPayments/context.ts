@@ -34,6 +34,8 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
        from public.project_payments pp join public.projects p on p.id = pp.project_id
       where p.client_id = $1 and (pp.status in ('pending','overdue')
         or (pp.status = 'cancelled' and p.archived_at is null
+            -- Etapa trocada por parcelas do Pix parcelado não é pagamento pendente.
+            and pp.provider_status is distinct from 'REPLACED_BY_INSTALLMENTS'
             and ($2::date is null or coalesce(pp.due_date, pp.updated_at::date) >= $2::date - 180)))
       order by pp.due_date nulls last`, [clientId, date, paymentId]),
     db.query(`select sp.id, sp.project_id, p.name as project_name, sp.competence::text as competence,

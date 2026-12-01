@@ -34,7 +34,7 @@ async function createPendingRow(db: Db, key: string): Promise<string> {
  * Gera o link com as cobranças escolhidas de um cliente. Só entra o que está
  * disponível agora (nenhum provedor cobrando, fora de outro link aberto).
  */
-export async function createClientLink(db: Db, clientId: string, keys: string[], userId: string | null) {
+export async function createClientLink(db: Db, clientId: string, keys: string[], userId: string | null, maxInstallments = 6) {
   // Serializa a criação por cliente: duas abas não colocam o mesmo item em dois links.
   const client = await db.query('select id from public.clients where id = $1 and archived_at is null for update', [clientId]);
   if (!client.rows[0]) throw new ClientLinkError('cliente-inexistente');
@@ -43,8 +43,9 @@ export async function createClientLink(db: Db, clientId: string, keys: string[],
   if (chosen.some((c) => !c)) throw new ClientLinkError('itens-indisponiveis');
   const total = chosen.reduce((sum, c) => sum + c!.amountCents, 0);
   const { rows } = await db.query<{ id: string; token: string }>(
-    `insert into public.finance_client_links (client_id, total_cents, created_by) values ($1, $2, $3) returning id, token`,
-    [clientId, total, userId]);
+    `insert into public.finance_client_links (client_id, total_cents, created_by, max_installments)
+     values ($1, $2, $3, $4) returning id, token`,
+    [clientId, total, userId, maxInstallments]);
   const link = rows[0]!;
   for (const item of chosen) {
     const c = item!;
@@ -65,14 +66,37 @@ export async function createClientLink(db: Db, clientId: string, keys: string[],
 
 /** Revoga o link; Pix já gerado no Asaas não pode ser desfeito daqui. */
 export async function revokeClientLink(db: Db, linkId: string, userId: string | null) {
-  const { rows } = await db.query<{ status: string; method: string | null; billing_batch_id: string | null }>(
-    'select status, method, billing_batch_id from public.finance_client_links where id = $1 for update', [linkId]);
+  const { rows } = await db.query<{ status: string; method: string | null; billing_batch_id: string | null; open_pix: boolean }>(
+    `select l.status, l.method, l.billing_batch_id,
+            exists (select 1 from public.finance_client_link_items i join public.project_payments pp on pp.id = i.project_payment_id
+                     where i.link_id = l.id and pp.asaas_payment_id is not null and pp.status in ('pending','overdue')) as open_pix
+       from public.finance_client_links l where l.id = $1 for update of l`, [linkId]);
   const link = rows[0];
   if (!link) throw new ClientLinkError('link-inexistente');
   if (link.status !== 'open') throw new ClientLinkError('link-encerrado');
-  if (link.method === 'pix' && link.billing_batch_id) throw new ClientLinkError('pix-ja-gerado');
+  // Pix já gerado no Asaas (à vista ou de uma parcela) segue cobrando: não dá para revogar por aqui.
+  if (link.method === 'pix' && (link.billing_batch_id || link.open_pix)) throw new ClientLinkError('pix-ja-gerado');
   await db.query(`update public.finance_client_links set status = 'revoked', revoked_at = now() where id = $1`, [linkId]);
   await logEvent(db, linkId, 'revoked', { by: userId });
+}
+
+/** Pix parcelado: registra na linha do tempo cada Pix de parcela gerado e cada parcela paga. */
+async function logInstallmentEvents(db: Db, linkId: string) {
+  const { rows } = await db.query<{ item_id: string; description: string; ready: boolean; paid: boolean;
+    has_ready: boolean; has_paid: boolean }>(
+    `select i.id as item_id, i.description, pp.payment_url <> '' or pp.pix_payload <> '' as ready, pp.status = 'paid' as paid,
+            exists (select 1 from public.finance_client_link_events e where e.link_id = i.link_id
+                     and e.kind = 'installment_pix_ready' and e.detail->>'itemId' = i.id::text) as has_ready,
+            exists (select 1 from public.finance_client_link_events e where e.link_id = i.link_id
+                     and e.kind = 'installment_paid' and e.detail->>'itemId' = i.id::text) as has_paid
+       from public.finance_client_link_items i
+       join public.finance_client_links l on l.id = i.link_id and l.installments is not null
+       join public.project_payments pp on pp.id = i.project_payment_id
+      where i.link_id = $1`, [linkId]);
+  for (const row of rows) {
+    if (row.ready && !row.has_ready && !row.paid) await logEvent(db, linkId, 'installment_pix_ready', { itemId: row.item_id, description: row.description });
+    if (row.paid && !row.has_paid) await logEvent(db, linkId, 'installment_paid', { itemId: row.item_id, description: row.description });
+  }
 }
 
 /**
@@ -93,6 +117,7 @@ export async function refreshClientLink(db: Db, linkId: string) {
        from public.finance_client_links l where l.id = $1`, [linkId, PAID_SUBSCRIPTION]);
   const link = rows[0];
   if (!link || link.status !== 'open') return;
+  await logInstallmentEvents(db, linkId);
   if (link.method === 'pix' && link.pix_ready && !link.has_pix_event) {
     await db.query(`update public.finance_client_links set checkout_state = 'ready' where id = $1`, [linkId]);
     await logEvent(db, linkId, 'pix_ready');

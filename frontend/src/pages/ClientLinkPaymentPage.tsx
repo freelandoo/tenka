@@ -8,6 +8,9 @@ import '../tabloid/tabloid.css';
 import '../pricing/precos.css';
 import '../store/store.css';
 
+interface Pix { paymentUrl: string | null; pixPayload: string | null }
+interface Installment { number: number; dueDate: string; amountCents: number }
+
 /** Link de cobrança com várias cobranças do cliente (resposta de /finance/client-links/:token). */
 interface ClientLink {
   client: string;
@@ -16,9 +19,15 @@ interface ClientLink {
   status: 'open' | 'paid' | 'revoked';
   method: 'pix' | 'card' | null;
   checkoutState: 'open' | 'creating' | 'ready' | 'uncertain';
-  pix: { paymentUrl: string | null; pixPayload: string | null } | null;
+  pix: Pix | null;
   checkoutUrl: string | null;
   missing: Array<'email' | 'document'>;
+  /** Pix parcelado disponível (só etapas de um mesmo projeto). */
+  installments?: { max: number; days: number[] } | null;
+  /** Pix parcelado escolhido: as parcelas com vencimento e o Pix de cada uma. */
+  schedule?: Array<{ description: string; dueDate: string | null; amountCents: number; paid: boolean;
+    pix: Pix | null; pixFrom: string | null }> | null;
+  plan?: { installments: number; day: number } | null;
 }
 
 const MESSAGES: Record<string, string> = {
@@ -29,17 +38,31 @@ const MESSAGES: Record<string, string> = {
   'link-indisponivel': 'Este link não está mais disponível.',
   'checkout-incerto-revisao-necessaria': 'Estamos conferindo este pagamento. Fale com a equipe TENKA antes de tentar novamente.',
   'metodo-invalido': 'Confira o e-mail e o CPF/CNPJ informados.',
+  'parcelas-invalidas': 'Escolha um número de parcelas dentro do limite.',
 };
 
-async function request(token: string, init?: RequestInit): Promise<ClientLink> {
-  const response = await fetch(`${API_BASE_URL}/finance/client-links/${encodeURIComponent(token)}${init ? '/choose' : ''}`,
-    { cache: 'no-store', ...init, headers: init ? { 'Content-Type': 'application/json' } : undefined });
+const date = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}/finance/client-links/${path}`,
+    { cache: 'no-store', ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
   if (!response.ok) {
     const data = (await response.json().catch(() => ({}))) as { error?: string };
     throw new Error(response.status === 404 ? 'Link não encontrado.'
       : MESSAGES[data.error ?? ''] ?? 'Não foi possível preparar o pagamento. Tente novamente.');
   }
-  return response.json() as Promise<ClientLink>;
+  return response.json() as Promise<T>;
+}
+
+/** Copiar o código Pix e abrir o QR Code de uma cobrança. */
+function PixActions({ pix }: { pix: Pix }) {
+  const [copied, setCopied] = useState(false);
+  return <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+    {pix.pixPayload && <button className="tf-btn" type="button" onClick={() => {
+      void navigator.clipboard.writeText(pix.pixPayload!).then(() => setCopied(true));
+    }}>{copied ? 'Código Pix copiado' : 'Copiar código Pix (copia e cola)'}</button>}
+    {pix.paymentUrl && <a className="tf-btn" href={pix.paymentUrl} target="_blank" rel="noreferrer">Ver QR Code</a>}
+  </span>;
 }
 
 export default function ClientLinkPaymentPage() {
@@ -50,10 +73,13 @@ export default function ClientLinkPaymentPage() {
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [cpfCnpj, setCpfCnpj] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [count, setCount] = useState(2);
+  const [day, setDay] = useState(10);
+  const [preview, setPreview] = useState<Installment[] | null>(null);
 
   const refresh = useCallback(async () => {
-    try { setLink(await request(token)); setError(''); }
+    try { setLink(await call<ClientLink>(encodeURIComponent(token))); setError(''); }
     catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível abrir o link.'); }
   }, [token]);
 
@@ -64,34 +90,54 @@ export default function ClientLinkPaymentPage() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  const choose = async (method: 'pix' | 'card') => {
+  // Prévia do calendário a cada mudança de parcelas ou dia (mesma regra do servidor).
+  useEffect(() => {
+    if (!splitOpen) return;
+    call<{ schedule: Installment[] }>(`${encodeURIComponent(token)}/installments?count=${count}&day=${day}`)
+      .then((data) => setPreview(data.schedule)).catch(() => setPreview(null));
+  }, [splitOpen, count, day, token]);
+
+  const choose = async (method: 'pix' | 'card', plan?: { installments: number; day: number }) => {
     setBusy(true); setError('');
     try {
-      const next = await request(token, { method: 'POST', body: JSON.stringify({ method,
-        ...(email.trim() ? { email: email.trim() } : {}), ...(cpfCnpj.trim() ? { cpfCnpj: cpfCnpj.trim() } : {}) }) });
+      const next = await call<ClientLink>(`${encodeURIComponent(token)}/choose`, { method: 'POST', body: JSON.stringify({
+        method, ...plan, ...(email.trim() ? { email: email.trim() } : {}), ...(cpfCnpj.trim() ? { cpfCnpj: cpfCnpj.trim() } : {}) }) });
       setLink(next);
       if (method === 'card' && next.checkoutUrl) window.location.assign(next.checkoutUrl);
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível preparar o pagamento.'); }
     finally { setBusy(false); }
   };
 
+  const next = link?.schedule?.find((s) => !s.paid);
+
   return <div className="tf-root pc lj" data-division="tech">
     <TabloidHeader current="/loja" />
     <main className="lj-hero lj-order" style={{ maxWidth: 760, marginInline: 'auto' }}>
       <span className="tf-ribbon">Pagamento TENKA</span>
-      <h1 className="tf-display lj-order__title">{link?.status === 'paid' ? 'Pagamento confirmado.' : 'Suas cobranças'}</h1>
+      <h1 className="tf-display lj-order__title">{link?.status === 'paid' ? 'Pagamento confirmado.'
+        : link?.schedule ? 'Seus pagamentos' : 'Suas cobranças'}</h1>
       {!link && !error && <p className="lj-hero__lead">Carregando…</p>}
       {error && <p className="lj-hero__lead" role="alert">{error}</p>}
       {link && <>
-        <p className="lj-hero__lead">{link.client}</p>
-        <div className="lj-order__charges" style={{ padding: 24, display: 'grid', gap: 8 }}>
+        <p className="lj-hero__lead">{link.client}{link.plan ? ` · Pix em ${link.plan.installments}x, todo dia ${link.plan.day}` : ''}</p>
+
+        {link.schedule ? <div className="lj-order__charges" style={{ padding: 24, display: 'grid', gap: 14 }}>
+          {link.schedule.map((s) => <div key={s.description} style={{ display: 'grid', gap: 6,
+            opacity: s.paid ? 0.7 : 1, borderBottom: '1px solid currentColor', paddingBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+              <span>{s.description} · vence {date(s.dueDate)}</span><strong>R$ {formatCents(s.amountCents)}</strong>
+            </div>
+            {s.paid ? <small>Pago</small> : s.pix ? <PixActions pix={s.pix} />
+              : <small>Pix disponível a partir de {date(s.pixFrom)}{s === next ? ' · esta página avisa quando estiver pronto' : ''}</small>}
+          </div>)}
+        </div> : <div className="lj-order__charges" style={{ padding: 24, display: 'grid', gap: 8 }}>
           {link.items.map((item) => <div key={item.description} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
             <span>{item.description}{item.paid ? ' · pago' : ''}</span><strong>R$ {formatCents(item.amountCents)}</strong>
           </div>)}
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid currentColor', paddingTop: 8 }}>
             <strong>Total</strong><strong>R$ {formatCents(link.totalCents)}</strong>
           </div>
-        </div>
+        </div>}
 
         {link.status === 'paid' ? <p role="status">Recebemos a confirmação do pagamento. Obrigado!</p>
           : link.status === 'revoked' ? <p role="status">Este link não está mais disponível. Fale com a equipe TENKA.</p>
@@ -104,21 +150,42 @@ export default function ClientLinkPaymentPage() {
                   <input inputMode="numeric" value={cpfCnpj} onChange={(e) => setCpfCnpj(e.target.value)} /></label>}
               </div>}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('pix')}>Pagar com Pix</button>
-                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('card')}>Pagar com cartão de crédito</button>
+                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('pix')}>Pix à vista</button>
+                {link.installments && <button className="tf-btn" type="button" disabled={busy}
+                  onClick={() => setSplitOpen(!splitOpen)}>Pix parcelado</button>}
+                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('card')}>Cartão de crédito</button>
               </div>
               <small>No cartão você escolhe as parcelas no Mercado Pago; o parcelamento pode ter juros.</small>
+
+              {splitOpen && link.installments && <div className="lj-order__charges" style={{ padding: 20, display: 'grid', gap: 12 }}>
+                <label style={{ display: 'grid', gap: 4 }}>Quantas parcelas?
+                  <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+                    {Array.from({ length: link.installments.max - 1 }, (_, i) => i + 2)
+                      .map((n) => <option key={n} value={n}>{n}x de R$ {formatCents(Math.floor(link.totalCents / n))}</option>)}
+                  </select></label>
+                <div style={{ display: 'grid', gap: 6 }}>
+                  <span>Qual dia do mês para pagar?</span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {link.installments.days.map((d) => <button key={d} type="button" className="tf-btn"
+                      aria-pressed={day === d} style={{ opacity: day === d ? 1 : 0.55 }} onClick={() => setDay(d)}>Dia {d}</button>)}
+                  </div>
+                </div>
+                {preview && <ol style={{ margin: 0, paddingLeft: 20 }}>
+                  {preview.map((p) => <li key={p.number}>{date(p.dueDate)} · R$ {formatCents(p.amountCents)}</li>)}
+                </ol>}
+                <small>O Pix de cada parcela aparece nesta mesma página 7 dias antes do vencimento.</small>
+                <button className="tf-btn" type="button" disabled={busy || !preview}
+                  onClick={() => void choose('pix', { installments: count, day })}>Confirmar Pix em {count}x</button>
+              </div>}
             </div>
-              : link.method === 'pix' ? (link.pix ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
+              : link.method === 'pix' && !link.schedule ? (link.pix ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
                 <p>Pague o total com Pix. A confirmação aparece aqui automaticamente.</p>
-                {link.pix.pixPayload && <button className="tf-btn" type="button" onClick={() => {
-                  void navigator.clipboard.writeText(link.pix!.pixPayload!).then(() => setCopied(true));
-                }}>{copied ? 'Código Pix copiado' : 'Copiar código Pix (copia e cola)'}</button>}
-                {link.pix.paymentUrl && <a className="tf-btn" href={link.pix.paymentUrl} target="_blank" rel="noreferrer">Ver QR Code do Pix</a>}
+                <PixActions pix={link.pix} />
               </div> : <p role="status" style={{ marginTop: 24 }}>Gerando seu Pix. Esta página atualiza automaticamente.</p>)
-                : link.checkoutUrl ? <a className="tf-btn" style={{ marginTop: 24 }} href={link.checkoutUrl} rel="noreferrer">Continuar para o cartão</a>
+                : link.method === 'card' ? (link.checkoutUrl
+                  ? <a className="tf-btn" style={{ marginTop: 24 }} href={link.checkoutUrl} rel="noreferrer">Continuar para o cartão</a>
                   : <p role="status" style={{ marginTop: 24 }}>{link.checkoutState === 'uncertain'
-                    ? MESSAGES['checkout-incerto-revisao-necessaria'] : 'Preparando o pagamento com cartão…'}</p>}
+                    ? MESSAGES['checkout-incerto-revisao-necessaria'] : 'Preparando o pagamento com cartão…'}</p>) : null}
       </>}
     </main>
   </div>;

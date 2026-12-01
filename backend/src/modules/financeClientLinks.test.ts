@@ -25,7 +25,7 @@ vi.mock('../payments/mercadopago', async () => {
 });
 
 import { financeClientLinkRoutes } from './financeClientLinks';
-import { applyMpClientLinkPayment } from '../finance/clientLinks';
+import { applyMpClientLinkPayment, issueDueClientLinkInstallments } from '../finance/clientLinks';
 
 let app: ReturnType<typeof Fastify>;
 let clientId: string;
@@ -159,5 +159,51 @@ describe('link de cobrança do cliente', () => {
       `select count(*)::int as total from finance_client_link_events where kind = 'review' and link_id in ($1, $2)`,
       [created.json().id, second.json().id]);
     expect(reviews.rows[0]!.total).toBe(2);
+  });
+
+  it('Pix parcelado: troca as etapas por parcelas com datas e gera o Pix da que vence em 7 dias', async () => {
+    const extra = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
+       values ($1,'Etapa 3',3000,'pending',3,null,'local') returning id`, [projectId]);
+    const created = await app.inject({ method: 'POST', url: '/admin/finance/client-links',
+      payload: { clientId, items: [`pp:${stageId}`, `pp:${extra.rows[0]!.id}`], maxInstallments: 3 } });
+    const token = tokenOf(created.json().url);
+    const view = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    expect(view.installments).toEqual({ max: 3, days: [5, 10, 15, 20] });
+    const preview = await app.inject({ url: `/finance/client-links/${token}/installments?count=3&day=10` });
+    expect(preview.json().schedule).toHaveLength(3);
+    const tooMany = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
+      payload: { method: 'pix', installments: 4, day: 10 } });
+    expect(tooMany.json().error).toBe('parcelas-invalidas');
+    const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
+      payload: { method: 'pix', installments: 3, day: 10 } });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    expect(chosen.json().schedule.map((s: { description: string }) => s.description)).toEqual(
+      ['Site · Parcela 1/3', 'Site · Parcela 2/3', 'Site · Parcela 3/3']);
+    const plan = await state.db.query<{ name: string; amount_cents: number; status: string }>(
+      `select name, amount_cents, status from project_payments where project_id = $1 and name like 'Parcela%' order by position`, [projectId]);
+    expect(plan.rows.map((r) => r.amount_cents)).toEqual([10000, 10000, 10000]);
+    const originals = await state.db.query<{ status: string; provider_status: string }>(
+      'select status, provider_status from project_payments where id = any($1::uuid[])', [[stageId, extra.rows[0]!.id]]);
+    expect(originals.rows.every((r) => r.status === 'cancelled' && r.provider_status === 'REPLACED_BY_INSTALLMENTS')).toBe(true);
+    await state.db.query(`update project_payments set due_date = current_date where project_id = $1 and name = 'Parcela 1/3'`, [projectId]);
+    expect(await issueDueClientLinkInstallments()).toBe(1);
+    const queued = await state.db.query<{ name: string; sync_status: string }>(
+      `select name, sync_status from project_payments where project_id = $1 and name like 'Parcela%' order by position`, [projectId]);
+    expect(queued.rows.map((r) => r.sync_status)).toEqual(['queued', 'local', 'local']);
+  });
+
+  it('parcelamento só de etapas do mesmo projeto', async () => {
+    const other = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Outro','2099-01-01',$1,1000) returning id`, [clientId]);
+    const otherStage = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,sync_status)
+       values ($1,'Única',1000,'pending',1,'local') returning id`, [other.rows[0]!.id]);
+    const created = await create([`pp:${stageId}`, `pp:${otherStage.rows[0]!.id}`]);
+    const token = tokenOf(created.json().url);
+    expect((await app.inject({ url: `/finance/client-links/${token}` })).json().installments).toBeNull();
+    const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
+      payload: { method: 'pix', installments: 2, day: 10 } });
+    expect(chosen.json().error).toBe('parcelamento-so-de-etapas-do-mesmo-projeto');
   });
 });

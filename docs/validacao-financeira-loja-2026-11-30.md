@@ -611,3 +611,26 @@ Fase 1 (no ar):
 - Código: `backend/src/finance/clientLinks/`, rotas em
   `backend/src/modules/financeClientLinks.ts`, tela em
   `frontend/src/features/finance/clientLinks/` e `pages/ClientLinkPaymentPage.tsx`.
+
+## Link de cobrança do cliente — fase 2 (Pix parcelado)
+
+- Ao gerar o link, a equipe define o máximo de parcelas no Pix (padrão 6x;
+  "sem parcelamento" desliga). Só vale quando todos os itens são etapas do
+  mesmo projeto.
+- O cliente escolhe a quantidade de parcelas e o dia (5, 10, 15 ou 20) e vê o
+  calendário antes de confirmar. A 1ª parcela vence no próximo dia escolhido
+  com pelo menos 3 dias de prazo; as seguintes, no mesmo dia dos meses
+  seguintes. O centavo que sobra da divisão vai na 1ª.
+- Ao confirmar, as etapas do link ficam canceladas como "substituídas pelo
+  parcelamento" (`REPLACED_BY_INSTALLMENTS`) e o projeto ganha "Parcela i/N"
+  com os vencimentos escolhidos. Nada pago é alterado.
+- O Pix de cada parcela é gerado no Asaas 7 dias antes do vencimento, pelo
+  mesmo fluxo de cobrança de etapa (QR na própria etapa), a cada ciclo do
+  worker. A página do cliente vira "Seus pagamentos" com as parcelas, o Pix
+  de cada uma quando pronto e a data em que o próximo fica disponível.
+- Linha do tempo: escolha (parcelas, dia, 1º vencimento), Pix de cada parcela
+  gerado, cada parcela paga e o link pago ao fim.
+- Revogar fica bloqueado enquanto houver Pix de parcela gerado e em aberto;
+  revogado antes disso, as parcelas continuam no projeto (o acordo vale).
+- Código: `backend/src/finance/clientLinks/installments.ts` (calendário puro
+  testado), migração 0068.

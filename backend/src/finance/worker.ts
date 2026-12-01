@@ -15,6 +15,7 @@ import {
 } from './hostingCheckout';
 import { loadActiveCardAuthorization } from './cardAuthorization';
 import { recordExternalAsaasPayment } from './externalPayments';
+import { issueDueClientLinkInstallments } from './clientLinks/installments';
 
 export interface Operation {
   id: string;
@@ -2435,6 +2436,8 @@ export async function runFinanceWorker(): Promise<void> {
       await finishOperation(operation);
     }
     await closeResolvedOperations();
+    // Pix das parcelas de links do cliente que vencem nos próximos 7 dias.
+    if (hasAsaas) await issueDueClientLinkInstallments().catch(() => 0);
     const pendingArchives = await getPool().query<{ id: string }>(
       `select id from public.projects
         where archive_requested_at is not null and archived_at is null

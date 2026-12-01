@@ -17,6 +17,8 @@ export const itemKey = z.string().regex(/^(pp|sp):[0-9a-f-]{36}$|^(sub|svc):[0-9
 export const createLinkBody = z.object({
   clientId: z.string().uuid(),
   items: z.array(itemKey).min(1).max(30),
+  /** Máximo de parcelas no Pix que o cliente pode escolher (1 = sem parcelamento). */
+  maxInstallments: z.number().int().min(1).max(12).default(6),
 });
 
 export interface Candidate {
