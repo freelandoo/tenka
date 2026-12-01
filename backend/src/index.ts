@@ -37,6 +37,7 @@ import { reminderRoutes } from './reminders/routes';
 import { reminderWorker } from './reminders/worker';
 import { personalReportRoutes } from './personalReports/routes';
 import { followupRoutes } from './followup/routes';
+import { collectionRoutes } from './collections/routes';
 import { groupLinkJob } from './whatsapp/groupLinks';
 import { personalReportWorker } from './personalReports/worker';
 
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
   await app.register(reminderRoutes);
   await app.register(personalReportRoutes);
   await app.register(followupRoutes);
+  await app.register(collectionRoutes);
   await app.register(meetingRoutes);
   await app.register(financeRoutes);
   await app.register(financeLedgerRoutes);

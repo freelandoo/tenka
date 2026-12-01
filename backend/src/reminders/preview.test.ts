@@ -15,7 +15,13 @@ describe('prévia diária', () => {
         create table project_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz, refunded_amount_cents bigint);
         create table subscription_payments (id int, status text, due_date date, payment_date date, amount_cents bigint, paid_at timestamptz, received_at timestamptz, refunded_amount_cents bigint);
         create table client_billing_batches (id int, status text, due_date date, payment_date date, amount_cents bigint, refunded_amount_cents bigint);
-        create table client_billing_batch_items (batch_id int, project_payment_id int, subscription_payment_id int, status text);
+        create table client_billing_batch_items (batch_id int, project_payment_id int, subscription_payment_id int, status text, kind text, amount_cents bigint);
+        create table projects (id int, client_id int, archived_at timestamptz);
+        create table project_subscriptions (project_id int, amount_cents bigint, status text, frequency text);
+        create table client_services (project_id int, amount_cents bigint, status text, frequency text);
+        insert into projects values (1, 1, null), (2, 2, null);
+        insert into project_subscriptions values (1, 10000, 'active', 'monthly'), (2, 5000, 'inactive', 'monthly');
+        insert into client_services values (1, 12000, 'active', 'annual'), (2, 9000, 'active', 'once');
         create table costs (id int, kind text, incurred_on date, ends_on date, active boolean, amount_cents bigint, created_at timestamptz);
         create table cost_occurrence_exceptions (cost_id int, competence date);
         create table store_orders (status text, paid_at timestamptz);
@@ -30,8 +36,8 @@ describe('prévia diária', () => {
           (1,'pending','2026-11-30',null,6000), (2,'overdue','2026-11-29',null,2000),
           (3,'received','2026-11-20','2026-11-30',5000), (4,'received','2026-11-20','2026-11-30',9000);
         insert into subscription_payments (id,status,due_date,payment_date,amount_cents,received_at) values (5,'legacy_paid','2026-11-20',null,200,'2026-11-30 12:00+00');
-        insert into client_billing_batch_items values (1,1,null,'active'), (1,null,1,'active'),
-          (2,3,null,'paid'), (2,null,3,'paid');
+        insert into client_billing_batch_items values (1,1,null,'active','project_payment',4000), (1,null,1,'active','subscription',6000),
+          (2,3,null,'paid','project_payment',3000), (2,null,3,'paid','subscription',5000);
         insert into costs values (1,'mensal','2026-10-01',null,true,1000,'2026-10-01 12:00+00'),
           (2,'unico','2026-11-30',null,true,500,'2026-11-30 12:00+00'),
           (3,'trimestral','2026-08-01',null,true,300,'2026-08-01 12:00+00');
@@ -53,6 +59,10 @@ describe('prévia diária', () => {
       expect(values).toMatchObject({
         planning_today: 1, execution_today: 1, overdue_planning: 1,
         due_today_cents: 13000, overdue_cents: 2000,
+        due_today_project_cents: 7000, due_today_subscription_cents: 6000,
+        overdue_project_cents: 0, overdue_subscription_cents: 2000,
+        // R$ 100/mês + domínio anual de R$ 120 (R$ 10/mês); inativa e avulso ficam fora.
+        recurring_mrr_cents: 11000, recurring_clients: 1,
         project_received_cents: 7100, subscription_received_cents: 9200,
         consolidated_received_cents: 8000, store_received_cents: 1234,
         costs_registered_today_cents: 500, monthly_projected_cents: 1500,
@@ -67,7 +77,7 @@ describe('prévia diária', () => {
   it('marca fonte indisponível sem inventar zero', async () => {
     const db = { query: async () => { throw new Error('offline'); } } as unknown as Pick<Pool, 'query'>;
     const snapshot = await collectReminderSnapshot(db, '2026-11-30', 'America/Sao_Paulo', ['receivables']);
-    expect(snapshot.indicators.map((item) => item.value)).toEqual([null, null]);
+    expect(snapshot.indicators.map((item) => item.value).every((value) => value === null)).toBe(true);
     expect(renderReminderPreview(snapshot)).toContain('indisponível');
   });
 

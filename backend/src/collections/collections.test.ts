@@ -1,0 +1,112 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import Fastify, { type FastifyRequest } from 'fastify';
+import { PGlite, type Extension } from '@electric-sql/pglite';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({ db: null as unknown as PGlite }));
+vi.mock('../db/pool', () => {
+  const db = { query: async (sql: string, args?: unknown[]) => {
+    const result = await state.db.query(sql, args);
+    return { ...result, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+  return { getPool: () => db,
+    withActor: async (_actor: unknown, fn: (client: typeof db) => Promise<unknown>) => fn(db) };
+});
+vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
+
+import { collectionRoutes } from './routes';
+import { messageFor, stageOf, whatsappNumber } from './messages';
+import { notificationChanges } from '../finance/asaasNotifications';
+
+describe('régua de cobrança', () => {
+  it('etapas: 7 dias antes, véspera, dia, 1 dia de atraso e depois uma por semana', () => {
+    expect([7, 3, 1, 0, -1, -6, -7, -13, -14].map(stageOf))
+      .toEqual(['d7', 'd7', 'd1', 'd0', 'late1', 'late1', 'late7', 'late7', 'late14']);
+  });
+
+  it('texto fixo por etapa, com um link só no fim quando todos usam o mesmo', () => {
+    const items = [
+      { description: 'Mensalidade · Site', amountCents: 10000, dueDate: '2026-12-01', url: 'https://t/pagar/a' },
+      { description: 'Domínio · Site', amountCents: 8000, dueDate: '2026-12-01', url: 'https://t/pagar/a' },
+    ];
+    expect(messageFor('Ana Souza', items, '2026-12-01')).toBe(['Olá, Ana! Tudo bem?', 'Hoje é o dia do pagamento:',
+      '• Mensalidade · Site — R$ 100,00', '• Domínio · Site — R$ 80,00', 'Total: R$ 180,00',
+      'Para pagar: https://t/pagar/a'].join('\n'));
+    expect(messageFor('Ana', items, '2026-11-30')).toContain('Amanhã (01/12) é o dia do pagamento:');
+    expect(messageFor('Ana', items, '2026-11-24')).toContain('vencimento em 01/12');
+    const late = messageFor('Ana', items, '2026-12-08');
+    expect(late).toContain('Consta 7 dias de atraso');
+    expect(late).toContain('Se já pagou');
+  });
+
+  it('número do WhatsApp com 55 e só recibo ligado no Asaas', () => {
+    expect(whatsappNumber('(11) 98888-7777')).toBe('5511988887777');
+    expect(whatsappNumber('')).toBeNull();
+    const base = { customer: 'c', emailEnabledForCustomer: true, smsEnabledForCustomer: true,
+      phoneCallEnabledForCustomer: false, whatsappEnabledForCustomer: false };
+    const changes = notificationChanges([
+      { ...base, id: '1', event: 'PAYMENT_CREATED', enabled: true },
+      { ...base, id: '2', event: 'PAYMENT_RECEIVED', enabled: true },
+      { ...base, id: '3', event: 'PAYMENT_OVERDUE', enabled: false },
+      { ...base, id: '4', event: 'PAYMENT_DUEDATE_WARNING', enabled: true },
+    ]);
+    expect(changes.map((c) => [c.id, c.enabled])).toEqual([['1', false], ['4', false]]);
+  });
+});
+
+describe('Atendimento → Cobranças', () => {
+  let app: ReturnType<typeof Fastify>;
+  let clientId: string;
+  let today: string;
+
+  beforeAll(async () => {
+    // @ts-ignore -- export map of PGlite is available at runtime.
+    const { pgcrypto } = (await import('@electric-sql/pglite/contrib/pgcrypto')) as { pgcrypto: Extension };
+    state.db = new PGlite({ extensions: { pgcrypto }, parsers: { 20: (v: string) => Number(v), 1082: (v: string) => v } });
+    const dir = resolve(__dirname, '../../migrations');
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
+      await state.db.exec(readFileSync(resolve(dir, file), 'utf8'));
+    }
+    const admin = await state.db.query<{ id: string }>(`insert into users (email, password_hash) values ('c@example.com', null) returning id`);
+    app = Fastify();
+    app.addHook('preHandler', async (req: FastifyRequest) => { req.userId = admin.rows[0]!.id; });
+    await app.register(collectionRoutes);
+    today = (await state.db.query<{ t: string }>("select timezone('America/Sao_Paulo', now())::date::text as t")).rows[0]!.t;
+    const client = await state.db.query<{ id: string }>(
+      `insert into clients(name, cpf_cnpj, phone) values ('Bruna Lima', '52998224725', '11988887777') returning id`);
+    clientId = client.rows[0]!.id;
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Loja','2099-01-01',$1,1000) returning id`, [clientId]);
+    // Etapa vencida há 1 dia sem link; outra que vence em 20 dias fica fora.
+    await state.db.query(`insert into project_payments (project_id, name, amount_cents, due_date, status, position)
+      values ($1, 'Entrada', 50000, $2::date - 1, 'pending', 0), ($1, 'Final', 50000, $2::date + 20, 'pending', 1)`,
+    [project.rows[0]!.id, today]);
+  }, 60_000);
+
+  afterAll(async () => { await app.close(); await state.db.close(); });
+
+  it('lista o cliente em atrasados, com a mensagem pronta, e some ao marcar enviado', async () => {
+    const res = await app.inject({ method: 'GET', url: '/admin/collections' });
+    expect(res.statusCode, res.body).toBe(200);
+    const [entry] = res.json().items;
+    expect(entry).toMatchObject({ clientId, bucket: 'atrasado', days: -1, stage: 'late1', sentAt: null,
+      needsLink: true, whatsapp: '5511988887777', totalCents: 50000 });
+    expect(entry.items).toHaveLength(1);
+    expect(entry.message).toContain('Consta 1 dia de atraso');
+
+    const sent = await app.inject({ method: 'POST', url: '/admin/collections/sent',
+      payload: { clientId, dueDate: entry.dueDate, stage: entry.stage } });
+    expect(sent.statusCode, sent.body).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(after.sentAt).not.toBeNull();
+  });
+
+  it('gera o link para os itens sem link e a mensagem passa a levá-lo', async () => {
+    const res = await app.inject({ method: 'POST', url: `/admin/collections/${clientId}/link` });
+    expect(res.statusCode, res.body).toBe(200);
+    const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(entry.needsLink).toBe(false);
+    expect(entry.message).toContain(`Para pagar: ${res.json().url}`);
+  });
+});

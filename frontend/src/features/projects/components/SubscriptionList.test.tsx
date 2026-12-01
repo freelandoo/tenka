@@ -27,9 +27,6 @@ vi.mock('../../finance/financeService', async (importOriginal) => ({
   createProjectCardAuthorizationLink: vi.fn(),
   configureProjectRecurringBilling: vi.fn(),
   setSubscriptionTracking: vi.fn(),
-  fetchMonthlyLinks: vi.fn(),
-  generateMonthlyLink: vi.fn(),
-  markClientLinkSent: vi.fn(),
 }));
 vi.mock('../../panel/ToastContext', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
@@ -44,8 +41,6 @@ const mockedFetchAuthorization = vi.mocked(financeService.fetchProjectCardAuthor
 const mockedCreateAuthorizationLink = vi.mocked(financeService.createProjectCardAuthorizationLink);
 const mockedConfigureRecurringBilling = vi.mocked(financeService.configureProjectRecurringBilling);
 const mockedTracking = vi.mocked(financeService.setSubscriptionTracking);
-const mockedMonthlyLinks = vi.mocked(financeService.fetchMonthlyLinks);
-const mockedGenerateLink = vi.mocked(financeService.generateMonthlyLink);
 /** Mensalidade cobrada pelo provedor: o clique no Ativa/Inativa abre a gestão dela. */
 const openManagement = (name: RegExp) => {
   mockedTracking.mockRejectedValue(new Error('mensalidade-gerenciada'));
@@ -153,7 +148,6 @@ function makeAuthorization(over: Partial<CardAuthorizationSummary> = {}): CardAu
 beforeEach(() => {
   vi.clearAllMocks();
   mockedFetchPayments.mockResolvedValue([]);
-  mockedMonthlyLinks.mockResolvedValue([]);
   mockedRegisterManual.mockResolvedValue({ paymentId: 'manual-payment-1' });
   mockedFetchFinance.mockResolvedValue(makeFinance(makeProject()));
   mockedSaveSubscription.mockResolvedValue({ subscriptionId: 'subscription-1', queued: true });
@@ -239,21 +233,6 @@ describe('SubscriptionList', () => {
       competence="2026-11" competenceLabel="Novembro de 2026" onChanged={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Pausar mensalidade de Enzo Cortes' })).toBeInTheDocument();
     expect(screen.getByText('Total ativo · 1 de 1')).toBeInTheDocument();
-  });
-
-  it('ativa: link do mês ao lado (copiar e abrir); sem link, o ícone gera na hora', async () => {
-    mockedMonthlyLinks.mockResolvedValue([{ project_id: 'a', id: 'l1', url: 'https://tenka.test/pagar/abc',
-      sent_at: null, opened: false, due_date: '2026-08-10' }]);
-    mockedGenerateLink.mockResolvedValue({ project_id: 'b', id: 'l2', url: 'https://tenka.test/pagar/def',
-      sent_at: null, opened: false, due_date: '2026-08-10' });
-    render(<SubscriptionList {...defaultProps} isAdmin onChanged={vi.fn()}
-      projects={[makeProject({ id: 'a', name: 'Alfa' }), makeProject({ id: 'b', name: 'Beta' })]} />);
-    expect(await screen.findByRole('link', { name: 'Abrir link do mês de Alfa' })).toHaveAttribute('href', 'https://tenka.test/pagar/abc');
-    expect(screen.getByRole('button', { name: 'Copiar link do mês de Alfa' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Gerenciar/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Gerar link do mês de Beta' }));
-    expect(await screen.findByRole('link', { name: 'Abrir link do mês de Beta' })).toBeInTheDocument();
-    expect(mockedGenerateLink).toHaveBeenCalledWith('b');
   });
 
   it('soma centavos como número mesmo se a API mandar string (bug do bigint)', () => {

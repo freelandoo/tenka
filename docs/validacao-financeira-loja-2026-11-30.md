@@ -683,3 +683,25 @@ Fase 1 (no ar):
   quando a mensalidade é cobrada pelo provedor (assinatura Asaas, cartão). Links
   abertos por projeto: `GET /projects/monthly-links`; gerar na hora:
   `POST /projects/:id/monthly-link` (devolve o aberto, se houver).
+
+## Atendimento → Cobranças (régua manual)
+
+- Nova aba **Atendimento → Cobranças** (admin): uma linha por cliente com tudo
+  que vence em até 7 dias ou já venceu (etapas de projeto, mensalidades,
+  serviços e cobranças consolidadas). Cartão com cobrança automática só entra
+  depois de vencer. Ordem: Atrasados, Vence hoje, Vence amanhã, Próximos 7 dias.
+- **Régua** (`backend/src/collections/messages.ts`): 7 dias antes, véspera,
+  dia, 1 dia de atraso e, a partir de 7 dias, uma por semana. Texto fixo por
+  etapa; a equipe ajusta no WhatsApp se quiser. Botões: Copiar mensagem, Abrir
+  no WhatsApp (wa.me com o texto), Marcar enviado (some até a próxima etapa,
+  `collection_contacts`, migração 0070) e Gerar link quando algum item não tem.
+- **Asaas**: lembretes ao cliente desligados, só o recibo (`PAYMENT_RECEIVED`)
+  fica. O worker configura cada cliente do Asaas uma vez, inclusive os que já
+  existiam (`asaas_customer_notifications`).
+- **Relatório das 8h** (só números): seção "Cobranças de clientes" com
+  quantos avisar por etapa e o link `?aba=cobrancas`; "A receber" separado em
+  projetos e mensalidades/serviços; nova "Recorrência atual" (mensalidades +
+  serviços convertidos para valor mensal e quantidade de clientes).
+- **Mensalidades** fica só com Ativa/Inativa. **Links de cobrança** (Financeiro)
+  sem "Marcar enviado": Abertos e Pagos/revogados, linha do tempo em destaque, e
+  "Novo link de cobrança" abre em modal escolhendo o cliente.

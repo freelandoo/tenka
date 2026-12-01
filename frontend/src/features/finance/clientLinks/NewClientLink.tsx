@@ -53,8 +53,9 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
     } finally { setBusy(false); }
   };
 
-  return <section className="cart-panel" style={{ display: 'grid', gap: 12 }}>
-    <h3 className="cart-panel__title">Novo link de cobrança</h3>
+  return <section style={{ display: 'grid', gap: 12, minWidth: 'min(560px, 86vw)' }}>
+    <h2 id="new-client-link-title" className="cart-panel__title">Novo link de cobrança</h2>
+    <p className="cart-panel__hint">Escolha o cliente e marque as cobranças: etapas, mensalidades e serviços de todos os projetos dele.</p>
     <label className="panel-field">Cliente
       <select className="panel-select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
         <option value="">Escolher…</option>

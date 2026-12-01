@@ -17,6 +17,7 @@ import { loadActiveCardAuthorization } from './cardAuthorization';
 import { recordExternalAsaasPayment } from './externalPayments';
 import { issueDueClientLinkInstallments } from './clientLinks/installments';
 import { ensureMonthlyClientLinks } from './clientLinks/monthly';
+import { ensureAsaasCustomerNotifications } from './asaasNotifications';
 
 export interface Operation {
   id: string;
@@ -2441,6 +2442,8 @@ export async function runFinanceWorker(): Promise<void> {
     await ensureMonthlyClientLinks().catch(() => 0);
     // Pix das parcelas de links do cliente que vencem nos próximos 7 dias.
     if (hasAsaas) await issueDueClientLinkInstallments().catch(() => 0);
+    // Lembretes ao cliente são da equipe; no Asaas só o recibo fica ligado.
+    if (hasAsaas) await ensureAsaasCustomerNotifications().catch(() => 0);
     const pendingArchives = await getPool().query<{ id: string }>(
       `select id from public.projects
         where archive_requested_at is not null and archived_at is null

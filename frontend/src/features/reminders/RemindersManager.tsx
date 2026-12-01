@@ -36,7 +36,7 @@ const days = [
 const sectionLabels: Record<Section, string> = {
   agenda: 'Agenda e pendências', receivables: 'A receber', receipts: 'Pagamentos recebidos',
   costs: 'Custos', store: 'Vitrine', sales: 'Vendas', followup: 'Acompanhamento de clientes',
-  billing_links: 'Links de cobrança para enviar', weekly_growth: 'Crescimento semanal',
+  billing_links: 'Cobranças de clientes (quantos avisar hoje)', weekly_growth: 'Crescimento semanal',
 };
 const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store', 'followup', 'billing_links'];
 const blank = (): ReminderForm => ({

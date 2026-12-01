@@ -3,6 +3,7 @@ import { formatCurrencyFromCents } from '../../panel/format';
 import { useToast } from '../../panel/ToastContext';
 import * as finance from '../financeService';
 import { NewClientLink } from './NewClientLink';
+import { PanelOverlay } from '../../panel/PanelOverlay';
 
 const STATUS = { open: 'Aberto', paid: 'Pago', revoked: 'Revogado' } as const;
 const METHOD = { pix: 'Pix', card: 'Cartão' } as const;
@@ -33,20 +34,13 @@ function eventLabel(event: finance.ClientLinkEvent): string {
 }
 
 type Link = finance.ClientLinkSummary;
-/** Seções da aba: o que fazer primeiro fica em cima. O envio ao cliente é manual. */
-const GROUPS: Array<[string, string, (link: Link, today: string) => boolean]> = [
-  ['Para enviar', 'Copie e mande ao cliente; depois marque como enviado.',
-    (l) => l.status === 'open' && !l.sent_at],
-  ['Cobrar de novo', 'Já enviados, com vencimento passado e sem pagamento.',
-    (l, today) => l.status === 'open' && Boolean(l.sent_at) && Boolean(l.due_date) && l.due_date! < today],
-  ['Aguardando pagamento', 'Enviados e ainda dentro do prazo.',
-    (l, today) => l.status === 'open' && Boolean(l.sent_at) && !(l.due_date && l.due_date < today)],
-  ['Encerrados', '', (l) => l.status !== 'open'],
-];
 
-/** Um link: cliente, total, situação e ações. */
-function LinkCard({ link, expanded, onExpand, onCopy, onSent, onRevoke }: {
-  link: Link; expanded: boolean; onExpand(): void; onCopy(): void; onSent(): void; onRevoke(): void;
+/**
+ * Um link: cliente, total, situação e o que o cliente fez. O aviso ao cliente
+ * é em Atendimento → Cobranças; aqui é acompanhar, copiar e revogar.
+ */
+function LinkCard({ link, expanded, onExpand, onCopy, onRevoke }: {
+  link: Link; expanded: boolean; onExpand(): void; onCopy(): void; onRevoke(): void;
 }) {
   const last = link.events.at(-1);
   return <section className="cart-panel" style={{ display: 'grid', gap: 8 }}>
@@ -55,7 +49,7 @@ function LinkCard({ link, expanded, onExpand, onCopy, onSent, onRevoke }: {
         <h3 className="cart-panel__title">{link.client_name}{link.auto ? ' · link do mês' : ''}</h3>
         <small>{link.items.length} item(ns)
           {link.due_date ? ` · vence ${link.due_date.split('-').reverse().join('/')}` : ''}
-          {link.sent_at ? ` · enviado ${when(link.sent_at)}` : ''}{link.opened ? ' · aberto pelo cliente' : ''}
+          {link.opened ? ' · aberto pelo cliente' : ''}
           {last ? ` · ${eventLabel(last)} (${when(last.at)})` : ''}</small>
       </div>
       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -66,19 +60,17 @@ function LinkCard({ link, expanded, onExpand, onCopy, onSent, onRevoke }: {
       </span>
     </header>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      <button type="button" className="panel-link" onClick={onExpand}>{expanded ? 'Ocultar detalhes' : 'Ver itens e linha do tempo'}</button>
+      <button type="button" className="panel-link" onClick={onExpand}>{expanded ? 'Ocultar linha do tempo' : 'Ver linha do tempo e itens'}</button>
       {link.status === 'open' && <button type="button" className="panel-link" onClick={onCopy}>Copiar link</button>}
-      {link.status === 'open' && <button type="button" className="panel-link" onClick={onSent}>
-        {link.sent_at ? 'Marcar enviado de novo' : 'Marcar enviado'}</button>}
       {link.status === 'open' && <button type="button" className="panel-link" onClick={onRevoke}>Revogar</button>}
     </div>
     {expanded && <div style={{ display: 'grid', gap: 8 }}>
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {link.items.map((item) => <li key={item.description}>{item.description} · {formatCurrencyFromCents(Number(item.amountCents))}</li>)}
-      </ul>
-      <ol style={{ margin: 0, paddingLeft: 18, color: 'var(--panel-text-dim)' }}>
+      <ol style={{ margin: 0, paddingLeft: 18 }}>
         {link.events.map((event, index) => <li key={index}>{when(event.at)} · {eventLabel(event)}</li>)}
       </ol>
+      <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--panel-text-dim)' }}>
+        {link.items.map((item) => <li key={item.description}>{item.description} · {formatCurrencyFromCents(Number(item.amountCents))}</li>)}
+      </ul>
     </div>}
   </section>;
 }
@@ -103,11 +95,6 @@ export function ClientLinksView() {
 
   const copy = (url: string) => void navigator.clipboard.writeText(url)
     .then(() => toast('success', 'Link copiado.')).catch(() => toast('error', 'Não foi possível copiar.'));
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-  const markSent = async (link: finance.ClientLinkSummary) => {
-    try { await finance.markClientLinkSent(link.id); toast('success', 'Marcado como enviado.'); load(); }
-    catch { toast('error', 'Não foi possível marcar.'); }
-  };
   const revoke = async (link: finance.ClientLinkSummary) => {
     if (!window.confirm(`Revogar o link de ${link.client_name}? As cobranças voltam a ficar livres.`)) return;
     try { await finance.revokeClientLink(link.id); toast('success', 'Link revogado.'); load(); }
@@ -117,31 +104,31 @@ export function ClientLinksView() {
     }
   };
 
+  const card = (link: Link) => <LinkCard key={link.id} link={link} expanded={open === link.id}
+    onExpand={() => setOpen(open === link.id ? null : link.id)} onCopy={() => copy(link.url)} onRevoke={() => void revoke(link)} />;
+  const active = (links ?? []).filter((link) => link.status === 'open');
+  const closed = (links ?? []).filter((link) => link.status !== 'open');
+
   return <div style={{ display: 'grid', gap: 14 }}>
-    {creating ? <NewClientLink onCancel={() => setCreating(false)} onCreated={(url) => {
-      setCreating(false); copy(url); load();
-    }} /> : <div>
+    <div>
       <button type="button" className="panel-btn" onClick={() => setCreating(true)}>Novo link de cobrança</button>
-      <p className="cart-panel__hint">Junte etapas, mensalidades e serviços de um cliente num link só. O cliente escolhe Pix ou cartão e você acompanha aqui.</p>
-    </div>}
+      <p className="cart-panel__hint">Junte etapas, mensalidades e serviços de um cliente num link só. O aviso ao cliente fica em Atendimento → Cobranças.</p>
+    </div>
+    {creating && <PanelOverlay variant="modal" labelledBy="new-client-link-title" onClose={() => setCreating(false)}>
+      <NewClientLink onCancel={() => setCreating(false)} onCreated={(url) => { setCreating(false); copy(url); load(); }} />
+    </PanelOverlay>}
 
     {!links ? <p className="cart-panel__hint">Carregando links…</p>
       : !links.length ? <p className="cart-panel__hint">Nenhum link gerado ainda.</p>
-        : GROUPS.map(([title, hint, test]) => {
-          const group = links.filter((link) => test(link, today));
-          if (!group.length) return null;
-          const closed = title === 'Encerrados';
-          const body = group.map((link) => <LinkCard key={link.id} link={link} expanded={open === link.id}
-            onExpand={() => setOpen(open === link.id ? null : link.id)} onCopy={() => copy(link.url)}
-            onSent={() => void markSent(link)} onRevoke={() => void revoke(link)} />);
-          return closed
-            ? <details key={title}><summary className="cart-panel__hint">{title} ({group.length})</summary>
-              <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>{body}</div></details>
-            : <div key={title} style={{ display: 'grid', gap: 10 }}>
-              <h3 className="cart-panel__title">{title} ({group.length})</h3>
-              <small className="cart-panel__hint">{hint}</small>
-              {body}
-            </div>;
-        })}
+        : <>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <h3 className="cart-panel__title">Abertos ({active.length})</h3>
+            {active.length ? active.map(card) : <small className="cart-panel__hint">Nenhum link aberto.</small>}
+          </div>
+          {closed.length > 0 && <details>
+            <summary className="cart-panel__hint">Pagos e revogados ({closed.length})</summary>
+            <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>{closed.map(card)}</div>
+          </details>}
+        </>}
   </div>;
 }

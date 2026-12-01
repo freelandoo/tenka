@@ -4,6 +4,7 @@ import type { ReminderIndicator, ReminderSection } from './contracts';
 import { receiptTotals } from './receipts';
 import { formatPhone } from '../whatsapp/phone';
 import { env } from '../env';
+import { listCollections } from '../collections/list';
 import { followupLines, followupLink, followupSummary, type FollowupSummary } from '../followup/followup';
 
 export interface ReminderSnapshot {
@@ -13,6 +14,10 @@ export interface ReminderSnapshot {
   indicators: ReminderIndicator[];
   sales?: { calls: string[] | null; contacts: string[] | null };
 }
+
+/** Divisor para levar o valor de uma frequência para valor por mês. */
+const PER_MONTH = (column: string) => `(case coalesce(${column}, 'monthly') when 'quarterly' then 3
+  when 'semiannual' then 6 when 'annual' then 12 else 1 end)`;
 
 const money = (cents: number) => new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: 'BRL',
@@ -46,7 +51,14 @@ const sectionMetrics: Record<ReminderSection, { source: ReminderIndicator['sourc
     ['overdue_planning', 'Planejamento anterior', 'count'],
   ] },
   receivables: { source: 'finance', keys: [
-    ['due_today_cents', 'A receber hoje', 'cents'], ['overdue_cents', 'Vencido e pendente', 'cents'],
+    ['due_today_cents', 'A receber hoje', 'cents'],
+    ['due_today_project_cents', 'Hoje · projetos', 'cents'],
+    ['due_today_subscription_cents', 'Hoje · mensalidades e serviços', 'cents'],
+    ['overdue_cents', 'Vencido e pendente', 'cents'],
+    ['overdue_project_cents', 'Vencido · projetos', 'cents'],
+    ['overdue_subscription_cents', 'Vencido · mensalidades e serviços', 'cents'],
+    ['recurring_mrr_cents', 'Recorrência mensal (mensalidades + serviços)', 'cents'],
+    ['recurring_clients', 'Clientes com recorrência', 'count'],
   ] },
   receipts: { source: 'finance', keys: [
     ['project_received_cents', 'Projetos pagos hoje', 'cents'],
@@ -69,9 +81,12 @@ const sectionMetrics: Record<ReminderSection, { source: ReminderIndicator['sourc
     ['followup_delivered_late', 'Entregues há 14+ dias sem contato', 'count'],
     ['followup_unlinked', 'Projetos sem conversa vinculada', 'count'],
   ] },
+  // Cobranças de clientes (Atendimento → Cobranças): quantos avisar hoje, por etapa.
   billing_links: { source: 'finance', keys: [
-    ['billing_links_to_send', 'Links de cobrança para enviar', 'count'],
-    ['billing_links_chase', 'Links vencidos sem pagamento (cobrar de novo)', 'count'],
+    ['collections_late', 'Atrasados para cobrar', 'count'],
+    ['collections_today', 'Vencem hoje', 'count'],
+    ['collections_tomorrow', 'Vencem amanhã', 'count'],
+    ['collections_week', 'Vencem em até 7 dias', 'count'],
   ] },
   weekly_growth: { source: 'finance', keys: [['weekly_growth_percent', 'Crescimento semanal', 'percent']] },
 };
@@ -94,29 +109,48 @@ export async function collectReminderSnapshot(
       return { source: 'dailies', values: rows[0]! };
     },
     receivables: async () => {
-      const { rows } = await db.query<{ due_today_cents: number; overdue_cents: number }>(
-        `with open_items as (
-           select b.due_date, b.amount_cents from public.client_billing_batches b
-            where b.status in ('queued','synced','overdue')
-           union all
-           select pp.due_date, pp.amount_cents from public.project_payments pp
-            where pp.status in ('pending','overdue') and pp.due_date is not null
-              and not exists (select 1 from public.client_billing_batch_items bi
-                join public.client_billing_batches b on b.id = bi.batch_id
-                where bi.project_payment_id = pp.id and bi.status = 'active'
-                  and b.status in ('queued','synced','overdue'))
-           union all
-           select sp.due_date, sp.amount_cents from public.subscription_payments sp
-            where sp.status in ('pending','overdue','dunning') and sp.due_date is not null
-              and not exists (select 1 from public.client_billing_batch_items bi
-                join public.client_billing_batches b on b.id = bi.batch_id
-                where bi.subscription_payment_id = sp.id and bi.status = 'active'
-                  and b.status in ('queued','synced','overdue'))
-         ) select
-           coalesce(sum(amount_cents) filter (where due_date = $1::date), 0)::bigint as due_today_cents,
-           coalesce(sum(amount_cents) filter (where due_date < $1::date), 0)::bigint as overdue_cents
-         from open_items`, [date]);
-      return { source: 'finance', values: rows[0]! };
+      const [open, recurring] = await Promise.all([
+        db.query<Record<string, number>>(
+          `with open_items as (
+             select b.due_date, bi.amount_cents, bi.kind from public.client_billing_batches b
+               join public.client_billing_batch_items bi on bi.batch_id = b.id and bi.status = 'active'
+              where b.status in ('queued','synced','overdue')
+             union all
+             select pp.due_date, pp.amount_cents, 'project_payment' from public.project_payments pp
+              where pp.status in ('pending','overdue') and pp.due_date is not null
+                and not exists (select 1 from public.client_billing_batch_items bi
+                  join public.client_billing_batches b on b.id = bi.batch_id
+                  where bi.project_payment_id = pp.id and bi.status = 'active'
+                    and b.status in ('queued','synced','overdue'))
+             union all
+             select sp.due_date, sp.amount_cents, 'subscription' from public.subscription_payments sp
+              where sp.status in ('pending','overdue','dunning') and sp.due_date is not null
+                and not exists (select 1 from public.client_billing_batch_items bi
+                  join public.client_billing_batches b on b.id = bi.batch_id
+                  where bi.subscription_payment_id = sp.id and bi.status = 'active'
+                    and b.status in ('queued','synced','overdue'))
+           ) select
+             coalesce(sum(amount_cents) filter (where due_date = $1::date), 0)::bigint as due_today_cents,
+             coalesce(sum(amount_cents) filter (where due_date = $1::date and kind = 'project_payment'), 0)::bigint as due_today_project_cents,
+             coalesce(sum(amount_cents) filter (where due_date = $1::date and kind = 'subscription'), 0)::bigint as due_today_subscription_cents,
+             coalesce(sum(amount_cents) filter (where due_date < $1::date), 0)::bigint as overdue_cents,
+             coalesce(sum(amount_cents) filter (where due_date < $1::date and kind = 'project_payment'), 0)::bigint as overdue_project_cents,
+             coalesce(sum(amount_cents) filter (where due_date < $1::date and kind = 'subscription'), 0)::bigint as overdue_subscription_cents
+           from open_items`, [date]),
+        // Recorrência atual: mensalidades e serviços ativos, convertidos para valor por mês.
+        db.query<Record<string, number>>(
+          `select coalesce(round(sum(monthly)), 0)::bigint as recurring_mrr_cents,
+                  count(distinct client_id)::int as recurring_clients
+             from (select p.client_id, ps.amount_cents::numeric / ${PER_MONTH('ps.frequency')} as monthly
+                     from public.project_subscriptions ps join public.projects p on p.id = ps.project_id
+                    where ps.status = 'active' and ps.amount_cents > 0 and p.archived_at is null
+                   union all
+                   select p.client_id, cs.amount_cents::numeric / ${PER_MONTH('cs.frequency')}
+                     from public.client_services cs join public.projects p on p.id = cs.project_id
+                    where cs.status = 'active' and cs.frequency <> 'once' and cs.amount_cents > 0
+                      and p.archived_at is null) r`),
+      ]);
+      return { source: 'finance', values: { ...open.rows[0]!, ...recurring.rows[0]! } };
     },
     receipts: async () => {
       const totals = await receiptTotals(db, date, nextDay(date), timeZone);
@@ -183,20 +217,12 @@ export async function collectReminderSnapshot(
         contacts: contactRows?.map((row) => formatPhone(row.phone)) ?? null,
       } };
     },
-    // Links de cobrança: o envio ao cliente é manual; o lembrete só diz quantos e onde estão.
+    // Cobranças de clientes: o envio é manual; o lembrete só diz quantos e onde estão.
     billing_links: async () => {
-      const { rows } = await db.query<{ to_send: number; chase: number }>(
-        `select count(*) filter (where l.sent_at is null)::int as to_send,
-                count(*) filter (where l.sent_at is not null and due.min_due < $1::date)::int as chase
-           from public.finance_client_links l
-           left join lateral (select min(coalesce(pp.due_date, sp.due_date)) as min_due
-             from public.finance_client_link_items i
-             left join public.project_payments pp on pp.id = i.project_payment_id
-             left join public.subscription_payments sp on sp.id = i.subscription_payment_id
-            where i.link_id = l.id) due on true
-          where l.status = 'open'`, [date]);
-      return { source: 'finance', values: {
-        billing_links_to_send: rows[0]!.to_send, billing_links_chase: rows[0]!.chase } };
+      const pending = (await listCollections(db, date)).filter((entry) => !entry.sentAt);
+      const count = (bucket: string) => pending.filter((entry) => entry.bucket === bucket).length;
+      return { source: 'finance', values: { collections_late: count('atrasado'), collections_today: count('hoje'),
+        collections_tomorrow: count('amanha'), collections_week: count('semana') } };
     },
     followup: async () => {
       const summary = await followupSummary(db, null, now);
@@ -225,13 +251,15 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
   const sections: string[] = [];
   for (const [title, keys] of [
     ['🗓️ Agenda', ['planning_today', 'execution_today', 'overdue_planning']],
-    ['💰 A receber', ['due_today_cents', 'overdue_cents']],
+    ['💰 A receber', ['due_today_cents', 'due_today_project_cents', 'due_today_subscription_cents',
+      'overdue_cents', 'overdue_project_cents', 'overdue_subscription_cents']],
+    ['🔁 Recorrência atual', ['recurring_mrr_cents', 'recurring_clients']],
     ['✅ Recebimentos', ['project_received_cents', 'subscription_received_cents', 'consolidated_received_cents', 'store_received_cents']],
     ['💸 Custos', ['costs_registered_today_cents', 'monthly_projected_cents']],
     ['🛒 Vitrine', ['orders_paid_today']],
     ['📞 Vendas', ['outgoing_calls_today', 'first_contacts_today']],
     ['🤝 Acompanhamento', ['followup_production', 'followup_delivered', 'followup_delivered_late', 'followup_unlinked']],
-    ['🔗 Links de cobrança', ['billing_links_to_send', 'billing_links_chase']],
+    ['📨 Cobranças de clientes', ['collections_late', 'collections_today', 'collections_tomorrow', 'collections_week']],
     ['📈 Semana', ['weekly_growth_percent']],
   ] as const) {
     const items = snapshot.indicators.filter((indicator) => (keys as readonly string[]).includes(indicator.key));
@@ -240,7 +268,7 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
       sections.push(`${title}\n${followupBody(items)}`);
       continue;
     }
-    if (title === '🔗 Links de cobrança') {
+    if (title === '📨 Cobranças de clientes') {
       sections.push(`${title}\n${billingLinksBody(items)}`);
       continue;
     }
@@ -256,19 +284,17 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
   return [header, ...sections].join('\n\n');
 }
 
-/** Links de cobrança: só as contagens e o link da aba; nomes e links ficam no painel. */
+/** Cobranças de clientes: só as contagens e o link da aba; nomes ficam no painel. */
 function billingLinksBody(items: ReminderIndicator[]): string {
-  const value = (key: string) => items.find((item) => item.key === key)?.value ?? null;
-  const toSend = value('billing_links_to_send');
-  const chase = value('billing_links_chase');
-  if (toSend === null || chase === null) return '• Indisponível';
+  if (items.some((item) => item.value === null)) return '• Indisponível';
+  const value = (key: string) => Number(items.find((item) => item.key === key)?.value ?? 0);
   const lines = [
-    ...(Number(toSend) > 0 ? [`• ${toSend} para enviar ao cliente`] : []),
-    ...(Number(chase) > 0 ? [`• ${chase} vencido(s) sem pagamento: cobrar de novo`] : []),
-  ];
-  if (!lines.length) return '• Nenhum link para enviar hoje.';
+    ['collections_late', 'atrasado(s) para cobrar'], ['collections_today', 'vence(m) hoje'],
+    ['collections_tomorrow', 'vence(m) amanhã'], ['collections_week', 'vence(m) em até 7 dias'],
+  ].filter(([key]) => value(key!) > 0).map(([key, label]) => `• ${value(key!)} ${label}`);
+  if (!lines.length) return '• Nenhuma cobrança para enviar hoje.';
   const base = env.panelUrl.replace(/\/+$/, '');
-  return lines.join('\n') + (/^https?:\/\//.test(base) ? `\nLista: ${base}/painel/admin/financeiro?aba=links` : '');
+  return lines.join('\n') + (/^https?:\/\//.test(base) ? `\nLista: ${base}/painel/atendimento?aba=cobrancas` : '');
 }
 
 /** Acompanhamento é resumido: só as linhas com ocorrência e o link da lista. */

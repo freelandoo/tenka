@@ -1,0 +1,67 @@
+/**
+ * Régua de cobrança (envio manual): em que etapa o cliente está e o texto fixo
+ * de cada etapa. A equipe copia ou abre no WhatsApp e ajusta lá se quiser.
+ */
+export type Bucket = 'atrasado' | 'hoje' | 'amanha' | 'semana';
+
+export interface CollectionItem {
+  description: string;
+  amountCents: number;
+  dueDate: string;
+  url: string | null;
+}
+
+/** Dias até o vencimento (negativo = atraso), datas AAAA-MM-DD. */
+export const daysUntil = (dueDate: string, today: string) =>
+  Math.round((Date.parse(dueDate) - Date.parse(today)) / 86_400_000);
+
+export function bucketOf(days: number): Bucket {
+  return days < 0 ? 'atrasado' : days === 0 ? 'hoje' : days === 1 ? 'amanha' : 'semana';
+}
+
+/**
+ * Etapa da régua: 7 dias antes, véspera, dia, 1 dia de atraso e, a partir de
+ * 7 dias de atraso, uma por semana. Marcado como enviado, o cliente só volta
+ * à lista na etapa seguinte.
+ */
+export function stageOf(days: number): string {
+  if (days >= 2) return 'd7';
+  if (days === 1) return 'd1';
+  if (days === 0) return 'd0';
+  if (days > -7) return 'late1';
+  return `late${Math.floor(-days / 7) * 7}`;
+}
+
+const money = (cents: number) =>
+  (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ');
+const dayMonth = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+export function messageFor(clientName: string, items: CollectionItem[], today: string): string {
+  const first = items.reduce((min, item) => (item.dueDate < min ? item.dueDate : min), items[0]!.dueDate);
+  const days = daysUntil(first, today);
+  const name = clientName.trim().split(/\s+/)[0] ?? '';
+  const header = days >= 2 ? `Passando para lembrar do pagamento com vencimento em ${dayMonth(first)}:`
+    : days === 1 ? `Amanhã (${dayMonth(first)}) é o dia do pagamento:`
+      : days === 0 ? 'Hoje é o dia do pagamento:'
+        : `Consta ${-days} ${days === -1 ? 'dia' : 'dias'} de atraso no pagamento (vencimento em ${dayMonth(first)}):`;
+  const urls = [...new Set(items.map((item) => item.url).filter(Boolean))];
+  // Um link para tudo vai no fim; links diferentes vão em cada item.
+  const lines = items.map((item) => `• ${item.description} — ${money(item.amountCents)}`
+    + (urls.length > 1 && item.url ? `\n  ${item.url}` : ''));
+  const total = items.reduce((sum, item) => sum + item.amountCents, 0);
+  return [
+    `Olá, ${name}! Tudo bem?`,
+    header,
+    ...lines,
+    ...(items.length > 1 ? [`Total: ${money(total)}`] : []),
+    ...(urls.length === 1 ? [`Para pagar: ${urls[0]}`] : []),
+    ...(days < 0 ? ['Se já pagou, pode desconsiderar esta mensagem.'] : []),
+  ].join('\n');
+}
+
+/** Número para o wa.me: só dígitos, com 55 quando vier sem o país. */
+export function whatsappNumber(phone: string | null): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '');
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+  return digits.length >= 12 ? digits : null;
+}
