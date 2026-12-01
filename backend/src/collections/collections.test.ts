@@ -161,4 +161,22 @@ describe('Atendimento → Cobranças', () => {
     expect(entry.needsLink).toBe(false);
     expect(entry.message).toContain(`Para pagar: ${res.json().url}`);
   });
+
+  it('histórico do cliente: cobranças por vencimento, canal, ordem e pagamento', async () => {
+    await state.db.query(`update project_payments set status = 'paid' where name = 'Parcela'`);
+    const res = await app.inject({ method: 'GET', url: `/admin/collections/${clientId}/history` });
+    expect(res.statusCode, res.body).toBe(200);
+    const history = res.json();
+    expect(history.clientName).toBe('Bruna Lima');
+    expect(history.summary).toMatchObject({ sent: 2, whatsapp: 1, manual: 1, awaiting: 0 });
+    expect(history.dues.map((d: { dueDate: string; paid: boolean; totalCents: number; sends: unknown[] }) =>
+      [d.paid, d.totalCents, d.sends.length])).toEqual([
+      [false, 50000, 1], [true, 30000, 1],
+    ]);
+    expect(history.dues[0].sends[0]).toMatchObject({ order: 1, stage: 'late1', via: 'manual' });
+    expect(history.dues[1].sends[0]).toMatchObject({ order: 1, via: 'whatsapp' });
+
+    const missing = await app.inject({ method: 'GET', url: '/admin/collections/00000000-0000-4000-8000-000000000000/history' });
+    expect(missing.statusCode).toBe(404);
+  });
 });

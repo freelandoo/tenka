@@ -1,6 +1,6 @@
 # Cobrança com vários itens, nota fiscal e e-mail
 
-Status: **proposta de processo** — nada disto está implementado ainda.
+Status: passo 1 implementado (histórico por cliente em Cobranças, lido de `collection_contacts`). Passos 2–5 pendentes.
 
 ## Objetivo
 

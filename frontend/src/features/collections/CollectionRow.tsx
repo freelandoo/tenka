@@ -10,12 +10,14 @@ const BAND: Record<Bucket, string> = { atrasado: 'critico', hoje: 'agora', amanh
  * Um cliente na lista: as cobranças separadas por mês de referência e
  * vencimento (para ficar claro do que é cada uma), total, situação e ações.
  */
-export function CollectionRow({ entry, today, busy, handlers, onPreview }: {
+export function CollectionRow({ entry, today, busy, handlers, onPreview, onHistory }: {
   entry: CollectionEntry; today: string; busy: boolean; handlers: CollectionHandlers; onPreview(): void;
+  onHistory(): void;
 }) {
   return <li className={`followup__row followup__row--${BAND[entry.bucket]}`}>
     <div className="followup__who">
-      <strong>{entry.clientName}</strong>
+      <button type="button" className="collection-client" onClick={onHistory}
+        title="Ver histórico de cobranças">{entry.clientName}</button>
       {entry.months.map((month) => <span key={`${month.period}|${month.dueDate}`} className="followup__project">
         <b>{month.label}</b> · {month.dueDate < today ? 'venceu' : 'vence'} {dayMonth(month.dueDate)}
         {' — '}{month.items.map((item) => `${item.description} (${formatCurrencyFromCents(item.amountCents)})`).join(', ')}

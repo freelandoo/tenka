@@ -55,3 +55,26 @@ export function whenLabel(entry: CollectionEntry): string {
   if (entry.days === 1) return 'Vence amanhã';
   return `Vence em ${entry.days} dias`;
 }
+
+/** Espelha backend/src/collections/history.ts. */
+export interface CollectionHistory {
+  clientName: string;
+  summary: { sent: number; whatsapp: number; manual: number; awaiting: number; lastSentAt: string | null };
+  dues: Array<{
+    dueDate: string; totalCents: number; paidCents: number; paid: boolean;
+    items: Array<{ description: string; amountCents: number; paid: boolean }>;
+    sends: Array<{ order: number; stage: string; via: 'whatsapp' | 'manual' | null; sentAt: string | null; openedAt: string | null }>;
+  }>;
+}
+
+export const fetchHistory = (clientId: string) =>
+  apiRequest<CollectionHistory>(`/admin/collections/${clientId}/history`);
+
+/** Etapa da régua em português (d7, d1, d0, late1, late7…). */
+export function stageLabel(stage: string): string {
+  if (stage === 'd7') return 'Até 7 dias antes';
+  if (stage === 'd1') return 'Véspera';
+  if (stage === 'd0') return 'No dia';
+  const late = Number(stage.replace('late', ''));
+  return `${late} ${late === 1 ? 'dia' : 'dias'} de atraso`;
+}

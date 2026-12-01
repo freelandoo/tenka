@@ -4,6 +4,7 @@ import { useToast } from '../panel/ToastContext';
 import type { CollectionHandlers } from './CollectionActions';
 import { CollectionRow } from './CollectionRow';
 import { MessagePreview } from './MessagePreview';
+import { HistoryDrawer } from './HistoryDrawer';
 import * as service from './collectionsService';
 import type { Bucket, CollectionEntry } from './collectionsService';
 
@@ -21,6 +22,7 @@ export function CollectionsView() {
   const [items, setItems] = useState<CollectionEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [historyOf, setHistoryOf] = useState<CollectionEntry | null>(null);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
   const load = useCallback(async () => {
@@ -52,7 +54,8 @@ export function CollectionsView() {
   const done = (items ?? []).filter((entry) => entry.sentAt);
   const previewing = items?.find((entry) => entry.clientId === preview) ?? null;
   const row = (entry: CollectionEntry) => <CollectionRow key={entry.clientId} entry={entry} today={today}
-    busy={busy === entry.clientId} handlers={handlers} onPreview={() => setPreview(entry.clientId)} />;
+    busy={busy === entry.clientId} handlers={handlers} onPreview={() => setPreview(entry.clientId)}
+    onHistory={() => setHistoryOf(entry)} />;
 
   return (
     <section className="leads followup" aria-label="Cobranças de clientes">
@@ -77,6 +80,8 @@ export function CollectionsView() {
       </details>}
       {previewing && <MessagePreview entry={previewing} busy={busy === previewing.clientId} handlers={handlers}
         onClose={() => setPreview(null)} />}
+      {historyOf && <HistoryDrawer clientId={historyOf.clientId} clientName={historyOf.clientName}
+        onClose={() => setHistoryOf(null)} />}
     </section>
   );
 }
