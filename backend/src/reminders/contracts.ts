@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const reminderSections = [
-  'agenda', 'receivables', 'receipts', 'costs', 'store', 'sales', 'followup', 'weekly_growth',
+  'agenda', 'receivables', 'receipts', 'costs', 'store', 'sales', 'followup', 'billing_links', 'weekly_growth',
 ] as const;
 export type ReminderSection = (typeof reminderSections)[number];
 

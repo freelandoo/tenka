@@ -16,6 +16,7 @@ import {
 import { loadActiveCardAuthorization } from './cardAuthorization';
 import { recordExternalAsaasPayment } from './externalPayments';
 import { issueDueClientLinkInstallments } from './clientLinks/installments';
+import { ensureMonthlyClientLinks } from './clientLinks/monthly';
 
 export interface Operation {
   id: string;
@@ -2436,6 +2437,8 @@ export async function runFinanceWorker(): Promise<void> {
       await finishOperation(operation);
     }
     await closeResolvedOperations();
+    // Link do mês das mensalidades/serviços só acompanhados (a equipe envia à mão).
+    await ensureMonthlyClientLinks().catch(() => 0);
     // Pix das parcelas de links do cliente que vencem nos próximos 7 dias.
     if (hasAsaas) await issueDueClientLinkInstallments().catch(() => 0);
     const pendingArchives = await getPool().query<{ id: string }>(

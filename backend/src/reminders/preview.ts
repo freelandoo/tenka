@@ -69,6 +69,10 @@ const sectionMetrics: Record<ReminderSection, { source: ReminderIndicator['sourc
     ['followup_delivered_late', 'Entregues há 14+ dias sem contato', 'count'],
     ['followup_unlinked', 'Projetos sem conversa vinculada', 'count'],
   ] },
+  billing_links: { source: 'finance', keys: [
+    ['billing_links_to_send', 'Links de cobrança para enviar', 'count'],
+    ['billing_links_chase', 'Links vencidos sem pagamento (cobrar de novo)', 'count'],
+  ] },
   weekly_growth: { source: 'finance', keys: [['weekly_growth_percent', 'Crescimento semanal', 'percent']] },
 };
 
@@ -179,6 +183,21 @@ export async function collectReminderSnapshot(
         contacts: contactRows?.map((row) => formatPhone(row.phone)) ?? null,
       } };
     },
+    // Links de cobrança: o envio ao cliente é manual; o lembrete só diz quantos e onde estão.
+    billing_links: async () => {
+      const { rows } = await db.query<{ to_send: number; chase: number }>(
+        `select count(*) filter (where l.sent_at is null)::int as to_send,
+                count(*) filter (where l.sent_at is not null and due.min_due < $1::date)::int as chase
+           from public.finance_client_links l
+           left join lateral (select min(coalesce(pp.due_date, sp.due_date)) as min_due
+             from public.finance_client_link_items i
+             left join public.project_payments pp on pp.id = i.project_payment_id
+             left join public.subscription_payments sp on sp.id = i.subscription_payment_id
+            where i.link_id = l.id) due on true
+          where l.status = 'open'`, [date]);
+      return { source: 'finance', values: {
+        billing_links_to_send: rows[0]!.to_send, billing_links_chase: rows[0]!.chase } };
+    },
     followup: async () => {
       const summary = await followupSummary(db, null, now);
       return { source: 'projects', values: {
@@ -212,12 +231,17 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
     ['🛒 Vitrine', ['orders_paid_today']],
     ['📞 Vendas', ['outgoing_calls_today', 'first_contacts_today']],
     ['🤝 Acompanhamento', ['followup_production', 'followup_delivered', 'followup_delivered_late', 'followup_unlinked']],
+    ['🔗 Links de cobrança', ['billing_links_to_send', 'billing_links_chase']],
     ['📈 Semana', ['weekly_growth_percent']],
   ] as const) {
     const items = snapshot.indicators.filter((indicator) => (keys as readonly string[]).includes(indicator.key));
     if (!items.length) continue;
     if (title === '🤝 Acompanhamento') {
       sections.push(`${title}\n${followupBody(items)}`);
+      continue;
+    }
+    if (title === '🔗 Links de cobrança') {
+      sections.push(`${title}\n${billingLinksBody(items)}`);
       continue;
     }
     let body = `${title}\n${items.map((item) => `• ${item.label}: ${item.value === null
@@ -230,6 +254,21 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
     sections.push(body);
   }
   return [header, ...sections].join('\n\n');
+}
+
+/** Links de cobrança: só as contagens e o link da aba; nomes e links ficam no painel. */
+function billingLinksBody(items: ReminderIndicator[]): string {
+  const value = (key: string) => items.find((item) => item.key === key)?.value ?? null;
+  const toSend = value('billing_links_to_send');
+  const chase = value('billing_links_chase');
+  if (toSend === null || chase === null) return '• Indisponível';
+  const lines = [
+    ...(Number(toSend) > 0 ? [`• ${toSend} para enviar ao cliente`] : []),
+    ...(Number(chase) > 0 ? [`• ${chase} vencido(s) sem pagamento: cobrar de novo`] : []),
+  ];
+  if (!lines.length) return '• Nenhum link para enviar hoje.';
+  const base = env.panelUrl.replace(/\/+$/, '');
+  return lines.join('\n') + (/^https?:\/\//.test(base) ? `\nLista: ${base}/painel/admin/financeiro?aba=links` : '');
 }
 
 /** Acompanhamento é resumido: só as linhas com ocorrência e o link da lista. */

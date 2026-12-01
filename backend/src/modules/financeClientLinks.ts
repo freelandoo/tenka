@@ -46,7 +46,12 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
     for (const link of open.rows) await refreshClientLink(getPool(), link.id);
     const { rows } = await getPool().query(
       `select l.id, l.token, l.status, l.method, l.checkout_state, l.total_cents, l.created_at, l.chosen_at, l.paid_at,
-              l.installments, l.installment_day, l.max_installments,
+              l.installments, l.installment_day, l.max_installments, l.auto, l.sent_at,
+              (select min(coalesce(pp.due_date, sp.due_date))::text from public.finance_client_link_items i
+                 left join public.project_payments pp on pp.id = i.project_payment_id
+                 left join public.subscription_payments sp on sp.id = i.subscription_payment_id
+                where i.link_id = l.id) as due_date,
+              exists (select 1 from public.finance_client_link_events e where e.link_id = l.id and e.kind = 'opened') as opened,
               l.revoked_at, c.name as client_name,
               coalesce((select json_agg(json_build_object('description', i.description, 'amountCents', i.amount_cents)
                  order by i.description) from public.finance_client_link_items i where i.link_id = l.id), '[]') as items,
@@ -55,6 +60,21 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
          from public.finance_client_links l join public.clients c on c.id = l.client_id
         order by l.created_at desc limit 200`);
     return { links: rows.map((row) => ({ ...row, url: `${SITE_URL}/pagar/${row.token}` })) };
+  });
+
+  /** Envio ao cliente é manual: a equipe marca quando mandou o link. */
+  app.post('/admin/finance/client-links/:id/sent', adminOnly, async (req, reply) => {
+    const id = uuid.safeParse((req.params as { id: string }).id);
+    if (!id.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const updated = await withActor(req.userId!, async (db) => {
+      const { rows } = await db.query<{ id: string }>(
+        `update public.finance_client_links set sent_at = now() where id = $1 and status = 'open' returning id`, [id.data]);
+      if (rows[0]) await db.query(`insert into public.finance_client_link_events (link_id, kind, detail)
+        values ($1, 'sent', jsonb_build_object('by', $2::text))`, [id.data, req.userId ?? null]);
+      return rows[0];
+    });
+    if (!updated) return reply.code(409).send({ error: 'link-encerrado' });
+    return { sent: true };
   });
 
   app.post('/admin/finance/client-links/:id/revoke', adminOnly, async (req, reply) => {

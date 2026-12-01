@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
 
-type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'weekly_growth';
+type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'billing_links' | 'weekly_growth';
 interface ReminderForm {
   name: string;
   cadence: 'daily' | 'weekly';
@@ -36,9 +36,9 @@ const days = [
 const sectionLabels: Record<Section, string> = {
   agenda: 'Agenda e pendências', receivables: 'A receber', receipts: 'Pagamentos recebidos',
   costs: 'Custos', store: 'Vitrine', sales: 'Vendas', followup: 'Acompanhamento de clientes',
-  weekly_growth: 'Crescimento semanal',
+  billing_links: 'Links de cobrança para enviar', weekly_growth: 'Crescimento semanal',
 };
-const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store', 'followup'];
+const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store', 'followup', 'billing_links'];
 const blank = (): ReminderForm => ({
   name: 'Resumo da manhã', cadence: 'daily', weekdays: [1, 2, 3, 4, 5],
   localTime: '08:00', timeZone: 'America/Sao_Paulo',

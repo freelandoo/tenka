@@ -56,10 +56,16 @@ describe('ativar mensalidade item a item, só acompanhamento', () => {
       'select status, tracking_only, first_due_date::text from project_subscriptions where project_id = $1', [projectId]);
     expect(sub.rows[0]).toMatchObject({ status: 'active', tracking_only: true });
     expect(sub.rows[0]!.first_due_date).not.toBeNull();
-    // Pode haver outros clientes de exemplo; o que importa é nada ser lançado para este projeto.
+    // Vence em até 7 dias: o link do mês já sai, com as cobranças lançadas nele (envio manual).
+    const count = async () => (await state.db.query<{ total: number }>(
+      'select count(*)::int as total from subscription_payments where project_id = $1', [projectId])).rows[0]!.total;
+    const link = await state.db.query<{ auto: boolean }>(
+      `select l.auto from finance_client_links l join projects p on p.client_id = l.client_id where p.id = $1`, [projectId]);
+    expect(link.rows).toEqual([{ auto: true }]);
+    const before = await count();
+    // Pode haver outros clientes de exemplo; o que importa é o agendador não lançar nada para este projeto.
     while (await scheduleMonthlyCharge()) { /* drena */ }
-    const payments = await state.db.query<{ total: number }>('select count(*)::int as total from subscription_payments where project_id = $1', [projectId]);
-    expect(payments.rows[0]!.total).toBe(0);
+    expect(await count()).toBe(before);
   });
 
   it('mensalidade cobrada pelo provedor segue pela gestão própria', async () => {

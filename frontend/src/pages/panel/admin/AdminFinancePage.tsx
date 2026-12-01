@@ -22,7 +22,9 @@ type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; foc
  */
 export default function AdminFinancePage() {
   const { status, projects, profiles, refresh } = useAdminBoardData();
-  const [tab, setTab] = useState<'payments' | 'history' | 'pending' | 'links'>('payments');
+  // O lembrete interno abre direto a aba de links (?aba=links).
+  const [tab, setTab] = useState<'payments' | 'history' | 'pending' | 'links'>(() =>
+    new URLSearchParams(window.location.search).get('aba') === 'links' ? 'links' : 'payments');
   const [pendingCount, setPendingCount] = useState(0);
   useEffect(() => {
     Promise.all([fetchExternalPayments(), fetchContactSuggestions()]).then(([external, contacts]) => setPendingCount(

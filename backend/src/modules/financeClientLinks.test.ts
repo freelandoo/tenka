@@ -26,7 +26,7 @@ vi.mock('../payments/mercadopago', async () => {
 });
 
 import { financeClientLinkRoutes } from './financeClientLinks';
-import { applyMpClientLinkPayment, issueDueClientLinkInstallments } from '../finance/clientLinks';
+import { applyMpClientLinkPayment, ensureClientMonthlyLink, issueDueClientLinkInstallments } from '../finance/clientLinks';
 
 let app: ReturnType<typeof Fastify>;
 let clientId: string;
@@ -240,5 +240,24 @@ describe('link de cobrança do cliente', () => {
     const svc = await state.db.query<{ tracking_only: boolean; billing_type: string }>(
       'select tracking_only, billing_type from client_services where id = $1', [service.rows[0]!.id]);
     expect(svc.rows[0]).toEqual({ tracking_only: false, billing_type: 'PIX' });
+  });
+
+  it('link do mês: junta mensalidade e serviço que vencem em 7 dias, uma vez só, e marca enviado', async () => {
+    await state.db.query(`update project_subscriptions set due_day = extract(day from current_date + 2)::int,
+      first_due_date = date_trunc('month', current_date) where id = $1`, [subscriptionId]);
+    await state.db.query(`insert into client_services (project_id, name, amount_cents, frequency, billing_type, due_day,
+      next_due_date, status, tracking_only) values ($1, 'Domínio', 8000, 'annual', 'PIX', 1, current_date + 5, 'active', true)`, [projectId]);
+    const linkId = await ensureClientMonthlyLink(state.db as never, clientId);
+    expect(linkId).not.toBeNull();
+    const items = await state.db.query<{ description: string }>(
+      'select description from finance_client_link_items where link_id = $1 order by description', [linkId]);
+    expect(items.rows.map((r) => r.description.split(' · ')[1]!.split(' ')[0])).toEqual(['Domínio', 'Hospedagem']);
+    expect(await ensureClientMonthlyLink(state.db as never, clientId)).toBeNull();
+    const sent = await app.inject({ method: 'POST', url: `/admin/finance/client-links/${linkId}/sent` });
+    expect(sent.statusCode, sent.body).toBe(200);
+    const list = (await app.inject({ url: '/admin/finance/client-links' })).json().links;
+    expect(list.find((l: { id: string }) => l.id === linkId)).toMatchObject({ auto: true, opened: false });
+    await app.inject({ method: 'POST', url: `/admin/finance/client-links/${linkId}/revoke` });
+    expect(await ensureClientMonthlyLink(state.db as never, clientId)).toBeNull();
   });
 });

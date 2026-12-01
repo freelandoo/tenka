@@ -195,11 +195,18 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
       `select sp.*,
               -- Nome do item para a composição do mês (mensalidade ou serviço recorrente).
               coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') as item_name,
-              cs.frequency as item_frequency
+              cs.frequency as item_frequency,
+              cl.id as client_link_id, cl.token as client_link_token, cl.status as client_link_status,
+              cl.sent_at as client_link_sent_at, cl.opened as client_link_opened
          from public.subscription_payments sp
          join public.projects p on p.id = sp.project_id
          left join public.client_services cs on cs.id = sp.client_service_id
          left join public.project_subscriptions ps on ps.id = sp.subscription_id
+         left join lateral (select l.id, l.token, l.status, l.sent_at,
+                exists (select 1 from public.finance_client_link_events e where e.link_id = l.id and e.kind = 'opened') as opened
+              from public.finance_client_link_items i join public.finance_client_links l on l.id = i.link_id
+             where i.subscription_payment_id = sp.id and l.status <> 'revoked'
+             order by l.created_at desc limit 1) cl on true
         where sp.competence = ($1 || '-01')::date
           and p.archived_at is null
           and ($3 or exists (select 1 from public.project_assignees a

@@ -26,9 +26,10 @@ export async function listCandidates(db: Db, clientId: string): Promise<Candidat
          left join public.project_subscriptions ps on ps.id = sp.subscription_id
         where p.client_id = $1 and p.archived_at is null and ${monthAvailable('null', 'null')}
         order by p.name, sp.competence`, [clientId]),
-    db.query<{ id: string; project_id: string; project_name: string; name: string; amount_cents: number; competence: string }>(
+    db.query<{ id: string; project_id: string; project_name: string; name: string; amount_cents: number; competence: string; due_date: string }>(
       `select ps.id, ps.project_id, p.name as project_name, coalesce(nullif(ps.service_name, ''), 'Mensalidade') as name,
-              ps.amount_cents, to_char(m, 'YYYY-MM') as competence
+              ps.amount_cents, to_char(m, 'YYYY-MM') as competence,
+              (m + (least(ps.due_day, extract(day from (m + interval '1 month - 1 day'))::int) - 1) * interval '1 day')::date::text as due_date
          from public.project_subscriptions ps join public.projects p on p.id = ps.project_id
          cross join generate_series(date_trunc('month', timezone('America/Sao_Paulo', now())),
            date_trunc('month', timezone('America/Sao_Paulo', now())) + interval '1 month', interval '1 month') m
@@ -55,7 +56,7 @@ export async function listCandidates(db: Db, clientId: string): Promise<Candidat
       amountCents: Number(r.amount_cents), dueDate: r.due_date, toCreate: false })),
     ...recurring.rows.map((r): Candidate => ({ key: `sub:${r.id}:${r.competence}`, projectId: r.project_id,
       projectName: r.project_name, kind: 'monthly', description: `${r.name} ${monthLabel(r.competence)}`,
-      amountCents: Number(r.amount_cents), dueDate: null, toCreate: true })),
+      amountCents: Number(r.amount_cents), dueDate: r.due_date, toCreate: true })),
     ...services.rows.map((r): Candidate => ({ key: `svc:${r.id}:${r.next_due_date.slice(0, 7)}`, projectId: r.project_id,
       projectName: r.project_name, kind: 'service', description: `${r.name} ${monthLabel(r.next_due_date.slice(0, 7))}`,
       amountCents: Number(r.amount_cents), dueDate: r.next_due_date, toCreate: true })),

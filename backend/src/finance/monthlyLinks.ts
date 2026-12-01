@@ -19,11 +19,11 @@ export async function createMonthlyTenkaLink(db: Db, projectId: string, userId: 
     id: string; service_name: string; amount_cents: number; due_day: number;
     next_due_date: string; frequency: string; tracking_only: boolean;
     first_due_date: string | null; status: string; asaas_subscription_id: string | null;
-    hosting_status: string; finalized_at: string | null; client_id: string | null;
+    hosting_status: string; finalized_at: string | null; project_status: string; client_id: string | null;
     archived_at: string | null; archive_requested_at: string | null;
   }>(`select ps.id, ps.service_name, ps.amount_cents, ps.due_day, ps.frequency, ps.tracking_only,
       ps.next_due_date::text, ps.first_due_date::text, ps.status,
-      ps.asaas_subscription_id, ps.hosting_status, p.finalized_at,
+      ps.asaas_subscription_id, ps.hosting_status, p.finalized_at, p.status as project_status,
       p.client_id, p.archived_at, p.archive_requested_at
     from public.projects p join public.project_subscriptions ps on ps.project_id = p.id
     where p.id = $1 for update of p, ps`, [projectId]);
@@ -32,7 +32,9 @@ export async function createMonthlyTenkaLink(db: Db, projectId: string, userId: 
   if (!row.client_id) return 'client';
   if (row.frequency !== 'monthly') return 'frequency';
   if (!row.service_name.trim()) return 'description';
-  if (!row.finalized_at && row.hosting_status !== 'legacy' && !opts.fromTracking) return 'delivery';
+  // Entregue: marca de entrega ou cartão na coluna "Finalizado" (arrastar o cartão não grava a marca).
+  const delivered = Boolean(row.finalized_at) || row.project_status === 'finalizado';
+  if (!delivered && row.hosting_status !== 'legacy' && !opts.fromTracking) return 'delivery';
   const trackedActive = Boolean(opts.fromTracking && row.tracking_only && row.status === 'active');
   if (row.archived_at || row.archive_requested_at || row.asaas_subscription_id
     || !(['inactive', 'draft'].includes(row.status) || trackedActive)) return 'unavailable';

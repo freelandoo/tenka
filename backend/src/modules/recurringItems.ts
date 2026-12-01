@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
 import { withActor } from '../db/pool';
+import { ensureClientMonthlyLink } from '../finance/clientLinks';
 
 /**
  * Ativar/pausar a mensalidade pela lista de Mensalidades, item a item, em modo
@@ -46,6 +47,13 @@ export async function recurringItemRoutes(app: FastifyInstance): Promise<void> {
       return 'ok' as const;
     });
     if (result !== 'ok') return reply.code(409).send({ error: result });
+    // Ativou com vencimento a menos de 7 dias: o link do mês já fica pronto para copiar.
+    if (body.data.active) {
+      await withActor(req.userId!, async (db) => {
+        const client = await db.query<{ client_id: string | null }>('select client_id from public.projects where id = $1', [id.data]);
+        if (client.rows[0]?.client_id) await ensureClientMonthlyLink(db, client.rows[0].client_id);
+      }).catch(() => undefined);
+    }
     return { active: body.data.active };
   });
 }

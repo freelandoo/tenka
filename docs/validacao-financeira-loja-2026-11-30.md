@@ -651,3 +651,28 @@ Fase 1 (no ar):
 - A criação do link de mensalidade virou função compartilhada
   (`backend/src/finance/monthlyLinks.ts`), usada pelo projeto e pelo link do
   cliente. Linha do tempo registra as escolhas.
+
+## Link do mês (envio manual) e "Ativar" direto
+
+- **Entregue** = projeto com `finalized_at` **ou** na coluna Finalizado. Antes,
+  6 projetos em Finalizado sem `finalized_at` travavam o link da mensalidade.
+  Nenhum dado foi reescrito; só a regra mudou.
+- **Ativar** em Mensalidades ativa direto como "só acompanhamento"; **Gerenciar**
+  abre as opções antigas (Pix pelo agendador, cartão, cobrança no Asaas).
+- **Link do mês**: 7 dias antes do vencimento o worker (a cada 10 min) junta num
+  link só a mensalidade e os serviços "só acompanhamento" do cliente
+  (`backend/src/finance/clientLinks/monthly.ts`). Ativar com vencimento em até
+  7 dias já gera na hora. Cada cobrança entra em no máximo um link automático
+  (`finance_auto_link_keys`, migração 0069); se a equipe revogar, o sistema não
+  gera outro sozinho.
+- **Envio ao cliente é manual** (sem disparo pelo Evolution). Em Mensalidades,
+  ao lado do item: **Link do mês** (copia) + situação (não enviado / enviado /
+  aberto pelo cliente) + **Marcar enviado**. A aba Links de cobrança separa
+  **Para enviar**, **Cobrar de novo** (enviado e vencido), **Aguardando
+  pagamento** e **Encerrados**.
+- **Lembrete interno diário**: nova seção "Links de cobrança para enviar" (só
+  contagens e o link `?aba=links`, sem nomes). Lembretes já existentes precisam
+  ligar a seção na configuração.
+- Testes: `financeClientLinks.test.ts` (link do mês uma vez só e marcar
+  enviado), `billingLinks.test.ts` (seção do lembrete), `recurringItems.test.ts`
+  (ativar gera o link e o agendador não lança nada).

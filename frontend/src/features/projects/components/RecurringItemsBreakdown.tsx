@@ -11,9 +11,9 @@ const FREQUENCY: Record<string, string> = {
  * recorrente com a situação neste mês e o próprio Ativar/Pausar, sem mexer nos
  * outros itens do projeto.
  */
-export function RecurringItemsBreakdown({ label, items, paymentStatus, isAdmin, busy, onToggle }: {
+export function RecurringItemsBreakdown({ label, items, paymentStatus, isAdmin, busy, onToggle, onManage }: {
   label: string; items: MonthItem[]; paymentStatus: Record<string, string>; isAdmin: boolean; busy: boolean;
-  onToggle(item: MonthItem): void;
+  onToggle(item: MonthItem): void; onManage?(): void;
 }) {
   return <ul className="fees__breakdown" aria-label={label}>
     {items.map((item) => {
@@ -32,6 +32,8 @@ export function RecurringItemsBreakdown({ label, items, paymentStatus, isAdmin, 
             className={`costs__toggle${item.active ? ' is-on' : ''}`} disabled={busy}
             aria-label={`${item.active ? 'Pausar' : 'Ativar'} ${item.name}`}
             onClick={() => onToggle(item)}>{item.active ? 'Ativa' : 'Inativa'}</button>}
+          {isAdmin && item.kind === 'monthly' && onManage && <button type="button" className="panel-link"
+            onClick={onManage}>Gerenciar</button>}
         </span>
       </li>;
     })}

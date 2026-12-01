@@ -311,6 +311,16 @@ export function SubscriptionList({
     }
   };
 
+  const markLinkSent = async (linkId: string) => {
+    try {
+      await financeService.markClientLinkSent(linkId);
+      toast('success', 'Marcado como enviado.');
+      await loadPayments();
+    } catch {
+      toast('error', 'Não foi possível marcar como enviado.');
+    }
+  };
+
   const createMonthlyLink = async () => {
     if (!manageProject) return;
     setManageBusy(true);
@@ -414,7 +424,8 @@ export function SubscriptionList({
       onChanged();
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      if (code === 'mensalidade-gerenciada') void openSubscriptionManagement(project);
+      // Cobrada pelo provedor ou ainda sem cadastro de mensalidade: segue pela gestão completa.
+      if (code === 'mensalidade-gerenciada' || code === 'sem-mensalidade') void openSubscriptionManagement(project);
       else if (code === 'descricao-obrigatoria') onEditSubscription?.(project);
       else toast('error', 'Não foi possível alterar este item.');
     } finally { setBusyPaymentId(null); }
@@ -612,6 +623,20 @@ export function SubscriptionList({
                     {paymentsLoading ? 'Consultando' : activeForMonth ? 'Não emitida' : 'Sem cobrança'}
                   </span>
                 </span>}
+                {/* Link do mês: o envio ao cliente é manual; aqui só copia e marca enviado. */}
+                {(() => {
+                  const linked = projectPayments.find((pay) => pay.client_link_token && pay.client_link_status === 'open');
+                  if (!linked) return null;
+                  return <span className="fees__billing-actions">
+                    <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+                      onClick={() => void copyLink(`${window.location.origin}/pagar/${linked.client_link_token}`)}>
+                      <Copy size={13} aria-hidden="true" /> Link do mês
+                    </button>
+                    <small>{linked.client_link_opened ? 'aberto pelo cliente' : linked.client_link_sent_at ? 'enviado' : 'não enviado'}</small>
+                    {!linked.client_link_sent_at && <button type="button" className="panel-link"
+                      onClick={() => void markLinkSent(linked.client_link_id!)}>Marcar enviado</button>}
+                  </span>;
+                })()}
                 {canRegisterManual && (
                   <button type="button" className="panel-iconbtn fees__billing-icon"
                     aria-label={`Registrar pagamento recebido — ${p.name}`}
@@ -630,15 +655,23 @@ export function SubscriptionList({
                   {items.filter((i) => i.active).length} de {items.length} ativos
                 </button>
               ) : isAdmin ? (
-                <button
-                  type="button"
-                  className={`costs__toggle fees__status-button${activeForMonth ? ' is-on' : ''}`}
-                  aria-label={`Gerenciar mensalidade ${activeForMonth ? 'ativa' : 'inativa'} de ${p.name}`}
-                  title={p.subscription_active && !activeForMonth ? 'Inativa nesta competência; a recorrência já está ativada para um mês posterior.' : undefined}
-                  onClick={() => void openSubscriptionManagement(p)}
-                >
-                  {activeForMonth ? 'Ativa' : 'Inativa'}
-                </button>
+                // Ativar/pausar direto (só acompanhamento); "Gerenciar" abre as demais opções
+                // (link com cartão automático, pausar no provedor, cancelar).
+                <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className={`costs__toggle fees__status-button${activeForMonth ? ' is-on' : ''}`}
+                    aria-label={`${activeForMonth ? 'Pausar' : 'Ativar'} mensalidade de ${p.name}`}
+                    title={p.subscription_active && !activeForMonth ? 'Inativa nesta competência; a recorrência já está ativada para um mês posterior.' : undefined}
+                    disabled={busyPaymentId === p.id}
+                    onClick={() => void (items[0] ? toggleRecurringItem(p, items[0]) : openSubscriptionManagement(p))}
+                  >
+                    {activeForMonth ? 'Ativa' : 'Inativa'}
+                  </button>
+                  <button type="button" className="panel-link"
+                    aria-label={`Gerenciar mensalidade ${activeForMonth ? 'ativa' : 'inativa'} de ${p.name}`}
+                    onClick={() => void openSubscriptionManagement(p)}>Gerenciar</button>
+                </span>
               ) : (
                 <span className={`costs__toggle${activeForMonth ? ' is-on' : ''}`}>
                   {activeForMonth ? 'Ativa' : 'Inativa'}
@@ -647,7 +680,8 @@ export function SubscriptionList({
               {items.length > 1 && expanded && (
                 <RecurringItemsBreakdown label={`Composição de ${p.name} em ${competenceLabel}`} items={items}
                   paymentStatus={PAYMENT_STATUS} isAdmin={isAdmin} busy={busyPaymentId === p.id}
-                  onToggle={(item) => void toggleRecurringItem(p, item)} />
+                  onToggle={(item) => void toggleRecurringItem(p, item)}
+                  onManage={() => void openSubscriptionManagement(p)} />
               )}
             </li>
           );
@@ -727,7 +761,7 @@ export function SubscriptionList({
                     Este cliente tem {unlinkedStore.length} assinatura(s) da Loja sem projeto vinculado.
                     Vincule cada uma na <Link to="/painel/admin/loja">Loja</Link> antes de gerar outra mensalidade.
                   </p>}
-                  {!manageProject.finalized_at && subscription.hosting_status !== 'legacy'
+                  {!manageProject.finalized_at && manageProject.status !== 'finalizado' && subscription.hosting_status !== 'legacy'
                     ? <p role="status">O link fica disponível depois da entrega do projeto.</p>
                     : subscription.status === 'cancelled' && !monthlyLink
                       ? <p role="status">Esta mensalidade foi cancelada. Uma nova contratação requer revisão do contrato.</p>
