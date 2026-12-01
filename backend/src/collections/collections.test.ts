@@ -16,7 +16,7 @@ vi.mock('../db/pool', () => {
 vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
 
 import { collectionRoutes } from './routes';
-import { messageFor, stageOf, whatsappNumber } from './messages';
+import { groupByMonth, messageFor, stageOf, whatsappNumber } from './messages';
 import { notificationChanges } from '../finance/asaasNotifications';
 
 describe('régua de cobrança', () => {
@@ -25,19 +25,29 @@ describe('régua de cobrança', () => {
       .toEqual(['d7', 'd7', 'd1', 'd0', 'late1', 'late1', 'late7', 'late7', 'late14']);
   });
 
-  it('texto fixo por etapa, com um link só no fim quando todos usam o mesmo', () => {
+  it('texto fixo por etapa, agrupado por mês, com um link só no fim quando todos usam o mesmo', () => {
     const items = [
-      { description: 'Mensalidade · Site', amountCents: 10000, dueDate: '2026-12-01', url: 'https://t/pagar/a' },
-      { description: 'Domínio · Site', amountCents: 8000, dueDate: '2026-12-01', url: 'https://t/pagar/a' },
+      { description: 'Mensalidade · Site', amountCents: 10000, dueDate: '2026-12-01', period: '2026-12', url: 'https://t/pagar/a' },
+      { description: 'Domínio · Site', amountCents: 8000, dueDate: '2026-12-01', period: '2026-12', url: 'https://t/pagar/a' },
     ];
     expect(messageFor('Ana Souza', items, '2026-12-01')).toBe(['Olá, Ana! Tudo bem?', 'Hoje é o dia do pagamento:',
+      '*Dezembro/2026* — vence em 01/12',
       '• Mensalidade · Site — R$ 100,00', '• Domínio · Site — R$ 80,00', 'Total: R$ 180,00',
       'Para pagar: https://t/pagar/a'].join('\n'));
-    expect(messageFor('Ana', items, '2026-11-30')).toContain('Amanhã (01/12) é o dia do pagamento:');
-    expect(messageFor('Ana', items, '2026-11-24')).toContain('vencimento em 01/12');
+    expect(messageFor('Ana', items, '2026-11-30')).toContain('Amanhã é o dia do pagamento:');
+    expect(messageFor('Ana', items, '2026-11-24')).toContain('lembrar do pagamento que está chegando');
     const late = messageFor('Ana', items, '2026-12-08');
-    expect(late).toContain('Consta 7 dias de atraso');
+    expect(late).toContain('Consta pagamento em atraso há 7 dias');
+    expect(late).toContain('*Dezembro/2026* — venceu em 01/12');
     expect(late).toContain('Se já pagou');
+  });
+
+  it('atraso de meses diferentes vira um bloco por mês, do mais antigo ao mais novo', () => {
+    const months = groupByMonth([
+      { description: 'Mensalidade · Site', amountCents: 10000, dueDate: '2026-10-10', period: '2026-10', url: null },
+      { description: 'Mensalidade · Site', amountCents: 10000, dueDate: '2026-09-10', period: '2026-09', url: null },
+    ]);
+    expect(months.map((m) => [m.label, m.dueDate])).toEqual([['Setembro/2026', '2026-09-10'], ['Outubro/2026', '2026-10-10']]);
   });
 
   it('número do WhatsApp com 55 e só recibo ligado no Asaas', () => {
@@ -93,12 +103,38 @@ describe('Atendimento → Cobranças', () => {
     expect(entry).toMatchObject({ clientId, bucket: 'atrasado', days: -1, stage: 'late1', sentAt: null,
       needsLink: true, whatsapp: '5511988887777', totalCents: 50000 });
     expect(entry.items).toHaveLength(1);
-    expect(entry.message).toContain('Consta 1 dia de atraso');
+    expect(entry.message).toContain('Consta pagamento em atraso há 1 dia');
+    expect(entry.months).toHaveLength(1);
 
     const sent = await app.inject({ method: 'POST', url: '/admin/collections/sent',
       payload: { clientId, dueDate: entry.dueDate, stage: entry.stage } });
     expect(sent.statusCode, sent.body).toBe(200);
     const after = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(after.sentAt).not.toBeNull();
+  });
+
+  it('abrir no WhatsApp: confirma sozinho quando o Evolution recebe a mensagem que saiu; "Não enviei" desfaz', async () => {
+    // Próxima etapa (outro vencimento) para não colidir com o marcado acima.
+    const project = await state.db.query<{ id: string }>('select id from projects where client_id = $1', [clientId]);
+    await state.db.query(`insert into project_payments (project_id, name, amount_cents, due_date, status, position)
+      values ($1, 'Parcela', 30000, $2::date - 3, 'pending', 2)`, [project.rows[0]!.id, today]);
+    const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(entry.sentAt).toBeNull();
+    const key = { clientId, dueDate: entry.dueDate, stage: entry.stage };
+
+    await app.inject({ method: 'POST', url: '/admin/collections/opened', payload: { ...key, open: false } });
+    await app.inject({ method: 'POST', url: '/admin/collections/opened', payload: key });
+    let after = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(after.openedAt).not.toBeNull();
+    expect(after.sentAt).toBeNull();
+
+    const instance = await state.db.query<{ id: string }>(`insert into wa_instances (evolution_instance) values ('tenka') returning id`);
+    const conversation = await state.db.query<{ id: string }>(`insert into wa_conversations (instance_id, remote_jid, phone)
+      values ($1, '5511988887777@s.whatsapp.net', '5511988887777') returning id`, [instance.rows[0]!.id]);
+    await state.db.query(`insert into wa_messages (conversation_id, direction, author, body, sent_at)
+      values ($1, 'out', 'agent', 'Olá, Bruna!', now() + interval '1 second')`, [conversation.rows[0]!.id]);
+    after = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(after).toMatchObject({ sentVia: 'whatsapp', openedAt: null });
     expect(after.sentAt).not.toBeNull();
   });
 

@@ -1,0 +1,44 @@
+import { Copy, Link2, MessageCircle } from 'lucide-react';
+import { whatsappUrl, type CollectionEntry } from './collectionsService';
+
+export interface CollectionHandlers {
+  onOpenWhatsapp(entry: CollectionEntry): void;
+  onCopy(entry: CollectionEntry): void;
+  onGenerateLink(entry: CollectionEntry): void;
+  onConfirm(entry: CollectionEntry, sent: boolean): void;
+}
+
+/**
+ * Ações de uma cobrança, iguais na linha e no modal da mensagem: "Abrir no
+ * WhatsApp" é a principal; copiar e gerar link são ícones. Depois do clique,
+ * se o Evolution não confirmar o envio, a equipe confirma (Enviei / Não enviei).
+ */
+export function CollectionActions({ entry, busy, handlers }: {
+  entry: CollectionEntry; busy: boolean; handlers: CollectionHandlers;
+}) {
+  const url = whatsappUrl(entry);
+  return <span className="followup__actions">
+    {entry.needsLink && <button type="button" className="panel-iconbtn" disabled={busy}
+      aria-label={`Gerar link de pagamento para ${entry.clientName}`} title="Gerar link de pagamento (há item sem link)"
+      onClick={() => handlers.onGenerateLink(entry)}>
+      <Link2 size={15} aria-hidden="true" />
+    </button>}
+    <button type="button" className="panel-iconbtn" aria-label={`Copiar mensagem para ${entry.clientName}`}
+      title="Copiar mensagem" onClick={() => handlers.onCopy(entry)}>
+      <Copy size={15} aria-hidden="true" />
+    </button>
+    {entry.openedAt && !entry.sentAt ? <span className="followup__actions" role="group" aria-label="Confirmar envio">
+      <small className="followup__when">O WhatsApp não confirmou. Enviou?</small>
+      <button type="button" className="panel-btn panel-btn--sm" disabled={busy}
+        onClick={() => handlers.onConfirm(entry, true)}>Enviei</button>
+      <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy}
+        onClick={() => handlers.onConfirm(entry, false)}>Não enviei</button>
+    </span> : !entry.sentAt && (url
+      ? <a className="panel-btn panel-btn--sm" href={url} target="_blank" rel="noreferrer"
+        onClick={() => handlers.onOpenWhatsapp(entry)}>
+        <MessageCircle size={14} aria-hidden="true" /> Abrir no WhatsApp
+      </a>
+      : <button type="button" className="panel-btn panel-btn--sm" disabled={busy} title="Cliente sem telefone no cadastro"
+        onClick={() => handlers.onConfirm(entry, true)}>Sem telefone · marcar enviado</button>)}
+  </span>;
+}

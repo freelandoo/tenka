@@ -705,3 +705,15 @@ Fase 1 (no ar):
 - **Mensalidades** fica só com Ativa/Inativa. **Links de cobrança** (Financeiro)
   sem "Marcar enviado": Abertos e Pagos/revogados, linha do tempo em destaque, e
   "Novo link de cobrança" abre em modal escolhendo o cliente.
+- **Usabilidade de Cobranças:** "Abrir no WhatsApp" é a ação principal; copiar,
+  gerar link e ver mensagem viraram ícones. A mensagem abre numa prévia em modal
+  com as mesmas ações. O clique registra `opened_at` (migração 0071); quando o
+  Evolution recebe a mensagem que saiu para o telefone do cliente depois do
+  clique (últimos 8 dígitos), o envio é confirmado sozinho (`sent_via =
+  whatsapp`). Sem essa confirmação, a linha pergunta **Enviei / Não enviei**.
+- Itens e mensagem agrupados por **mês de referência e vencimento**
+  ("Setembro/2026 — venceu em 10/09"), para cliente e equipe entenderem atrasos
+  longos.
+- Frontend em `features/collections/` (service, Row, Actions, MessagePreview,
+  View). Modal padrão ganhou `size="fluid"` (largura pelo conteúdo, sem rolagem
+  lateral), usado no novo link de cobrança e na prévia da mensagem.

@@ -110,11 +110,11 @@ export function ClientLinksView() {
   const closed = (links ?? []).filter((link) => link.status !== 'open');
 
   return <div style={{ display: 'grid', gap: 14 }}>
-    <div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 8 }}>
       <button type="button" className="panel-btn" onClick={() => setCreating(true)}>Novo link de cobrança</button>
-      <p className="cart-panel__hint">Junte etapas, mensalidades e serviços de um cliente num link só. O aviso ao cliente fica em Atendimento → Cobranças.</p>
+      <p className="cart-panel__hint" style={{ margin: 0, flex: '1 1 280px' }}>Junte etapas, mensalidades e serviços de um cliente num link só. O aviso ao cliente fica em Atendimento → Cobranças.</p>
     </div>
-    {creating && <PanelOverlay variant="modal" labelledBy="new-client-link-title" onClose={() => setCreating(false)}>
+    {creating && <PanelOverlay variant="modal" size="fluid" labelledBy="new-client-link-title" onClose={() => setCreating(false)}>
       <NewClientLink onCancel={() => setCreating(false)} onCreated={(url) => { setCreating(false); copy(url); load(); }} />
     </PanelOverlay>}
 

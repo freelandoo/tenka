@@ -53,7 +53,7 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
     } finally { setBusy(false); }
   };
 
-  return <section style={{ display: 'grid', gap: 12, minWidth: 'min(560px, 86vw)' }}>
+  return <section style={{ display: 'grid', gap: 16 }}>
     <h2 id="new-client-link-title" className="cart-panel__title">Novo link de cobrança</h2>
     <p className="cart-panel__hint">Escolha o cliente e marque as cobranças: etapas, mensalidades e serviços de todos os projetos dele.</p>
     <label className="panel-field">Cliente
@@ -67,12 +67,14 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
       Nenhuma cobrança disponível para este cliente. Cobranças já emitidas no Asaas ou no Mercado Pago, ou em outro link aberto, não aparecem aqui.</p>}
     {byProject.map(([project, items]) => <fieldset key={project} style={{ display: 'grid', gap: 6, border: 0, padding: 0 }}>
       <legend style={{ fontWeight: 600, marginBottom: 4 }}>{project}</legend>
-      {items.map((item) => <label key={item.key} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input type="checkbox" checked={selected.has(item.key)} onChange={() => toggle(item.key)} />
-        <span>{item.description} · <strong>{formatCurrencyFromCents(item.amountCents)}</strong>
+      {items.map((item) => <label key={item.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+        <input type="checkbox" checked={selected.has(item.key)} onChange={() => toggle(item.key)} style={{ marginTop: 3 }} />
+        <span style={{ flex: 1, display: 'grid', gap: 2 }}>
+          {item.description}
           <small style={{ color: 'var(--panel-text-dim)' }}>
-            {item.dueDate ? ` · vence ${formatDate(item.dueDate)}` : ''}
+            {item.dueDate ? `Vence ${formatDate(item.dueDate)}` : 'Sem vencimento'}
             {item.toCreate ? ' · será lançada em aberto ao gerar o link' : ''}</small></span>
+        <strong style={{ whiteSpace: 'nowrap' }}>{formatCurrencyFromCents(item.amountCents)}</strong>
       </label>)}
     </fieldset>)}
 

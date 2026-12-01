@@ -1557,6 +1557,15 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   padding: 28px;
 }
 
+/* Largura pelo conteúdo: cresce com listas longas, nunca rola para o lado. */
+.panel-modal--fluid {
+  width: auto;
+  min-width: min(480px, 100%);
+  max-width: min(820px, 100%);
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+
 .panel-drawer {
   width: min(520px, 100vw);
   height: 100dvh;

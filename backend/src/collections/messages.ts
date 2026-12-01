@@ -1,6 +1,6 @@
 /**
  * Régua de cobrança (envio manual): em que etapa o cliente está e o texto fixo
- * de cada etapa. A equipe copia ou abre no WhatsApp e ajusta lá se quiser.
+ * de cada etapa. A equipe abre no WhatsApp e ajusta lá se quiser.
  */
 export type Bucket = 'atrasado' | 'hoje' | 'amanha' | 'semana';
 
@@ -8,7 +8,17 @@ export interface CollectionItem {
   description: string;
   amountCents: number;
   dueDate: string;
+  /** Mês a que a cobrança se refere (AAAA-MM): competência da mensalidade ou mês do vencimento. */
+  period: string;
   url: string | null;
+}
+
+/** Cobranças do mesmo mês e vencimento, para o cliente entender do que é cada uma. */
+export interface CollectionMonth {
+  period: string;
+  label: string;
+  dueDate: string;
+  items: CollectionItem[];
 }
 
 /** Dias até o vencimento (negativo = atraso), datas AAAA-MM-DD. */
@@ -32,27 +42,48 @@ export function stageOf(days: number): string {
   return `late${Math.floor(-days / 7) * 7}`;
 }
 
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto',
+  'setembro', 'outubro', 'novembro', 'dezembro'];
+export const monthLabel = (period: string) => {
+  const name = MONTHS[Number(period.slice(5, 7)) - 1] ?? period;
+  return `${name[0]!.toUpperCase()}${name.slice(1)}/${period.slice(0, 4)}`;
+};
 const money = (cents: number) =>
   (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ');
-const dayMonth = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+export const dayMonth = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+/** Agrupa por mês de referência e vencimento, do mais antigo ao mais novo. */
+export function groupByMonth(items: CollectionItem[]): CollectionMonth[] {
+  const groups = new Map<string, CollectionMonth>();
+  for (const item of [...items].sort((a, b) => a.dueDate.localeCompare(b.dueDate))) {
+    const key = `${item.period}|${item.dueDate}`;
+    const group = groups.get(key) ?? { period: item.period, label: monthLabel(item.period), dueDate: item.dueDate, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
 
 export function messageFor(clientName: string, items: CollectionItem[], today: string): string {
-  const first = items.reduce((min, item) => (item.dueDate < min ? item.dueDate : min), items[0]!.dueDate);
-  const days = daysUntil(first, today);
+  const months = groupByMonth(items);
+  const days = daysUntil(months[0]!.dueDate, today);
   const name = clientName.trim().split(/\s+/)[0] ?? '';
-  const header = days >= 2 ? `Passando para lembrar do pagamento com vencimento em ${dayMonth(first)}:`
-    : days === 1 ? `Amanhã (${dayMonth(first)}) é o dia do pagamento:`
+  const header = days >= 2 ? 'Passando para lembrar do pagamento que está chegando:'
+    : days === 1 ? 'Amanhã é o dia do pagamento:'
       : days === 0 ? 'Hoje é o dia do pagamento:'
-        : `Consta ${-days} ${days === -1 ? 'dia' : 'dias'} de atraso no pagamento (vencimento em ${dayMonth(first)}):`;
+        : `Consta pagamento em atraso há ${-days} ${days === -1 ? 'dia' : 'dias'}:`;
   const urls = [...new Set(items.map((item) => item.url).filter(Boolean))];
   // Um link para tudo vai no fim; links diferentes vão em cada item.
-  const lines = items.map((item) => `• ${item.description} — ${money(item.amountCents)}`
-    + (urls.length > 1 && item.url ? `\n  ${item.url}` : ''));
+  const blocks = months.map((month) => [
+    `*${month.label}* — ${month.dueDate < today ? 'venceu' : 'vence'} em ${dayMonth(month.dueDate)}`,
+    ...month.items.map((item) => `• ${item.description} — ${money(item.amountCents)}`
+      + (urls.length > 1 && item.url ? `\n  ${item.url}` : '')),
+  ].join('\n'));
   const total = items.reduce((sum, item) => sum + item.amountCents, 0);
   return [
     `Olá, ${name}! Tudo bem?`,
     header,
-    ...lines,
+    ...blocks,
     ...(items.length > 1 ? [`Total: ${money(total)}`] : []),
     ...(urls.length === 1 ? [`Para pagar: ${urls[0]}`] : []),
     ...(days < 0 ? ['Se já pagou, pode desconsiderar esta mensagem.'] : []),

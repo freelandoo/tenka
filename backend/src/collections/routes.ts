@@ -19,14 +19,32 @@ const sentBody = z.object({
 export async function collectionRoutes(app: FastifyInstance): Promise<void> {
   app.get('/admin/collections', adminOnly, async () => ({ items: await listCollections(getPool(), await today()) }));
 
+  /** Confirmação da equipe: enviou (sem confirmação do Evolution). */
   app.post('/admin/collections/sent', adminOnly, async (req, reply) => {
     const body = sentBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'dados-invalidos' });
     await getPool().query(
-      `insert into public.collection_contacts (client_id, due_date, stage, sent_by) values ($1, $2, $3, $4)
-       on conflict (client_id, due_date, stage) do update set sent_at = now(), sent_by = excluded.sent_by`,
+      `insert into public.collection_contacts (client_id, due_date, stage, sent_by, sent_at, sent_via)
+       values ($1, $2, $3, $4, now(), 'manual')
+       on conflict (client_id, due_date, stage) do update set sent_at = now(), sent_via = 'manual', sent_by = excluded.sent_by`,
       [body.data.clientId, body.data.dueDate, body.data.stage, req.userId ?? null]);
     return { sent: true };
+  });
+
+  /**
+   * "Abrir no WhatsApp": guarda o clique para confirmar o envio pelo Evolution.
+   * `open: false` ("Não enviei") desfaz e a linha volta ao normal.
+   */
+  app.post('/admin/collections/opened', adminOnly, async (req, reply) => {
+    const body = sentBody.extend({ open: z.boolean().default(true) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    await getPool().query(
+      `insert into public.collection_contacts (client_id, due_date, stage, sent_by, opened_at)
+       values ($1, $2, $3, $4, case when $5::boolean then now() end)
+       on conflict (client_id, due_date, stage) do update set opened_at = excluded.opened_at
+       where collection_contacts.sent_at is null`,
+      [body.data.clientId, body.data.dueDate, body.data.stage, req.userId ?? null, body.data.open]);
+    return { opened: body.data.open };
   });
 
   /** Itens sem link de pagamento: gera um link do cliente com eles. */

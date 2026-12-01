@@ -8,6 +8,8 @@ interface PanelOverlayProps {
   labelledBy: string;
   /** Mantém o painel montado, mas o retira da pilha visual durante um modal filho. */
   suspended?: boolean;
+  /** Modal 'fluid': a largura acompanha o conteúdo (de 480 a 820px), sem rolagem lateral. */
+  size?: 'default' | 'fluid';
   onClose(): void;
   children: ReactNode;
 }
@@ -20,7 +22,7 @@ const FOCUSABLE =
  * ESC, clique no backdrop, bloqueio do scroll de fundo (inclusive contra
  * smooth scroll) e transição GSAP de entrada.
  */
-export function PanelOverlay({ variant, labelledBy, suspended = false, onClose, children }: PanelOverlayProps) {
+export function PanelOverlay({ variant, labelledBy, suspended = false, size = 'default', onClose, children }: PanelOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
@@ -95,7 +97,7 @@ export function PanelOverlay({ variant, labelledBy, suspended = false, onClose, 
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={variant === 'drawer' ? 'panel-drawer' : 'panel-modal'}
+        className={variant === 'drawer' ? 'panel-drawer' : `panel-modal${size === 'fluid' ? ' panel-modal--fluid' : ''}`}
       >
         {children}
       </div>
