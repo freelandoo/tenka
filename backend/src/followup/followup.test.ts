@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
-import { bandFor, buildList, businessDaysBetween, fetchFollowupRows, needsAction } from './followup';
+import { bandFor, buildList, businessDaysBetween, fetchFollowupRows, followupLines, followupLink, needsAction, summarize } from './followup';
+import { renderReminderPreview } from '../reminders/preview';
+import { renderPersonalDigest } from '../personalReports/digest';
 
 describe('faixas', () => {
   it('entregue: fronteiras 6/7, 13/14, 20/21, 27/28', () => {
@@ -89,6 +91,7 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
       ['Site D', 'sem_conversa', 31, false, true],
     ]);
     expect(items.filter(needsAction)).toHaveLength(3);
+    expect(summarize(items)).toEqual({ production: 1, delivered: 1, deliveredLate: 0, unlinked: 1 });
     expect(items[1]!.conversationId).toBe(id(11));
 
     await db.query(`insert into public.project_assignees values ($1, $2)`, [id(3), id(99)]);
@@ -97,4 +100,38 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
   } finally {
     await db.close();
   }
+});
+
+describe('relatórios', () => {
+  it('linhas resumidas, só com ocorrência', () => {
+    expect(followupLines({ production: 0, delivered: 0, deliveredLate: 0, unlinked: 0 })).toEqual([]);
+    expect(followupLines({ production: 1, delivered: 2, deliveredLate: 1, unlinked: 0 })).toEqual([
+      '1 site em produção sem mensagem nossa há 1+ dia útil',
+      '2 clientes entregues para contatar (1 há 14+ dias)',
+    ]);
+    expect(followupLink('https://tenka.com.br/')).toBe('https://tenka.com.br/painel/projetos?aba=acompanhamento');
+    expect(followupLink('')).toBeNull();
+  });
+
+  it('relatório diário: seção resumida, indisponível sem virar zero', () => {
+    const indicator = (key: string, value: number | null) => ({
+      key, label: key, value, unit: 'count' as const, source: 'projects' as const, asOf: '',
+    });
+    const snapshot = (production: number | null) => ({
+      date: '2026-12-01', timeZone: 'America/Sao_Paulo', asOf: '',
+      indicators: [indicator('followup_production', production), indicator('followup_delivered', 2),
+        indicator('followup_delivered_late', 0), indicator('followup_unlinked', 0)],
+    });
+    expect(renderReminderPreview(snapshot(0))).toContain(
+      '🤝 Acompanhamento\n• 2 clientes entregues para contatar');
+    expect(renderReminderPreview(snapshot(null))).toContain('🤝 Acompanhamento\n• Indisponível');
+  });
+
+  it('relatório pessoal: linha só quando há contato pendente', () => {
+    const base = { date: '2026-12-01', name: 'Ana', tasks: [], projects: [], assignments: [] };
+    expect(renderPersonalDigest({ ...base, followup: { production: 1, delivered: 0, deliveredLate: 0, unlinked: 0 } }))
+      .toContain('*Acompanhamento de clientes*\n• 1 site em produção');
+    expect(renderPersonalDigest({ ...base, followup: { production: 0, delivered: 0, deliveredLate: 0, unlinked: 0 } }))
+      .not.toContain('Acompanhamento');
+  });
 });

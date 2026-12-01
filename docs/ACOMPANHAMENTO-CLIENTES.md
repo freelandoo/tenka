@@ -1,6 +1,6 @@
 # Acompanhamento de clientes (cadência de contato)
 
-Status: passos 1–4 implementados (consulta, pausa/contato manual, rotas `/followup`, aba Acompanhamento). Falta o passo 5 (relatórios).
+Status: implementado (consulta, pausa/contato manual, rotas `/followup`, aba Acompanhamento, seção `followup` no relatório diário e linha no relatório pessoal). Link dos relatórios: `/painel/projetos?aba=acompanhamento` (exige `PANEL_URL`).
 
 ## Objetivo
 

@@ -4,6 +4,7 @@ import type { ReminderIndicator, ReminderSection } from './contracts';
 import { receiptTotals } from './receipts';
 import { formatPhone } from '../whatsapp/phone';
 import { env } from '../env';
+import { followupLines, followupLink, followupSummary, type FollowupSummary } from '../followup/followup';
 
 export interface ReminderSnapshot {
   date: string;
@@ -61,6 +62,12 @@ const sectionMetrics: Record<ReminderSection, { source: ReminderIndicator['sourc
   sales: { source: 'whatsapp', keys: [
     ['outgoing_calls_today', 'Ligações WhatsApp capturadas', 'count'],
     ['first_contacts_today', 'Primeiros contatos por mensagem ou áudio', 'count'],
+  ] },
+  followup: { source: 'projects', keys: [
+    ['followup_production', 'Sites em produção sem mensagem nossa', 'count'],
+    ['followup_delivered', 'Clientes entregues para contatar', 'count'],
+    ['followup_delivered_late', 'Entregues há 14+ dias sem contato', 'count'],
+    ['followup_unlinked', 'Projetos sem conversa vinculada', 'count'],
   ] },
   weekly_growth: { source: 'finance', keys: [['weekly_growth_percent', 'Crescimento semanal', 'percent']] },
 };
@@ -172,6 +179,15 @@ export async function collectReminderSnapshot(
         contacts: contactRows?.map((row) => formatPhone(row.phone)) ?? null,
       } };
     },
+    followup: async () => {
+      const summary = await followupSummary(db, null, now);
+      return { source: 'projects', values: {
+        followup_production: summary.production,
+        followup_delivered: summary.delivered,
+        followup_delivered_late: summary.deliveredLate,
+        followup_unlinked: summary.unlinked,
+      } };
+    },
   };
   const settled = await Promise.all(sections.map(async (section) => {
     const loader = loaders[section];
@@ -195,10 +211,15 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
     ['💸 Custos', ['costs_registered_today_cents', 'monthly_projected_cents']],
     ['🛒 Vitrine', ['orders_paid_today']],
     ['📞 Vendas', ['outgoing_calls_today', 'first_contacts_today']],
+    ['🤝 Acompanhamento', ['followup_production', 'followup_delivered', 'followup_delivered_late', 'followup_unlinked']],
     ['📈 Semana', ['weekly_growth_percent']],
   ] as const) {
     const items = snapshot.indicators.filter((indicator) => (keys as readonly string[]).includes(indicator.key));
     if (!items.length) continue;
+    if (title === '🤝 Acompanhamento') {
+      sections.push(`${title}\n${followupBody(items)}`);
+      continue;
+    }
     let body = `${title}\n${items.map((item) => `• ${item.label}: ${item.value === null
       ? 'indisponível' : item.unit === 'cents' ? money(item.value) : item.unit === 'percent'
         ? `${item.value}%` : item.value}`).join('\n')}`;
@@ -209,4 +230,18 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
     sections.push(body);
   }
   return [header, ...sections].join('\n\n');
+}
+
+/** Acompanhamento é resumido: só as linhas com ocorrência e o link da lista. */
+function followupBody(items: ReminderIndicator[]): string {
+  const value = (key: string) => items.find((item) => item.key === key)?.value ?? null;
+  const summary = {
+    production: value('followup_production'), delivered: value('followup_delivered'),
+    deliveredLate: value('followup_delivered_late'), unlinked: value('followup_unlinked'),
+  };
+  if (Object.values(summary).some((v) => v === null)) return '• Indisponível';
+  const lines = followupLines(summary as FollowupSummary);
+  if (!lines.length) return '• Nenhum cliente esperando contato.';
+  const link = followupLink(env.panelUrl);
+  return lines.map((line) => `• ${line}`).join('\n') + (link ? `\nLista: ${link}` : '');
 }

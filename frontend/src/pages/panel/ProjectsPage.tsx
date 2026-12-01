@@ -54,7 +54,9 @@ export default function ProjectsPage() {
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [notesId, setNotesId] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>('kanban');
+  // `?aba=acompanhamento` vem do link dos relatórios no WhatsApp.
+  const [aba, setAba] = useState<Aba>(() =>
+    new URLSearchParams(location.search).get('aba') === 'acompanhamento' ? 'acompanhamento' : 'kanban');
 
   // ---- Destaque via notificação -----------------------------------------
   const [highlightedId, setHighlightedId] = useState<string | null>(null);

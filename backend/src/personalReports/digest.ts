@@ -1,4 +1,6 @@
 import type { Pool } from 'pg';
+import { env } from '../env';
+import { followupLines, followupLink, followupSummary, type FollowupSummary } from '../followup/followup';
 
 interface Task { title: string; day: string; row_key: string; project_name: string | null }
 interface Project { name: string; due_date: string }
@@ -10,6 +12,8 @@ export interface PersonalDigest {
   tasks: Task[];
   projects: Project[];
   assignments: Assignment[];
+  /** Acompanhamento dos projetos atribuídos; ausente se a consulta falhar. */
+  followup?: FollowupSummary;
 }
 
 /** Só lê trabalho atribuído ao destinatário. Nenhuma consulta financeira entra aqui. */
@@ -17,6 +21,7 @@ export async function collectPersonalDigest(db: Pick<Pool, 'query'>, userId: str
   const taskSelect = `select t.title, t.day::text, t.row_key, p.name as project_name
      from public.daily_tasks t left join public.projects p on p.id = t.project_id
     where t.assignee_id = $1 and `;
+  const followup = followupSummary(db, userId, now).catch(() => undefined);
   const [today, overdue, projects, assignments] = await Promise.all([
     db.query<Task>(
       `${taskSelect}t.day = $2::date order by t.position, t.id limit 6`, [userId, date]),
@@ -39,7 +44,7 @@ export async function collectPersonalDigest(db: Pick<Pool, 'query'>, userId: str
         order by pa.assigned_at desc, p.id limit 6`, [userId, date, now]),
   ]);
   return { date, name, tasks: [...today.rows, ...overdue.rows],
-    projects: projects.rows, assignments: assignments.rows };
+    projects: projects.rows, assignments: assignments.rows, followup: await followup };
 }
 
 function clean(value: string): string {
@@ -66,6 +71,12 @@ export function renderPersonalDigest(digest: PersonalDigest): string {
   if (overdue.length) sections.push(`*Planejamento atrasado*\n${list(overdue, taskLine)}`);
   if (digest.projects.length) sections.push(`*Prazos dos seus projetos*\n${list(digest.projects, (project) => `${clean(project.name)} · ${dateLabel(project.due_date)}${project.due_date < digest.date ? ' (atrasado)' : ''}`)}`);
   if (digest.assignments.length) sections.push(`*Novas atribuições*\n${list(digest.assignments, (project) => clean(project.name))}`);
+  const followup = digest.followup ? followupLines(digest.followup) : [];
+  if (followup.length) {
+    const link = followupLink(env.panelUrl);
+    const lines = followup.map((line) => `• ${line}`).join('\n');
+    sections.push(`*Acompanhamento de clientes*\n${lines}${link ? `\nLista: ${link}` : ''}`);
+  }
   if (sections.length === 2) sections.push('Você não tem tarefas atribuídas nem prazos de projetos próximos.');
   return sections.join('\n\n');
 }

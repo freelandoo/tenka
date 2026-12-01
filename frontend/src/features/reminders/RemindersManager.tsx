@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
 
-type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'weekly_growth';
+type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'weekly_growth';
 interface ReminderForm {
   name: string;
   cadence: 'daily' | 'weekly';
@@ -35,9 +35,10 @@ const days = [
 ] as const;
 const sectionLabels: Record<Section, string> = {
   agenda: 'Agenda e pendências', receivables: 'A receber', receipts: 'Pagamentos recebidos',
-  costs: 'Custos', store: 'Vitrine', sales: 'Vendas', weekly_growth: 'Crescimento semanal',
+  costs: 'Custos', store: 'Vitrine', sales: 'Vendas', followup: 'Acompanhamento de clientes',
+  weekly_growth: 'Crescimento semanal',
 };
-const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store'];
+const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store', 'followup'];
 const blank = (): ReminderForm => ({
   name: 'Resumo da manhã', cadence: 'daily', weekdays: [1, 2, 3, 4, 5],
   localTime: '08:00', timeZone: 'America/Sao_Paulo',
