@@ -1,0 +1,100 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import type { Pool } from 'pg';
+import { describe, expect, it } from 'vitest';
+import { bandFor, buildList, businessDaysBetween, fetchFollowupRows, needsAction } from './followup';
+
+describe('faixas', () => {
+  it('entregue: fronteiras 6/7, 13/14, 20/21, 27/28', () => {
+    const at = (days: number) => bandFor('entregue', days, false);
+    expect([5, 6, 7, 13, 14, 20, 21, 27, 28].map(at)).toEqual([
+      'em_dia', 'chegando', 'contatar', 'contatar', 'urgente', 'urgente', 'agora', 'agora', 'critico',
+    ]);
+  });
+
+  it('produção em dias úteis e cliente aguardando sobe uma faixa', () => {
+    expect([0, 1, 2, 3, 9].map((d) => bandFor('producao', d, false)))
+      .toEqual(['em_dia', 'contatar', 'urgente', 'critico', 'critico']);
+    expect(bandFor('producao', 0, true)).toBe('contatar');
+    expect(bandFor('entregue', 0, true)).toBe('contatar');
+    expect(bandFor('entregue', 14, true)).toBe('agora');
+  });
+
+  it('fim de semana não conta', () => {
+    expect(businessDaysBetween('2026-11-27', '2026-11-30')).toBe(1); // sexta → segunda
+    expect(businessDaysBetween('2026-11-28', '2026-11-29')).toBe(0);
+    expect(businessDaysBetween('2026-12-01', '2026-12-01')).toBe(0);
+  });
+});
+
+const SCHEMA = `
+create table public.profiles (id uuid primary key);
+create table public.clients (id uuid primary key, name text not null);
+create table public.projects (
+  id uuid primary key, name text not null, status text not null, client_id uuid,
+  client_name text not null default '', client_phone text not null default '',
+  archived_at timestamptz, created_at timestamptz not null default '2026-11-01');
+create table public.project_assignees (project_id uuid, user_id uuid);
+create table public.project_activity (
+  id uuid primary key default gen_random_uuid(), project_id uuid not null, actor_id uuid,
+  action text not null, metadata jsonb not null default '{}', created_at timestamptz not null default now());
+create table public.wa_conversations (
+  id uuid primary key, phone text not null default '', is_group boolean not null default false,
+  project_id uuid, last_message_at timestamptz not null default now());
+create table public.wa_messages (
+  id uuid primary key default gen_random_uuid(), conversation_id uuid not null, direction text not null,
+  sent_at timestamptz not null, error text);
+`;
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa e um item por cliente', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(SCHEMA);
+    await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0067_client_followup.sql'), 'utf8'));
+    await db.exec(`
+      insert into public.clients values ('${id(90)}', 'Cliente A');
+      insert into public.projects (id, name, status, client_id, client_phone, followup_paused) values
+        ('${id(1)}', 'Site A', 'finalizado', '${id(90)}', '', false),
+        ('${id(2)}', 'Loja A', 'finalizado', '${id(90)}', '', false),
+        ('${id(3)}', 'Site B', 'em_andamento', null, '(11) 99999-1234', false),
+        ('${id(4)}', 'Site C', 'em_andamento', null, '', false),
+        ('${id(5)}', 'Site D', 'finalizado', null, '', true);
+      insert into public.project_activity (project_id, action, created_at) values
+        ('${id(1)}', 'projeto_finalizado', '2026-11-20T15:00Z'),
+        ('${id(2)}', 'projeto_finalizado', '2026-11-01T15:00Z');
+      -- A: grupo vinculado, última mensagem nossa antes da entrega.
+      insert into public.wa_conversations (id, is_group, project_id) values ('${id(11)}', true, '${id(1)}');
+      insert into public.wa_messages (conversation_id, direction, sent_at) values
+        ('${id(11)}', 'out', '2026-11-17T15:00Z');
+      -- Loja A: falamos hoje.
+      insert into public.wa_conversations (id, project_id) values ('${id(12)}', '${id(2)}');
+      insert into public.wa_messages (conversation_id, direction, sent_at) values
+        ('${id(12)}', 'out', '2026-12-01T12:00Z');
+      -- B: casa pelo telefone, falamos sexta e o cliente respondeu segunda.
+      insert into public.wa_conversations (id, phone) values ('${id(13)}', '5511999991234');
+      insert into public.wa_messages (conversation_id, direction, sent_at, error) values
+        ('${id(13)}', 'out', '2026-11-27T15:00Z', null),
+        ('${id(13)}', 'out', '2026-11-30T15:00Z', 'falhou'),
+        ('${id(13)}', 'in', '2026-11-30T16:00Z', null);
+    `);
+    const rows = await fetchFollowupRows(db as unknown as Pool, null);
+    const items = buildList(rows, new Date('2026-12-01T15:00Z'));
+    expect(items.map((i) => [i.projectName, i.band, i.elapsed, i.clientWaiting, i.paused])).toEqual([
+      ['Site B', 'critico', 2, true, false],
+      ['Site A', 'contatar', 11, false, false],
+      ['Site C', 'sem_conversa', 22, false, false],
+      ['Site D', 'sem_conversa', 31, false, true],
+    ]);
+    expect(items.filter(needsAction)).toHaveLength(3);
+    expect(items[1]!.conversationId).toBe(id(11));
+
+    await db.query(`insert into public.project_assignees values ($1, $2)`, [id(3), id(99)]);
+    const mine = await fetchFollowupRows(db as unknown as Pool, id(99));
+    expect(mine.map((r) => r.project_name)).toEqual(['Site B']);
+  } finally {
+    await db.close();
+  }
+});

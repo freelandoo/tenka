@@ -1,6 +1,6 @@
 # Acompanhamento de clientes (cadência de contato)
 
-Status: **proposta de processo** — nada disto está implementado ainda.
+Status: passos 1–4 implementados (consulta, pausa/contato manual, rotas `/followup`, aba Acompanhamento). Falta o passo 5 (relatórios).
 
 ## Objetivo
 

@@ -241,7 +241,10 @@ export type ProjectActivityAction =
   | 'notificacao_pagamento_solicitada'
   | 'cobranca_cancelada'
   | 'cobranca_asaas_evento'
-  | 'cobrancas_encerradas_por_arquivamento';
+  | 'cobrancas_encerradas_por_arquivamento'
+  | 'contato_registrado'
+  | 'acompanhamento_pausado'
+  | 'acompanhamento_retomado';
 
 export interface ProjectActivityRow {
   id: string;

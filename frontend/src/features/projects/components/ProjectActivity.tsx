@@ -66,6 +66,12 @@ function describe(activity: ProjectActivityRow, actorName: string, profiles: Pro
       return `${actorName} finalizou o projeto.`;
     case 'projeto_reaberto':
       return `${actorName} reabriu o projeto.`;
+    case 'contato_registrado':
+      return `${actorName} registrou contato com o cliente${meta.note ? `: ${String(meta.note)}` : '.'}`;
+    case 'acompanhamento_pausado':
+      return `${actorName} pausou o acompanhamento do cliente.`;
+    case 'acompanhamento_retomado':
+      return `${actorName} retomou o acompanhamento do cliente.`;
     case 'projeto_arquivado':
       return `${actorName} arquivou o projeto.`;
     case 'assinatura_configurada': {

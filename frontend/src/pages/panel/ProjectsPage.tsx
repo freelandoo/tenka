@@ -4,6 +4,7 @@ import {
   CalendarDays,
   FolderKanban,
   GaugeCircle,
+  HeartHandshake,
   Plus,
   RefreshCw,
   Users,
@@ -16,6 +17,7 @@ import type { BoardProject } from '../../features/projects/services/projectsServ
 import { KanbanBoard } from '../../features/projects/components/KanbanBoard';
 import { DiariasView } from '../../features/dailies/components/DiariasView';
 import { CarteiraView } from '../../features/projects/components/CarteiraView';
+import { FollowupView } from '../../features/projects/components/FollowupView';
 import { LeadsView } from '../../features/clients/LeadsView';
 import { HistoryList } from '../../features/projects/components/HistoryList';
 import { ProjectFormModal } from '../../features/projects/components/ProjectFormModal';
@@ -29,12 +31,13 @@ import { TeamView } from '../../features/team/TeamView';
 import { isApiConfigured } from '../../lib/api/client';
 
 type FormState = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
-type Aba = 'kanban' | 'diarias' | 'carteira' | 'leads' | 'equipe';
+type Aba = 'kanban' | 'diarias' | 'carteira' | 'acompanhamento' | 'leads' | 'equipe';
 
 const ABA_TITULOS: Record<Aba, { eyebrow: string; titulo: string }> = {
   kanban: { eyebrow: 'Mural de projetos', titulo: 'Projetos' },
   diarias: { eyebrow: 'Agenda da semana', titulo: 'Diárias' },
   carteira: { eyebrow: 'Visão financeira', titulo: 'Carteira' },
+  acompanhamento: { eyebrow: 'Cadência de contato', titulo: 'Acompanhamento' },
   leads: { eyebrow: 'Base de clientes', titulo: 'Leads' },
   equipe: { eyebrow: 'Carga e indicadores', titulo: 'Equipe' },
 };
@@ -187,7 +190,7 @@ export default function ProjectsPage() {
         <div
           className="view-tabs"
           role="tablist"
-          aria-label="Alternar entre Kanban, Diárias, Carteira, Leads e Equipe"
+          aria-label="Alternar entre Kanban, Diárias, Carteira, Acompanhamento, Leads e Equipe"
         >
           <button
             type="button"
@@ -222,6 +225,16 @@ export default function ProjectsPage() {
           <button
             type="button"
             role="tab"
+            aria-selected={aba === 'acompanhamento'}
+            className="view-tab"
+            onClick={() => setAba('acompanhamento')}
+          >
+            <HeartHandshake size={16} aria-hidden="true" />
+            Acompanhamento
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={aba === 'leads'}
             className="view-tab"
             onClick={() => setAba('leads')}
@@ -244,7 +257,7 @@ export default function ProjectsPage() {
         <div style={{ flex: 1 }} />
         {/* Nas Diárias o post-it nasce dentro da célula (dia + linha), então o
             botão global não se aplica. */}
-        {isAdmin && aba !== 'carteira' && aba !== 'diarias' && (
+        {isAdmin && aba !== 'carteira' && aba !== 'diarias' && aba !== 'acompanhamento' && (
           <button
             type="button"
             className="panel-btn panel-btn--primary"
@@ -329,6 +342,10 @@ export default function ProjectsPage() {
           onOpenProject={(project) => setDetailsId(project.id)}
           onEditSubscription={(project) => setForm({ mode: 'edit', project, focusMonthlyDescription: true })}
         />
+      )}
+
+      {status === 'ready' && aba === 'acompanhamento' && (
+        <FollowupView isAdmin={isAdmin} onOpenProject={setDetailsId} />
       )}
 
       {status === 'ready' && aba === 'leads' && (

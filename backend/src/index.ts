@@ -24,6 +24,7 @@ import { financeExternalPaymentRoutes } from './modules/financeExternalPayments'
 import { clientContactSuggestionRoutes } from './modules/clientContactSuggestions';
 import { projectPlanAdjustmentRoutes } from './modules/projectPlanAdjustments';
 import { recurringItemRoutes } from './modules/recurringItems';
+import { financeClientLinkRoutes } from './modules/financeClientLinks';
 import { financePaymentLinkRoutes } from './modules/financePaymentLinks';
 import { financeSubscriptionLinkRoutes } from './modules/financeSubscriptionLinks';
 import { cardAuthorizationRoutes } from './modules/cardAuthorizations';
@@ -35,6 +36,7 @@ import { realtimeBus } from './realtime/bus';
 import { reminderRoutes } from './reminders/routes';
 import { reminderWorker } from './reminders/worker';
 import { personalReportRoutes } from './personalReports/routes';
+import { followupRoutes } from './followup/routes';
 import { personalReportWorker } from './personalReports/worker';
 
 const app = Fastify({
@@ -64,6 +66,7 @@ async function main(): Promise<void> {
   await app.register(whatsappRoutes);
   await app.register(reminderRoutes);
   await app.register(personalReportRoutes);
+  await app.register(followupRoutes);
   await app.register(meetingRoutes);
   await app.register(financeRoutes);
   await app.register(financeLedgerRoutes);
@@ -72,6 +75,7 @@ async function main(): Promise<void> {
   await app.register(clientContactSuggestionRoutes);
   await app.register(projectPlanAdjustmentRoutes);
   await app.register(recurringItemRoutes);
+  await app.register(financeClientLinkRoutes);
   await app.register(financePaymentLinkRoutes);
   await app.register(financeSubscriptionLinkRoutes);
   // Link publico de autorizacao financeira; rotas administrativas continuam

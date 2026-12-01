@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   LoaderCircle,
@@ -47,6 +48,9 @@ export function AtendimentoInbox({ configured }: { configured: boolean }) {
   const { conversations, error, reload } = useInbox();
   const [tab, setTab] = useState<Tab>('conversas');
   const [selected, setSelected] = useState<string | null>(null);
+  // `?conversa=<id>` vem do Acompanhamento: abre a conversa na aba certa.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [wanted, setWanted] = useState(() => searchParams.get('conversa'));
 
   const { people, groups } = useMemo(() => {
     const all = conversations ?? [];
@@ -58,16 +62,29 @@ export function AtendimentoInbox({ configured }: { configured: boolean }) {
 
   const visible = tab === 'grupos' ? groups : people;
 
+  useEffect(() => {
+    if (!wanted || conversations === null) return;
+    const target = conversations.find((c) => c.id === wanted);
+    if (target) {
+      setTab(target.is_group ? 'grupos' : 'conversas');
+      setSelected(target.id);
+    }
+    setWanted(null);
+    setSearchParams({}, { replace: true });
+  }, [wanted, conversations, setSearchParams]);
+
   // Sem isso, a conversa aberta continuaria à direita fora da aba escolhida.
   useEffect(() => {
+    if (wanted) return;
     if (selected && !visible.some((c) => c.id === selected)) {
       setSelected(visible[0]?.id ?? null);
     }
-  }, [selected, visible]);
+  }, [selected, visible, wanted]);
 
   useEffect(() => {
+    if (wanted) return;
     if (!selected && visible.length > 0) setSelected(visible[0]!.id);
-  }, [selected, visible]);
+  }, [selected, visible, wanted]);
 
   if (!configured) {
     return (
