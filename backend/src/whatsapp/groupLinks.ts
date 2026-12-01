@@ -1,7 +1,7 @@
 import { withActor } from '../db/pool';
 import { evolutionConfig, listGroupMembers, type GroupMembers } from './evolution';
 import { phoneKey } from './phone';
-import { currentInstance, ensureConversation, linkConversationIfFree, projectIdByPhone } from './repo';
+import { currentInstance, ensureConversation, linkConversationIfFree, projectForGroupMember, type MemberMatch } from './repo';
 
 /**
  * Vincula grupos aos projetos pelos participantes: se o telefone de um cliente
@@ -14,13 +14,16 @@ export async function linkGroupsByMembers(groups: GroupMembers[], ownNumber: str
   let linked = 0;
   await withActor(null, async (client) => {
     for (const group of groups) {
-      let projectId: string | null = null;
+      const matches: MemberMatch[] = [];
       for (const phone of group.phones) {
         if (phoneKey(phone) === own) continue;
-        projectId = await projectIdByPhone(client, phone);
-        if (projectId) break;
+        const match = await projectForGroupMember(client, phone);
+        if (match) matches.push(match);
       }
-      if (!projectId) continue;
+      // Grupo com membros de clientes diferentes é ambíguo (ou forjado): não vincula.
+      const owners = new Set(matches.map((m) => m.owner));
+      if (owners.size !== 1) continue;
+      const projectId = matches[0]!.projectId;
       const conversation = await ensureConversation(client, { instanceId, remoteJid: group.jid });
       if (group.subject && conversation.push_name !== group.subject) {
         await client.query('update public.wa_conversations set push_name = $2 where id = $1', [conversation.id, group.subject]);

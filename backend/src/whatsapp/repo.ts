@@ -9,7 +9,7 @@
 import type { PoolClient } from 'pg';
 import { getPool, withActor } from '../db/pool';
 import { env } from '../env';
-import { isGroupJid, phoneFromJid, phoneKey } from './phone';
+import { isGroupJid, phoneFromJid, phoneKey, onlyDigits } from './phone';
 import type { MediaType } from './payload';
 
 export interface WaInstance {
@@ -172,6 +172,48 @@ export async function projectIdByPhone(
     [key],
   );
   return rows[0]?.id ?? null;
+}
+
+/**
+ * Chave estrita para vincular GRUPO: DDD + últimos 8 dígitos. Grupo é criado
+ * por qualquer um, então os 8 dígitos sozinhos (que bastam para a conversa
+ * individual) colidiriam entre DDDs. O 9º dígito fica de fora porque o
+ * WhatsApp às vezes o omite no JID de números brasileiros.
+ */
+export function memberKey(phone: string | null | undefined): string {
+  const d = onlyDigits(phone);
+  if (d.length === 10 || d.length === 11) return d.slice(0, 2) + d.slice(-8);
+  if (d.length >= 12 && d.startsWith('55')) return d.slice(2, 4) + d.slice(-8);
+  return '';
+}
+
+const MEMBER_KEY_SQL = (col: string) => `(select case
+    when length(d) in (10, 11) then substr(d, 1, 2) || right(d, 8)
+    when length(d) >= 12 and left(d, 2) = '55' then substr(d, 3, 2) || right(d, 8)
+  end from (select regexp_replace(coalesce(${col}, ''), '[^0-9]', '', 'g') as d) n)`;
+
+export interface MemberMatch { projectId: string; owner: string }
+
+/**
+ * Projeto (e dono: cliente ou o próprio projeto) de um membro de grupo, pela
+ * chave estrita. Mesma prioridade de projectIdByPhone.
+ */
+export async function projectForGroupMember(
+  client: Pick<PoolClient, 'query'>,
+  phone: string,
+): Promise<MemberMatch | null> {
+  const key = memberKey(phone);
+  if (!key) return null;
+  const { rows } = await client.query<MemberMatch>(
+    `select p.id as "projectId", coalesce(p.client_id::text, p.id::text) as owner
+       from public.projects p
+       left join public.clients c on c.id = p.client_id
+      where p.archived_at is null and c.archived_at is null
+        and $1 in (${MEMBER_KEY_SQL('p.client_phone')}, ${MEMBER_KEY_SQL('c.phone')})
+      order by (p.status = 'finalizado'), p.created_at desc limit 1`,
+    [key],
+  );
+  return rows[0] ?? null;
 }
 
 /** Amarra a conversa ao projeto só se ela ainda não tem vínculo. */

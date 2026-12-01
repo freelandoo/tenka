@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import type { PoolClient } from 'pg';
 import { expect, it } from 'vitest';
 import { parseGroupMembers } from './evolution';
-import { linkConversationIfFree, projectIdByPhone } from './repo';
+import { linkConversationIfFree, memberKey, projectForGroupMember, projectIdByPhone } from './repo';
 
 it('lê participantes em formato telefone e @lid com phoneNumber', () => {
   expect(parseGroupMembers({ groups: [
@@ -45,6 +45,12 @@ it('acha o projeto pelo telefone do projeto ou do cliente e não troca vínculo'
     // Cliente arquivado e telefone curto não casam.
     expect(await projectIdByPhone(client, '5511977770000')).toBeNull();
     expect(await projectIdByPhone(client, '')).toBeNull();
+
+    // Grupo: chave estrita DDD + 8 dígitos. Outro DDD não casa; 9º dígito omitido casa.
+    expect(memberKey('(21) 98888-7777')).toBe(memberKey('552188887777'));
+    expect(await projectForGroupMember(client, '5531988887777')).toBeNull();
+    expect(await projectForGroupMember(client, '552188887777')).toEqual({ projectId: id(2), owner: id(90) });
+    expect(await projectForGroupMember(client, '5511999991234')).toEqual({ projectId: id(3), owner: id(3) });
 
     expect(await linkConversationIfFree(client, id(10), id(2))).toBe(true);
     expect(await linkConversationIfFree(client, id(11), id(2))).toBe(false);
