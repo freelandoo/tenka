@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
 
-type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'billing_links' | 'weekly_growth';
+type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'billing_links'
+  | 'projects' | 'leads' | 'recurring' | 'weekly_growth';
 interface ReminderForm {
   name: string;
   cadence: 'daily' | 'weekly';
@@ -33,12 +34,20 @@ interface Delivery {
 const days = [
   [1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [7, 'Dom'],
 ] as const;
+// Ordem e frequências espelham backend/src/reminders/contracts.ts (sectionCadences).
 const sectionLabels: Record<Section, string> = {
-  agenda: 'Agenda e pendências', receivables: 'A receber', receipts: 'Pagamentos recebidos',
-  costs: 'Custos', store: 'Vitrine', sales: 'Vendas', followup: 'Acompanhamento de clientes',
-  billing_links: 'Cobranças de clientes (quantos avisar hoje)', weekly_growth: 'Crescimento semanal',
+  billing_links: 'Cobranças de clientes', projects: 'Projetos', agenda: 'Diárias (por pessoa)',
+  followup: 'Acompanhamento de clientes', receivables: 'A receber', recurring: 'Recorrência atual',
+  receipts: 'Pagamentos recebidos', costs: 'Custos', store: 'Vitrine', sales: 'Vendas', leads: 'Leads e clientes',
+  weekly_growth: 'Crescimento semanal (comparação)',
 };
-const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store', 'followup', 'billing_links'];
+const weeklyOnly: Section[] = ['weekly_growth'];
+const dailyOnly: Section[] = ['followup', 'receivables', 'receipts', 'costs', 'store'];
+const fitsCadence = (section: Section, cadence: ReminderForm['cadence']) =>
+  cadence === 'weekly' ? !dailyOnly.includes(section) : !weeklyOnly.includes(section);
+const dailySections: Section[] = ['billing_links', 'projects', 'agenda', 'followup', 'receivables', 'recurring',
+  'receipts', 'costs', 'store', 'leads'];
+const weeklySections: Section[] = ['weekly_growth', 'billing_links', 'projects', 'agenda', 'sales', 'leads', 'recurring'];
 const blank = (): ReminderForm => ({
   name: 'Resumo da manhã', cadence: 'daily', weekdays: [1, 2, 3, 4, 5],
   localTime: '08:00', timeZone: 'America/Sao_Paulo',
@@ -159,7 +168,7 @@ export function RemindersManager() {
     setBusy(true); setError('');
     try {
       const result = await apiRequest<{ text: string }>('/internal-reminders/preview', {
-        method: 'POST', body: { timeZone: form.timeZone, sectionKeys: form.sectionKeys },
+        method: 'POST', body: { timeZone: form.timeZone, sectionKeys: form.sectionKeys, cadence: form.cadence },
       });
       setPreview(result.text);
     } catch { setError('Não foi possível montar a prévia.'); }
@@ -185,7 +194,7 @@ export function RemindersManager() {
             const cadence = e.target.value as ReminderForm['cadence'];
             setForm((current) => ({ ...current, cadence,
               weekdays: cadence === 'weekly' ? [1] : [1, 2, 3, 4, 5],
-              sectionKeys: cadence === 'weekly' ? ['weekly_growth'] : [...dailySections] }));
+              sectionKeys: cadence === 'weekly' ? [...weeklySections] : [...dailySections] }));
             setPreview('');
           }}><option value="daily">Diário</option><option value="weekly">Semanal</option></select></label>
           <label style={groupFieldStyle}>Horário<input className="panel-input" type="time" value={form.localTime} onChange={(e) => update('localTime', e.target.value)} /></label>
@@ -202,7 +211,7 @@ export function RemindersManager() {
         </fieldset>
         <fieldset style={{ border: 0, padding: 0 }}><legend>Informações na mensagem</legend>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
-            {(Object.keys(sectionLabels) as Section[]).filter((section) => form.cadence === 'weekly' ? section === 'weekly_growth' : section !== 'weekly_growth')
+            {(Object.keys(sectionLabels) as Section[]).filter((section) => fitsCadence(section, form.cadence))
               .map((section) => <label key={section} className="panel-checkbox"><input type="checkbox"
                 checked={form.sectionKeys.includes(section)} onChange={() => update('sectionKeys', form.sectionKeys.includes(section)
                   ? form.sectionKeys.filter((key) => key !== section) : [...form.sectionKeys, section])} />{sectionLabels[section]}</label>)}
@@ -215,7 +224,7 @@ export function RemindersManager() {
           {groups.map((group) => <option key={group.jid} value={group.jid}>{group.subject}</option>)}
         </select></label>
         {groupError && <p className="panel-card__note">{groupError} <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={() => void loadGroups()}>Atualizar grupos</button></p>}
-        {form.cadence === 'weekly' && <p className="panel-card__note">O resumo compara as duas últimas semanas encerradas, de segunda a domingo.</p>}
+        {form.cadence === 'weekly' && <p className="panel-card__note">O resumo vale para a última semana encerrada, de segunda a domingo; o crescimento compara com a semana anterior.</p>}
         {editingId && items.find((item) => item.id === editingId)?.enabled &&
           <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
         {error && <p role="alert" style={{ color: '#ff8a87' }}>{error}</p>}

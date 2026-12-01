@@ -113,7 +113,8 @@ const percent = (value: number) => `${value > 0 ? '+' : ''}${new Intl.NumberForm
 }).format(value)}%`;
 const day = (date: string) => date.split('-').reverse().join('/');
 
-export function renderWeeklyPreview(snapshot: WeeklySnapshot): string {
+/** `extraBlocks`: seções do semanal (cobranças, projetos...) entre a comparação e a apuração. */
+export function renderWeeklyPreview(snapshot: WeeklySnapshot, extraBlocks: string[] = []): string {
   const { previousWeek, currentWeek } = snapshot;
   const lines = [
     '*Resumo semanal Tenka*',
@@ -136,6 +137,7 @@ export function renderWeeklyPreview(snapshot: WeeklySnapshot): string {
     lines.push(receipts.delta > 0 ? '📈 Recebimentos cresceram.'
       : receipts.delta < 0 ? '📉 Recebimentos recuaram.' : '➖ Recebimentos ficaram estáveis.');
   }
+  if (extraBlocks.length) lines.push('', extraBlocks.join('\n\n'), '');
   const asOf = new Intl.DateTimeFormat('pt-BR', {
     timeZone: snapshot.timeZone, dateStyle: 'short', timeStyle: 'short',
   }).format(new Date(snapshot.asOf));

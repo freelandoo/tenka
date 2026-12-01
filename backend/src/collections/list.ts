@@ -117,6 +117,9 @@ export async function listCollections(db: Db, today: string): Promise<Collection
  */
 async function confirmByWhatsapp(db: Db, clientIds: string[]): Promise<void> {
   if (!clientIds.length) return;
+  const pending = await db.query(`select 1 from public.collection_contacts
+    where client_id = any($1::uuid[]) and sent_at is null and opened_at is not null limit 1`, [clientIds]);
+  if (!pending.rows.length) return;
   await db.query(
     `update public.collection_contacts cc set sent_at = m.sent_at, sent_via = 'whatsapp'
        from (select cc2.client_id, cc2.due_date, cc2.stage, min(wm.sent_at) as sent_at

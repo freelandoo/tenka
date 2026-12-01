@@ -3,8 +3,8 @@ import { listGroups } from '../whatsapp/evolution';
 import { deliver, requireConnectedInstance } from '../whatsapp/outbound';
 import { getConversation } from '../whatsapp/repo';
 import type { ReminderSection } from './contracts';
-import { collectReminderSnapshot, localDate, renderReminderPreview } from './preview';
-import { collectWeeklySnapshot, renderWeeklyPreview } from './weekly';
+import { localDate } from './preview';
+import { buildReminderReport } from './report';
 
 interface DueReminder {
   id: string;
@@ -135,21 +135,8 @@ async function send(claimed: Claimed, now: Date): Promise<'sent' | 'failed' | 'u
       await finish(id, 'failed', 'grupo-indisponivel');
       return 'failed';
     }
-    let snapshot: object;
-    let summary: string;
-    let valuesAvailable: boolean;
-    if (reminder.cadence === 'weekly') {
-      const weekly = await collectWeeklySnapshot(getPool(), date, reminder.time_zone, now);
-      snapshot = weekly;
-      summary = renderWeeklyPreview(weekly);
-      valuesAvailable = weekly.metrics.some((item) => item.current !== null && item.previous !== null);
-    } else {
-      const daily = await collectReminderSnapshot(getPool(), date, reminder.time_zone,
-        reminder.section_keys, now);
-      snapshot = daily;
-      summary = renderReminderPreview(daily);
-      valuesAvailable = daily.indicators.some((item) => item.value !== null);
-    }
+    const { snapshot, text: summary, valuesAvailable } = await buildReminderReport(
+      getPool(), reminder.cadence, date, reminder.time_zone, reminder.section_keys, now);
     if (!valuesAvailable) {
       await finish(id, 'failed', 'dados-indisponiveis');
       return 'failed';

@@ -54,10 +54,10 @@ describe('prévia diária', () => {
     create table external_payment_allocations (asaas_payment_id text, kind text, amount_cents bigint)`);
       const snapshot = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo',
-        ['agenda', 'receivables', 'receipts', 'costs', 'store'], new Date('2026-11-30T13:00:00Z'));
+        ['agenda', 'receivables', 'recurring', 'receipts', 'costs', 'store'], new Date('2026-11-30T13:00:00Z'));
       const values = Object.fromEntries(snapshot.indicators.map((item) => [item.key, item.value]));
       expect(values).toMatchObject({
-        planning_today: 1, execution_today: 1, overdue_planning: 1,
+        tasks_done_yesterday: 0, tasks_today: 1, tasks_overdue: 1,
         due_today_cents: 13000, overdue_cents: 2000,
         due_today_project_cents: 7000, due_today_subscription_cents: 6000,
         overdue_project_cents: 0, overdue_subscription_cents: 2000,
@@ -113,12 +113,12 @@ describe('prévia diária', () => {
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
       expect(Object.fromEntries(snapshot.indicators.map((item) => [item.key, item.value])))
         .toEqual({ outgoing_calls_today: 2, first_contacts_today: 2 });
-      expect(snapshot.sales?.calls).toEqual(['(11) 99999-0001 (2×)']);
-      expect(snapshot.sales?.contacts).toEqual(['(11) 99999-0001', '(11) 99999-0003']);
+      expect(snapshot.details?.sales).toEqual(['Ligações: (11) 99999-0001 (2×)',
+        'Novos números: (11) 99999-0001, (11) 99999-0003']);
       await db.exec("insert into personal_report_settings values ('5511999990003')");
       const withoutTeamNumber = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
-      expect(withoutTeamNumber.sales?.contacts).toEqual(['(11) 99999-0001']);
+      expect(withoutTeamNumber.details?.sales).toContain('Novos números: (11) 99999-0001');
     } finally {
       await db.close();
     }

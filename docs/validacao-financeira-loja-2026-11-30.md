@@ -717,3 +717,22 @@ Fase 1 (no ar):
 - Frontend em `features/collections/` (service, Row, Actions, MessagePreview,
   View). Modal padrão ganhou `size="fluid"` (largura pelo conteúdo, sem rolagem
   lateral), usado no novo link de cobrança e na prévia da mensagem.
+
+## Relatórios internos: diário e semanal completos
+
+- Cada seção mora em `backend/src/reminders/sections/` (operations: cobranças,
+  projetos, diárias, acompanhamento; finance: a receber, recorrência,
+  recebimentos, custos, vitrine; commercial: vendas, leads) e declara se entra
+  no diário, no semanal ou nos dois (`contracts.ts` → `sectionCadences`).
+  `report.ts` monta diário e semanal para worker, teste e prévia.
+- Diário (só números de cliente; nomes só da equipe): cobranças por faixa de
+  atraso em clientes (30+, 8–30, até 7, hoje, próximos 7, para avisar hoje),
+  projetos (andamento, começando, finalizados ontem/no mês, prazo vencido),
+  diárias (feitas ontem, para hoje, atrasadas, por pessoa), leads (clientes
+  novos e formulários de ontem, clientes ativos), recorrência própria.
+- Semanal (segunda 08:00, semana encerrada): crescimento semanal + cobranças
+  (avisos, confirmados pelo WhatsApp, 30+ dias), projetos, diárias por pessoa,
+  vendas (ligações, primeiros contatos, projetos vendidos e valor, vitrine),
+  leads e recorrência.
+- Migração 0072: o resumo da manhã ganhou as seções novas e foi criado o
+  "Resumo semanal" no mesmo grupo (ligado se o diário estiver ligado).

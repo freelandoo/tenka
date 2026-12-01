@@ -1,0 +1,136 @@
+import { env } from '../../env';
+import { formatPhone } from '../../whatsapp/phone';
+import { addDays } from './format';
+import type { Db, SectionModule } from './types';
+
+/** Ligações capturadas no período; null se o número da instância ainda não é conhecido. */
+async function salesCalls(db: Db, from: string, to: string, timeZone: string, asOf: string) {
+  const [calls, identity] = await Promise.all([
+    db.query<{ phone: string; total: number }>(
+      `select c.phone, count(*)::int as total from public.wa_sales_calls c
+         join public.wa_instances i on i.id = c.instance_id
+        where i.evolution_instance = $5 and (c.started_at at time zone $3)::date >= $1::date
+          and (c.started_at at time zone $3)::date < $2::date and c.started_at <= $4::timestamptz
+        group by c.phone order by c.phone`, [from, to, timeZone, asOf, env.evolutionInstance]),
+    db.query<{ connected_number: string }>(
+      'select connected_number from public.wa_instances where evolution_instance = $1', [env.evolutionInstance]),
+  ]);
+  return identity.rows[0]?.connected_number ? calls.rows : null;
+}
+
+/**
+ * Primeiros contatos: a primeira mensagem da conversa é nossa (texto ou
+ * áudio) e saiu no período. Números da equipe (relatório pessoal) ficam fora.
+ */
+async function firstContacts(db: Db, from: string, to: string, timeZone: string, asOf: string) {
+  const { rows } = await db.query<{ phone: string }>(
+    `with first_messages as (
+       select c.phone, m.direction, m.media_type, m.sent_at,
+         row_number() over (partition by c.instance_id, c.phone order by m.sent_at, m.created_at, m.id) as ordinal
+       from public.wa_messages m
+       join public.wa_conversations c on c.id = m.conversation_id
+       join public.wa_instances i on i.id = c.instance_id
+       where i.evolution_instance = $5 and not c.is_group and c.phone <> ''
+         and m.wa_message_id is not null and m.error is null
+         and not exists (select 1 from public.personal_report_settings prs where prs.phone = c.phone)
+     ) select phone from first_messages
+     where ordinal = 1 and direction = 'out' and media_type in ('text','audio')
+       and (sent_at at time zone $3)::date >= $1::date and (sent_at at time zone $3)::date < $2::date
+       and sent_at <= $4::timestamptz
+     order by phone`, [from, to, timeZone, asOf, env.evolutionInstance]);
+  return rows;
+}
+
+export const sales: SectionModule = {
+  key: 'sales', title: '📞 Vendas', source: 'whatsapp',
+  daily: {
+    metrics: [
+      ['outgoing_calls_today', 'Ligações WhatsApp capturadas', 'count'],
+      ['first_contacts_today', 'Primeiros contatos por mensagem ou áudio', 'count'],
+    ],
+    async load({ db, date, timeZone, asOf }) {
+      const [calls, contacts] = await Promise.allSettled([
+        salesCalls(db, date, addDays(date, 1), timeZone, asOf), firstContacts(db, date, addDays(date, 1), timeZone, asOf)]);
+      const callRows = calls.status === 'fulfilled' ? calls.value : null;
+      const contactRows = contacts.status === 'fulfilled' ? contacts.value : null;
+      // Telefones de quem ligamos ou abordamos: são contatos novos, não clientes.
+      const lines = [
+        ...(callRows?.length ? [`Ligações: ${callRows.map((row) =>
+          `${formatPhone(row.phone)}${Number(row.total) > 1 ? ` (${row.total}×)` : ''}`).join(', ')}`] : []),
+        ...(contactRows?.length ? [`Novos números: ${contactRows.map((row) => formatPhone(row.phone)).join(', ')}`] : []),
+      ];
+      return { values: {
+        outgoing_calls_today: callRows?.reduce((sum, row) => sum + Number(row.total), 0) ?? null,
+        first_contacts_today: contactRows?.length ?? null,
+      }, lines };
+    },
+  },
+  weekly: {
+    metrics: [
+      ['sales_calls_week', 'Ligações na semana', 'count'],
+      ['sales_first_contacts_week', 'Primeiros contatos na semana', 'count'],
+      ['sales_projects_week', 'Projetos vendidos (novos no painel)', 'count'],
+      ['sales_projects_cents_week', 'Valor dos projetos vendidos', 'cents'],
+      ['sales_store_orders_week', 'Pedidos pagos na vitrine', 'count'],
+    ],
+    async load({ db, timeZone, asOf, week }) {
+      const [calls, contacts, sold] = await Promise.allSettled([
+        salesCalls(db, week.from, week.to, timeZone, asOf),
+        firstContacts(db, week.from, week.to, timeZone, asOf),
+        db.query<{ projects: number; cents: number; orders: number }>(
+          `select (select count(*) from public.projects
+                    where (created_at at time zone $3)::date >= $1::date and (created_at at time zone $3)::date < $2::date)::int as projects,
+                  (select coalesce(sum(value_cents), 0) from public.projects
+                    where (created_at at time zone $3)::date >= $1::date and (created_at at time zone $3)::date < $2::date)::bigint as cents,
+                  (select count(*) from public.store_orders where status = 'paid'
+                    and (paid_at at time zone $3)::date >= $1::date and (paid_at at time zone $3)::date < $2::date)::int as orders`,
+          [week.from, week.to, timeZone]),
+      ]);
+      const callRows = calls.status === 'fulfilled' ? calls.value : null;
+      const row = sold.status === 'fulfilled' ? sold.value.rows[0]! : null;
+      return { values: {
+        sales_calls_week: callRows?.reduce((sum, r) => sum + Number(r.total), 0) ?? null,
+        sales_first_contacts_week: contacts.status === 'fulfilled' ? contacts.value.length : null,
+        sales_projects_week: row?.projects ?? null, sales_projects_cents_week: row?.cents ?? null,
+        sales_store_orders_week: row?.orders ?? null,
+      } };
+    },
+  },
+};
+
+/** Leads e clientes: entrada de gente nova (formulários do site, cadastro) e base ativa. */
+export const leads: SectionModule = {
+  key: 'leads', title: '🧲 Leads e clientes', source: 'projects',
+  daily: {
+    metrics: [
+      ['leads_new_clients_yesterday', 'Clientes novos ontem', 'count'],
+      ['leads_site_forms_yesterday', 'Formulários do site ontem', 'count'],
+      ['leads_active_clients', 'Clientes ativos', 'count'],
+    ],
+    async load({ db, yesterday, timeZone }) {
+      const { rows } = await db.query<Record<string, number>>(
+        `select (select count(*) from public.clients where (created_at at time zone $2)::date = $1::date)::int
+                  as leads_new_clients_yesterday,
+                (select count(*) from public.site_leads where (created_at at time zone $2)::date = $1::date)::int
+                  as leads_site_forms_yesterday,
+                (select count(*) from public.clients where archived_at is null)::int as leads_active_clients`,
+        [yesterday, timeZone]);
+      return { values: rows[0]! };
+    },
+  },
+  weekly: {
+    metrics: [
+      ['leads_new_clients_week', 'Clientes novos na semana', 'count'],
+      ['leads_site_forms_week', 'Formulários do site na semana', 'count'],
+    ],
+    async load({ db, timeZone, week }) {
+      const { rows } = await db.query<Record<string, number>>(
+        `select (select count(*) from public.clients where (created_at at time zone $3)::date >= $1::date
+                   and (created_at at time zone $3)::date < $2::date)::int as leads_new_clients_week,
+                (select count(*) from public.site_leads where (created_at at time zone $3)::date >= $1::date
+                   and (created_at at time zone $3)::date < $2::date)::int as leads_site_forms_week`,
+        [week.from, week.to, timeZone]);
+      return { values: rows[0]! };
+    },
+  },
+};

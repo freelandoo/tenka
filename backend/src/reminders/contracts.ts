@@ -1,9 +1,22 @@
 import { z } from 'zod';
 
 export const reminderSections = [
-  'agenda', 'receivables', 'receipts', 'costs', 'store', 'sales', 'followup', 'billing_links', 'weekly_growth',
+  'agenda', 'receivables', 'receipts', 'costs', 'store', 'sales', 'followup', 'billing_links',
+  'projects', 'leads', 'recurring', 'weekly_growth',
 ] as const;
 export type ReminderSection = (typeof reminderSections)[number];
+export type ReminderCadence = 'daily' | 'weekly';
+
+/** Em que relatório cada seção entra. Espelha reminders/sections (daily/weekly). */
+export const sectionCadences: Record<ReminderSection, readonly ReminderCadence[]> = {
+  agenda: ['daily', 'weekly'], billing_links: ['daily', 'weekly'], projects: ['daily', 'weekly'],
+  sales: ['daily', 'weekly'], leads: ['daily', 'weekly'], recurring: ['daily', 'weekly'],
+  followup: ['daily'], receivables: ['daily'], receipts: ['daily'], costs: ['daily'], store: ['daily'],
+  weekly_growth: ['weekly'],
+};
+
+export const sectionsFitCadence = (cadence: ReminderCadence, keys: readonly string[]) =>
+  keys.every((key) => sectionCadences[key as ReminderSection]?.includes(cadence));
 
 /** ISO: segunda = 1, domingo = 7. A semana segue o fuso do lembrete. */
 export const reminderDefinitionBaseSchema = z.object({
@@ -26,8 +39,7 @@ export const reminderDefinitionSchema = reminderDefinitionBaseSchema.superRefine
   if (value.cadence === 'weekly' && value.weekdays.length !== 1) {
     ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Resumo semanal precisa de um dia.' });
   }
-  if (value.cadence === 'weekly' ? value.sectionKeys.length !== 1 || value.sectionKeys[0] !== 'weekly_growth'
-    : value.sectionKeys.includes('weekly_growth')) {
+  if (!sectionsFitCadence(value.cadence, value.sectionKeys)) {
     ctx.addIssue({ code: 'custom', path: ['sectionKeys'], message: 'Seções incompatíveis com a frequência.' });
   }
   if (value.enabled && !value.targetConversationId) {

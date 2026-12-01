@@ -5,9 +5,9 @@ import { getPool, withActor } from '../db/pool';
 import { ensureConversation } from '../whatsapp/repo';
 import { applyWebhook, listGroups } from '../whatsapp/evolution';
 import { requireConnectedInstance } from '../whatsapp/outbound';
-import { reminderDefinitionBaseSchema, reminderSections } from './contracts';
-import { collectReminderSnapshot, localDate, renderReminderPreview } from './preview';
-import { collectWeeklySnapshot, renderWeeklyPreview } from './weekly';
+import { reminderDefinitionBaseSchema, reminderSections, sectionsFitCadence } from './contracts';
+import { localDate } from './preview';
+import { buildReminderReport } from './report';
 import { sendTestReminder } from './worker';
 
 const previewSchema = z.object({
@@ -18,6 +18,8 @@ const previewSchema = z.object({
   }).default('America/Sao_Paulo'),
   sectionKeys: z.array(z.enum(reminderSections)).min(1)
     .refine((keys) => new Set(keys).size === keys.length),
+  /** Sem frequência, é semanal quando pede o crescimento semanal. */
+  cadence: z.enum(['daily', 'weekly']).optional(),
 });
 
 const configurationSchema = reminderDefinitionBaseSchema.omit({
@@ -27,8 +29,7 @@ const configurationSchema = reminderDefinitionBaseSchema.omit({
     if (value.cadence === 'weekly' && value.weekdays.length !== 1) {
       ctx.addIssue({ code: 'custom', path: ['weekdays'], message: 'Resumo semanal precisa de um dia.' });
     }
-    if (value.cadence === 'weekly' ? value.sectionKeys.length !== 1 || value.sectionKeys[0] !== 'weekly_growth'
-      : value.sectionKeys.includes('weekly_growth')) {
+    if (!sectionsFitCadence(value.cadence, value.sectionKeys)) {
       ctx.addIssue({ code: 'custom', path: ['sectionKeys'], message: 'Seções incompatíveis com a frequência.' });
     }
   });
@@ -177,9 +178,7 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
     const reminder = rows[0];
     if (!reminder) return reply.code(404).send({ error: 'reminder-not-found' });
     if (reminder.enabled) return reply.send({ ok: true });
-    if (reminder.cadence === 'weekly'
-      ? reminder.section_keys.length !== 1 || reminder.section_keys[0] !== 'weekly_growth'
-      : reminder.section_keys.includes('weekly_growth')) {
+    if (!sectionsFitCadence(reminder.cadence, reminder.section_keys)) {
       return reply.code(409).send({ error: 'invalid-configuration' });
     }
     if (!reminder.target_conversation_id || !reminder.target_is_group || !reminder.target_group_jid) {
@@ -244,22 +243,16 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
     const parsed = previewSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
     const { timeZone, sectionKeys } = parsed.data;
-    if (sectionKeys.includes('weekly_growth') &&
-      (sectionKeys.length !== 1 || sectionKeys[0] !== 'weekly_growth')) {
-      return reply.code(400).send({ error: 'invalid-body' });
-    }
+    const cadence = parsed.data.cadence ?? (sectionKeys.includes('weekly_growth') ? 'weekly' : 'daily');
+    if (!sectionsFitCadence(cadence, sectionKeys)) return reply.code(400).send({ error: 'invalid-body' });
     const date = parsed.data.date ?? localDate(new Date(), timeZone);
     const parsedDate = new Date(`${date}T00:00:00Z`);
     if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
       return reply.code(400).send({ error: 'invalid-date' });
     }
     try {
-      if (sectionKeys[0] === 'weekly_growth') {
-        const snapshot = await collectWeeklySnapshot(getPool(), date, timeZone);
-        return reply.send({ snapshot, text: renderWeeklyPreview(snapshot) });
-      }
-      const snapshot = await collectReminderSnapshot(getPool(), date, timeZone, sectionKeys);
-      return reply.send({ snapshot, text: renderReminderPreview(snapshot) });
+      const report = await buildReminderReport(getPool(), cadence, date, timeZone, sectionKeys);
+      return reply.send({ snapshot: report.snapshot, text: report.text });
     } catch (err) {
       req.log.error({ err }, 'lembretes.preview.falha');
       return reply.code(503).send({ error: 'preview-unavailable' });

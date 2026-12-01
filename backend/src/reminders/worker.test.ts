@@ -27,7 +27,7 @@ vi.mock('./preview', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./preview')>();
   return { ...actual, collectReminderSnapshot: async (_db: unknown, date: string, timeZone: string) => ({
     date, timeZone, asOf: '2026-11-30T11:00:00.000Z', indicators: [{
-      key: 'planning_today', label: 'Em planejamento hoje', value: 2,
+      key: 'tasks_today', label: 'Para hoje', value: 2,
       unit: 'count', source: 'dailies', asOf: '2026-11-30T11:00:00.000Z',
     }],
   }) };
@@ -83,7 +83,7 @@ describe('worker dos lembretes internos', () => {
       'select status, local_date::text as local_date, message_text, snapshot from public.internal_reminder_deliveries');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'sent', local_date: '2026-11-30' });
-    expect(rows[0]?.message_text).toContain('Em planejamento hoje: 2');
+    expect(rows[0]?.message_text).toContain('Para hoje: 2');
     expect(rows[0]?.snapshot.indicators).toHaveLength(1);
   });
 
@@ -136,7 +136,7 @@ describe('worker dos lembretes internos', () => {
     expect(sent).toMatchObject({ status: 'sent' });
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('🧪 *TESTE — envio manual*');
-    expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('Em planejamento hoje: 2');
+    expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('Para hoje: 2');
     expect(await sendTestReminder(reminderId, instanceId, now)).toEqual({ error: 'test-too-soon' });
     const history = await db.query<{ kind: string; initiated_by: string; status: string }>(
       'select kind, initiated_by, status from public.internal_reminder_deliveries');
