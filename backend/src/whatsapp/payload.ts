@@ -1,3 +1,5 @@
+import { onlyDigits, phoneFromJid } from './phone';
+
 /**
  * Leitura do payload do webhook da Evolution (formato Baileys).
  *
@@ -134,4 +136,15 @@ export function messagesOfEvent(data: unknown): unknown[] {
 /** Estado bruto do `connection.update` normalizado. */
 export function isConnectionOpen(state: unknown): boolean {
   return ['open', 'connected', 'connection_open'].includes(String(state ?? '').toLowerCase());
+}
+
+/** Só uma oferta iniciada pelo próprio número pode ser chamada comercial de saída. */
+export function outgoingCall(data: unknown, connectedNumber: string): { id: string; phone: string; startedAt: Date } | null {
+  const call = (data ?? {}) as { id?: unknown; from?: unknown; chatId?: unknown; status?: unknown; date?: unknown; isGroup?: unknown };
+  const from = String(call.from ?? '').replace(/:\d+(?=@)/, '');
+  const phone = phoneFromJid(String(call.chatId ?? ''));
+  const startedAt = call.date ? new Date(String(call.date)) : null;
+  if (call.status !== 'offer' || call.isGroup || !call.id || !phone || !startedAt
+    || Number.isNaN(startedAt.getTime()) || phoneFromJid(from) !== onlyDigits(connectedNumber)) return null;
+  return { id: String(call.id), phone, startedAt };
 }

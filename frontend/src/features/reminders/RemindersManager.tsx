@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
 
-type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'weekly_growth';
+type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'weekly_growth';
 interface ReminderForm {
   name: string;
   cadence: 'daily' | 'weekly';
@@ -35,7 +35,7 @@ const days = [
 ] as const;
 const sectionLabels: Record<Section, string> = {
   agenda: 'Agenda e pendências', receivables: 'A receber', receipts: 'Pagamentos recebidos',
-  costs: 'Custos', store: 'Vitrine', weekly_growth: 'Crescimento semanal',
+  costs: 'Custos', store: 'Vitrine', sales: 'Vendas', weekly_growth: 'Crescimento semanal',
 };
 const dailySections: Section[] = ['agenda', 'receivables', 'receipts', 'costs', 'store'];
 const blank = (): ReminderForm => ({
@@ -174,6 +174,10 @@ export function RemindersManager() {
       <p className="panel-card__text">Configure as mensagens e salve o rascunho. Depois, ative o lembrete para enviar nos dias e no horário escolhidos.</p>
       <div style={{ marginTop: 18, display: 'grid', gap: 14 }}>
         <h3 className="panel-card__title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h3>
+        {!editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" style={{ justifySelf: 'start' }}
+          onClick={() => { setForm({ ...blank(), name: 'Resumo de vendas', localTime: '17:00', sectionKeys: ['sales'] }); setPreview(''); }}>
+          Usar modelo de vendas · 17h
+        </button>}
         <label style={fieldStyle}>Nome<input className="panel-input" value={form.name} maxLength={120} onChange={(e) => update('name', e.target.value)} /></label>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <label style={groupFieldStyle}>Frequência<select className="panel-input" value={form.cadence} onChange={(e) => {

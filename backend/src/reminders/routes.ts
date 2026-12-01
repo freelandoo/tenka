@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
 import { getPool, withActor } from '../db/pool';
 import { ensureConversation } from '../whatsapp/repo';
-import { listGroups } from '../whatsapp/evolution';
+import { applyWebhook, listGroups } from '../whatsapp/evolution';
 import { requireConnectedInstance } from '../whatsapp/outbound';
 import { reminderDefinitionBaseSchema, reminderSections } from './contracts';
 import { collectReminderSnapshot, localDate, renderReminderPreview } from './preview';
@@ -193,6 +193,7 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
       const group = (await listGroups(cfg, instance.evolution_instance))
         .find((item) => item.jid === reminder.target_group_jid);
       if (!group) return reply.code(409).send({ error: 'grupo-indisponivel' });
+      if (reminder.section_keys.includes('sales')) await applyWebhook(cfg, instance.evolution_instance);
       const result = await withActor(req.userId!, (db) => db.query(
         `update public.internal_reminders
             set enabled = true, enabled_at = now(), updated_by = $2

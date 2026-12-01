@@ -2,12 +2,15 @@ import type { Pool } from 'pg';
 import { competencePredicate } from '../modules/costs';
 import type { ReminderIndicator, ReminderSection } from './contracts';
 import { receiptTotals } from './receipts';
+import { formatPhone } from '../whatsapp/phone';
+import { env } from '../env';
 
 export interface ReminderSnapshot {
   date: string;
   timeZone: string;
   asOf: string;
   indicators: ReminderIndicator[];
+  sales?: { calls: string[] | null; contacts: string[] | null };
 }
 
 const money = (cents: number) => new Intl.NumberFormat('pt-BR', {
@@ -34,7 +37,7 @@ function nextDay(date: string): string {
 }
 
 type Values = Record<string, number | null>;
-type SectionResult = { source: ReminderIndicator['source']; values: Values };
+type SectionResult = { source: ReminderIndicator['source']; values: Values; sales?: ReminderSnapshot['sales'] };
 
 const sectionMetrics: Record<ReminderSection, { source: ReminderIndicator['source']; keys: [string, string, ReminderIndicator['unit']][] }> = {
   agenda: { source: 'dailies', keys: [
@@ -55,6 +58,10 @@ const sectionMetrics: Record<ReminderSection, { source: ReminderIndicator['sourc
     ['monthly_projected_cents', 'Custo previsto do mês', 'cents'],
   ] },
   store: { source: 'store', keys: [['orders_paid_today', 'Pedidos pagos hoje', 'count']] },
+  sales: { source: 'whatsapp', keys: [
+    ['outgoing_calls_today', 'Ligações WhatsApp capturadas', 'count'],
+    ['first_contacts_today', 'Primeiros contatos por mensagem ou áudio', 'count'],
+  ] },
   weekly_growth: { source: 'finance', keys: [['weekly_growth_percent', 'Crescimento semanal', 'percent']] },
 };
 
@@ -129,6 +136,40 @@ export async function collectReminderSnapshot(
           where status = 'paid' and (paid_at at time zone $2)::date = $1::date`, [date, timeZone]);
       return { source: 'store', values: { orders_paid_today: rows[0]!.total } };
     },
+    sales: async () => {
+      const [calls, contacts, identity] = await Promise.allSettled([db.query<{ phone: string; total: number }>(
+        `select c.phone, count(*)::int as total from public.wa_sales_calls c
+         join public.wa_instances i on i.id = c.instance_id
+         where i.evolution_instance = $4 and (c.started_at at time zone $2)::date = $1::date
+           and c.started_at <= $3::timestamptz
+         group by c.phone order by c.phone`, [date, timeZone, asOf, env.evolutionInstance]), db.query<{ phone: string }>(
+        `with first_messages as (
+           select c.phone, m.direction, m.media_type, m.sent_at,
+             row_number() over (partition by c.instance_id, c.phone
+               order by m.sent_at, m.created_at, m.id) as ordinal
+           from public.wa_messages m
+           join public.wa_conversations c on c.id = m.conversation_id
+           join public.wa_instances i on i.id = c.instance_id
+           where i.evolution_instance = $4 and not c.is_group and c.phone <> ''
+             and m.wa_message_id is not null and m.error is null
+         ) select phone from first_messages
+         where ordinal = 1 and direction = 'out' and media_type in ('text','audio')
+           and (sent_at at time zone $2)::date = $1::date and sent_at <= $3::timestamptz
+         order by phone`, [date, timeZone, asOf, env.evolutionInstance]),
+        db.query<{ connected_number: string }>(
+          'select connected_number from public.wa_instances where evolution_instance = $1',
+          [env.evolutionInstance])]);
+      const numberKnown = identity.status === 'fulfilled' && Boolean(identity.value.rows[0]?.connected_number);
+      const callRows = numberKnown && calls.status === 'fulfilled' ? calls.value.rows : null;
+      const contactRows = contacts.status === 'fulfilled' ? contacts.value.rows : null;
+      return { source: 'whatsapp', values: {
+        outgoing_calls_today: callRows?.reduce((sum, row) => sum + Number(row.total), 0) ?? null,
+        first_contacts_today: contactRows?.length ?? null,
+      }, sales: {
+        calls: callRows?.map((row) => `${formatPhone(row.phone)}${Number(row.total) > 1 ? ` (${row.total}×)` : ''}`) ?? null,
+        contacts: contactRows?.map((row) => formatPhone(row.phone)) ?? null,
+      } };
+    },
   };
   const settled = await Promise.all(sections.map(async (section) => {
     const loader = loaders[section];
@@ -139,7 +180,7 @@ export async function collectReminderSnapshot(
     key, label, unit, source: sectionMetrics[section].source,
     value: settled[index]?.values[key] ?? null, asOf,
   })));
-  return { date, timeZone, asOf, indicators };
+  return { date, timeZone, asOf, indicators, sales: settled[sections.indexOf('sales')]?.sales };
 }
 
 export function renderReminderPreview(snapshot: ReminderSnapshot): string {
@@ -151,13 +192,19 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
     ['✅ Recebimentos', ['project_received_cents', 'subscription_received_cents', 'consolidated_received_cents', 'store_received_cents']],
     ['💸 Custos', ['costs_registered_today_cents', 'monthly_projected_cents']],
     ['🛒 Vitrine', ['orders_paid_today']],
+    ['📞 Vendas', ['outgoing_calls_today', 'first_contacts_today']],
     ['📈 Semana', ['weekly_growth_percent']],
   ] as const) {
     const items = snapshot.indicators.filter((indicator) => (keys as readonly string[]).includes(indicator.key));
     if (!items.length) continue;
-    sections.push(`${title}\n${items.map((item) => `• ${item.label}: ${item.value === null
+    let body = `${title}\n${items.map((item) => `• ${item.label}: ${item.value === null
       ? 'indisponível' : item.unit === 'cents' ? money(item.value) : item.unit === 'percent'
-        ? `${item.value}%` : item.value}`).join('\n')}`);
+        ? `${item.value}%` : item.value}`).join('\n')}`;
+    if (title === '📞 Vendas' && snapshot.sales) {
+      if (snapshot.sales.calls?.length) body += `\nLigações: ${snapshot.sales.calls.join(', ')}`;
+      if (snapshot.sales.contacts?.length) body += `\nNovos números: ${snapshot.sales.contacts.join(', ')}`;
+    }
+    sections.push(body);
   }
   return [header, ...sections].join('\n\n');
 }

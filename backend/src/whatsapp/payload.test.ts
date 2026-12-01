@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { isConnectionOpen, MEDIA_LABEL, messagesOfEvent, readMessage } from './payload';
+import { isConnectionOpen, MEDIA_LABEL, messagesOfEvent, outgoingCall, readMessage } from './payload';
 
 function raw(over: Record<string, unknown> = {}) {
   return {
@@ -105,5 +105,17 @@ describe('isConnectionOpen', () => {
     expect(isConnectionOpen('connecting')).toBe(false);
     expect(isConnectionOpen('close')).toBe(false);
     expect(isConnectionOpen(undefined)).toBe(false);
+  });
+});
+
+describe('outgoingCall', () => {
+  const offer = { id: 'call-1', from: '5511999990000@s.whatsapp.net',
+    chatId: '5511999990001@s.whatsapp.net', status: 'offer', date: '2026-11-30T13:00:00.000Z' };
+  it('aceita só oferta feita pelo número conectado', () => {
+    expect(outgoingCall(offer, '5511999990000')).toMatchObject({ id: 'call-1', phone: '5511999990001' });
+    expect(outgoingCall({ ...offer, from: '5511999990001@s.whatsapp.net' }, '5511999990000')).toBeNull();
+    expect(outgoingCall({ ...offer, status: 'terminate' }, '5511999990000')).toBeNull();
+    expect(outgoingCall({ ...offer, chatId: '123@g.us' }, '5511999990000')).toBeNull();
+    expect(outgoingCall({ ...offer, date: 'invalid' }, '5511999990000')).toBeNull();
   });
 });

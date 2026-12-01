@@ -110,7 +110,7 @@ function webhookConfig(cfg: EvolutionConfig) {
     byEvents: false,
     base64: false,
     headers: cfg.webhookSecret ? { 'x-webhook-secret': cfg.webhookSecret } : undefined,
-    events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE', 'QRCODE_UPDATED'],
+    events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE', 'QRCODE_UPDATED', 'CALL'],
   };
 }
 

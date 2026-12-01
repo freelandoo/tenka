@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const reminderSections = [
-  'agenda', 'receivables', 'receipts', 'costs', 'store', 'weekly_growth',
+  'agenda', 'receivables', 'receipts', 'costs', 'store', 'sales', 'weekly_growth',
 ] as const;
 export type ReminderSection = (typeof reminderSections)[number];
 
@@ -43,6 +43,6 @@ export interface ReminderIndicator {
   /** null = fonte indisponível; 0 = fonte consultada sem ocorrências. */
   value: number | null;
   unit: 'count' | 'cents' | 'percent';
-  source: 'dailies' | 'finance' | 'costs' | 'store' | 'projects';
+  source: 'dailies' | 'finance' | 'costs' | 'store' | 'projects' | 'whatsapp';
   asOf: string;
 }

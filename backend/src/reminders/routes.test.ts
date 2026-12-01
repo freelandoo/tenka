@@ -8,6 +8,7 @@ let db: PGlite;
 const actorId = '11111111-1111-4111-8111-111111111111';
 const groupId = '22222222-2222-4222-8222-222222222222';
 const jid = '12345@g.us';
+const applyWebhookMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../auth/middleware', () => ({
   adminOnly: { preHandler: async (req: { userId?: string }) => { req.userId = actorId; } },
@@ -21,6 +22,7 @@ vi.mock('../whatsapp/outbound', () => ({
 }));
 vi.mock('../whatsapp/evolution', () => ({
   listGroups: async () => [{ jid, subject: 'Equipe Tenka' }],
+  applyWebhook: applyWebhookMock,
 }));
 vi.mock('../whatsapp/repo', () => ({
   ensureConversation: async (_client: PGlite, input: { remoteJid: string }) => {
@@ -80,6 +82,16 @@ describe('configurações de lembretes', () => {
     const wrongWeek = await app.inject({ method: 'POST', url: '/internal-reminders',
       payload: { ...input, cadence: 'weekly', weekdays: [1, 2] } });
     expect(wrongWeek.statusCode).toBe(400);
+  });
+
+  it('habilita eventos de chamada ao ativar o resumo de vendas', async () => {
+    await db.query('update public.wa_conversations set instance_id = $1 where id = $1', [groupId]);
+    const created = await app.inject({ method: 'POST', url: '/internal-reminders',
+      payload: { ...input, name: 'Vendas', localTime: '17:00', sectionKeys: ['sales'] } });
+    expect(created.statusCode).toBe(201);
+    const activated = await app.inject({ method: 'POST', url: `/internal-reminders/${created.json().id}/activate` });
+    expect(activated.json()).toEqual({ ok: true });
+    expect(applyWebhookMock).toHaveBeenCalledWith({}, 'tenka');
   });
 
   it('ativa lembretes com grupo da instância, pausa na edição e expõe histórico', async () => {

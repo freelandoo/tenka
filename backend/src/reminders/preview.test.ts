@@ -70,4 +70,42 @@ describe('prévia diária', () => {
     expect(snapshot.indicators.map((item) => item.value)).toEqual([null, null]);
     expect(renderReminderPreview(snapshot)).toContain('indisponível');
   });
+
+  it('conta só a primeira saída para número sem contato anterior e lista chamadas capturadas', async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(`
+        create table wa_instances (id int, evolution_instance text, connected_number text);
+        create table wa_conversations (id int, instance_id int, phone text, is_group boolean);
+        create table wa_messages (id int, conversation_id int, wa_message_id text,
+          direction text, media_type text, sent_at timestamptz, created_at timestamptz, error text);
+        create table wa_sales_calls (instance_id int, call_id text, phone text, started_at timestamptz);
+        insert into wa_instances values (1, 'tenka', '5511999999999');
+        insert into wa_conversations values
+          (1,1,'5511999990001',false),(2,1,'5511999990002',false),
+          (3,1,'5511999990003',false),(4,1,'',false),(5,1,'',true);
+        insert into wa_messages values
+          (1,1,'a','out','audio','2026-11-30 12:00+00','2026-11-30 12:00+00',null),
+          (2,1,'b','out','text','2026-11-30 12:01+00','2026-11-30 12:01+00',null),
+          (3,2,'c','in','text','2026-11-29 12:00+00','2026-11-29 12:00+00',null),
+          (4,2,'d','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null),
+          (5,3,null,'out','text','2026-11-30 11:00+00','2026-11-30 11:00+00','falhou'),
+          (6,3,'e','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null),
+          (7,4,'f','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null),
+          (8,5,'g','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null);
+        insert into wa_sales_calls values
+          (1,'call-1','5511999990001','2026-11-30 13:00+00'),
+          (1,'call-2','5511999990001','2026-11-30 14:00+00'),
+          (1,'call-3','5511999990002','2026-11-30 21:00+00');
+      `);
+      const snapshot = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
+        '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
+      expect(Object.fromEntries(snapshot.indicators.map((item) => [item.key, item.value])))
+        .toEqual({ outgoing_calls_today: 2, first_contacts_today: 2 });
+      expect(snapshot.sales?.calls).toEqual(['(11) 99999-0001 (2×)']);
+      expect(snapshot.sales?.contacts).toEqual(['(11) 99999-0001', '(11) 99999-0003']);
+    } finally {
+      await db.close();
+    }
+  });
 });

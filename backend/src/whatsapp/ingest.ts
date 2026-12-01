@@ -11,7 +11,7 @@
 
 import { withActor } from '../db/pool';
 import { env } from '../env';
-import { isConnectionOpen, messagesOfEvent, readMessage } from './payload';
+import { isConnectionOpen, messagesOfEvent, outgoingCall, readMessage } from './payload';
 import { formatPhone, isConversationJid, isGroupJid, phoneFromJid, redactPhone } from './phone';
 import {
   currentInstance,
@@ -29,6 +29,7 @@ export interface WebhookEvent {
 export type IngestResult =
   | { kind: 'ignored'; reason: string }
   | { kind: 'connection'; connected: boolean }
+  | { kind: 'call'; saved: boolean }
   | { kind: 'messages'; saved: number; duplicated: number };
 
 /**
@@ -76,6 +77,19 @@ export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestR
   const kind = String(event.event ?? '').toLowerCase();
 
   if (kind === 'connection.update') return handleConnection(event);
+  if (kind === 'call') {
+    const instance = await currentInstance();
+    const call = instance && outgoingCall(event.data, instance.connected_number);
+    if (!instance || !call) {
+      return { kind: 'ignored', reason: 'chamada sem origem de saída verificável' };
+    }
+    const { rowCount } = await withActor(null, (db) => db.query(
+      `insert into public.wa_sales_calls (instance_id, call_id, phone, started_at)
+       values ($1,$2,$3,$4) on conflict (instance_id, call_id) do nothing`,
+      [instance.id, call.id, call.phone, call.startedAt],
+    ));
+    return { kind: 'call', saved: (rowCount ?? 0) > 0 };
+  }
   if (kind !== 'messages.upsert') return { kind: 'ignored', reason: `evento ${kind || 'vazio'}` };
 
   const instance = await currentInstance();
