@@ -11,7 +11,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { staffOnly, adminOnly } from '../auth/middleware';
-import { withActor } from '../db/pool';
+import { getPool, withActor } from '../db/pool';
 import {
   EvolutionError,
   applyWebhook,
@@ -20,6 +20,7 @@ import {
   createInstance,
   downloadMedia,
   evolutionConfig,
+  listGroupParticipants,
   listGroups,
   logout,
 } from '../whatsapp/evolution';
@@ -37,6 +38,8 @@ import {
 } from '../whatsapp/repo';
 import { deliver, requireConnectedInstance, WhatsappUnavailable } from '../whatsapp/outbound';
 import { env } from '../env';
+import { conversationDetails } from '../whatsapp/participants';
+import { memberKey } from '../whatsapp/memberKey';
 
 /** Traduz erro de Evolution/indisponibilidade no status HTTP certo. */
 function sendFailure(reply: import('fastify').FastifyReply, e: unknown) {
@@ -119,6 +122,48 @@ export async function whatsappRoutes(app: FastifyInstance): Promise<void> {
       conversation,
       messages: await listMessages(id),
     });
+  });
+
+  // Drawer da conversa: projeto vinculado e participantes (equipe × cliente).
+  app.get('/whatsapp/conversations/:id/details', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const conversation = await getConversation(id);
+    if (!conversation) return reply.code(404).send({ error: 'conversa-inexistente' });
+    // Lista completa vem da Evolution; se ela falhar, sobra quem já escreveu.
+    let groupPhones: string[] | null = null;
+    if (conversation.is_group) {
+      const cfg = evolutionConfig();
+      const instance = await currentInstance();
+      if (cfg && instance?.status === 'connected') {
+        groupPhones = await listGroupParticipants(cfg, instance.evolution_instance, conversation.remote_jid)
+          .catch(() => null);
+      }
+    }
+    return reply.send(await conversationDetails(getPool(), conversation, groupPhones));
+  });
+
+  // Números da equipe: a resposta deles no grupo conta como nossa.
+  app.post('/whatsapp/team-numbers', adminOnly, async (req, reply) => {
+    const parsed = z.object({
+      phone: z.string().min(8).max(30),
+      profileId: z.string().uuid().nullable().default(null),
+    }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const key = memberKey(parsed.data.phone);
+    if (!key) return reply.code(400).send({ error: 'telefone-invalido' });
+    await getPool().query(
+      `insert into public.wa_team_numbers (member_key, phone, profile_id, created_by)
+       values ($1, $2, $3, $4)
+       on conflict (member_key) do update set profile_id = excluded.profile_id, phone = excluded.phone`,
+      [key, parsed.data.phone.replace(/\D/g, ''), parsed.data.profileId, req.userId],
+    );
+    return reply.code(204).send();
+  });
+
+  app.delete('/whatsapp/team-numbers/:memberKey', adminOnly, async (req, reply) => {
+    const { memberKey: key } = req.params as { memberKey: string };
+    await getPool().query('delete from public.wa_team_numbers where member_key = $1', [key]);
+    return reply.code(204).send();
   });
 
   app.post('/whatsapp/conversations/:id/read', adminOnly, async (req, reply) => {

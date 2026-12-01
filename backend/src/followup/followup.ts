@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { localDate } from '../reminders/preview';
+import { MEMBER_KEY_SQL, TEAM_KEYS_SQL } from '../whatsapp/memberKey';
 
 /** Regras em docs/ACOMPANHAMENTO-CLIENTES.md. */
 export type Phase = 'producao' | 'entregue';
@@ -119,13 +120,21 @@ export function needsAction(item: FollowupItem): boolean {
   return !item.paused && RANK[item.band] >= RANK.sem_conversa;
 }
 
+/**
+ * Mensagem "nossa": saiu do número da Tenka ou, em grupo, foi escrita por um
+ * número da equipe. Sem isso, a resposta de um colaborador pelo próprio
+ * celular contava como "cliente aguardando".
+ */
+const OURS = `(m.direction = 'out' or (m.sender_phone <> ''
+  and ${MEMBER_KEY_SQL('m.sender_phone')} in (select member_key from team)))`;
+
 export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string | null): Promise<FollowupRow[]> {
   // O contato é com o CLIENTE: conversas e contatos manuais de qualquer projeto
   // do mesmo cliente contam. Conversa vale por vínculo direto (inclui grupos)
   // ou pelo telefone do projeto/cadastro (últimos 8 dígitos).
   // Cliente ou projeto arquivado não entra.
   const { rows } = await db.query<FollowupRow>(
-    `with visible as (
+    `with team as (${TEAM_KEYS_SQL}), visible as (
        select p.*, c.name as registered_name,
               right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8) as project_key,
               right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8) as client_key_phone
@@ -157,9 +166,10 @@ export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string 
             (select max(a.created_at) from public.project_activity a join family f on f.sibling_id = a.project_id
               where f.project_id = v.id and a.action = 'contato_registrado') as manual_at,
             (select max(m.sent_at) from links l join public.wa_messages m on m.conversation_id = l.conversation_id
-              where l.project_id = v.id and m.direction = 'out' and m.error is null) as last_out_at,
+              where l.project_id = v.id and m.error is null and ${OURS}) as last_out_at,
             (select count(*)::int from links l where l.project_id = v.id) as conversation_count,
-            (select m.direction from links l join public.wa_messages m on m.conversation_id = l.conversation_id
+            (select case when ${OURS} then 'out' else 'in' end
+               from links l join public.wa_messages m on m.conversation_id = l.conversation_id
               where l.project_id = v.id and m.error is null
               order by m.sent_at desc limit 1) as last_direction,
             (select l.conversation_id::text from links l where l.project_id = v.id

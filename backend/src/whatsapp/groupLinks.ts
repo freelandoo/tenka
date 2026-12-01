@@ -1,7 +1,7 @@
 import { withActor } from '../db/pool';
 import { evolutionConfig, listGroupMembers, type GroupMembers } from './evolution';
 import { phoneKey } from './phone';
-import { currentInstance, ensureConversation, linkConversationIfFree, projectForGroupMember, type MemberMatch } from './repo';
+import { currentInstance, ensureConversation, isTeamPhone, linkConversationIfFree, projectForGroupMember, type MemberMatch } from './repo';
 
 /**
  * Vincula grupos aos projetos pelos participantes: se o telefone de um cliente
@@ -16,7 +16,7 @@ export async function linkGroupsByMembers(groups: GroupMembers[], ownNumber: str
     for (const group of groups) {
       const matches: MemberMatch[] = [];
       for (const phone of group.phones) {
-        if (phoneKey(phone) === own) continue;
+        if (phoneKey(phone) === own || await isTeamPhone(client, phone)) continue;
         const match = await projectForGroupMember(client, phone);
         if (match) matches.push(match);
       }

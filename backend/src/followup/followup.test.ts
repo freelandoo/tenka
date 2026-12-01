@@ -47,6 +47,8 @@ create table public.wa_conversations (
 create table public.wa_messages (
   id uuid primary key default gen_random_uuid(), conversation_id uuid not null, direction text not null,
   sent_at timestamptz not null, error text);
+create table public.personal_report_settings (user_id uuid, phone text, verified_at timestamptz);
+create table public.wa_instances (id uuid primary key, connected_number text not null default '');
 `;
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -56,6 +58,8 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
   try {
     await db.exec(SCHEMA);
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0067_client_followup.sql'), 'utf8'));
+    await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0075_wa_team_numbers.sql'), 'utf8')
+      .replace(/references public\.profiles \(id\) on delete set null/g, ''));
     await db.exec(`
       insert into public.clients (id, name, phone, archived_at) values
         ('${id(90)}', 'Cliente A', '', null), ('${id(91)}', 'Cliente L', '', null),
@@ -70,7 +74,8 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
         ('${id(6)}', 'Site E', 'em_andamento', '${id(92)}', '', false),
         ('${id(7)}', 'Site F', 'em_andamento', '${id(93)}', '', false),
         ('${id(8)}', 'App G', 'em_andamento', '${id(94)}', '', false),
-        ('${id(9)}', 'Site G', 'finalizado', '${id(94)}', '', false);
+        ('${id(9)}', 'Site G', 'finalizado', '${id(94)}', '', false),
+        ('${id(20)}', 'Site H', 'em_andamento', null, '', false);
       insert into public.project_activity (project_id, action, created_at) values
         ('${id(1)}', 'projeto_finalizado', '2026-11-20T15:00Z'),
         ('${id(2)}', 'projeto_finalizado', '2026-11-01T15:00Z');
@@ -96,11 +101,23 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
       insert into public.wa_conversations (id, is_group, project_id) values ('${id(15)}', true, '${id(9)}');
       insert into public.wa_messages (conversation_id, direction, sent_at) values
         ('${id(15)}', 'out', '2026-12-01T12:00Z');
+      -- H: cliente escreveu no grupo e a equipe respondeu pelo próprio celular.
+      insert into public.wa_team_numbers (member_key, phone) values ('1166665555', '5511966665555');
+      insert into public.personal_report_settings values (null, '5511933332222', now());
+      insert into public.wa_conversations (id, is_group, project_id) values ('${id(17)}', true, '${id(20)}');
+      insert into public.wa_messages (conversation_id, direction, sent_at, sender_phone) values
+        ('${id(17)}', 'in', '2026-11-27T16:00Z', '5511955554444'),
+        ('${id(17)}', 'in', '2026-11-30T13:00Z', '551133332222'),
+        ('${id(17)}', 'in', '2026-12-01T13:00Z', '5511955554444'),
+        ('${id(17)}', 'in', '2026-12-01T14:00Z', '551166665555');
       -- Grupo interno nunca conta como contato com cliente.
       insert into public.wa_conversations (id, is_group, is_internal, project_id) values ('${id(16)}', true, true, '${id(4)}');
     `);
     const rows = await fetchFollowupRows(db as unknown as Pool, null);
-    const items = buildList(rows, new Date('2026-12-01T15:00Z'));
+    const all = buildList(rows, new Date('2026-12-01T15:00Z'));
+    const h = all.find((i) => i.projectName === 'Site H')!;
+    expect([h.band, h.elapsed, h.clientWaiting]).toEqual(['em_dia', 0, false]);
+    const items = all.filter((i) => i !== h);
     expect(items.map((i) => [i.projectName, i.band, i.elapsed, i.clientWaiting, i.paused])).toEqual([
       ['Site B', 'critico', 2, true, false],
       ['Site F', 'contatar', 1, false, false],

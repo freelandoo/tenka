@@ -254,6 +254,23 @@ export async function listGroupMembers(cfg: EvolutionConfig, name: string): Prom
   return parseGroupMembers(data);
 }
 
+/** Telefones de uma lista de participantes (formato telefone ou @lid com `phoneNumber`). */
+export function participantPhones(participants: unknown): string[] {
+  return (Array.isArray(participants) ? participants : []).map((p) => {
+    const { id: pid, phoneNumber, jid: pjid } = (p ?? {}) as Record<string, unknown>;
+    return [phoneNumber, pjid, pid].map((v) => phoneFromJid(String(v ?? ''))).find(Boolean) ?? '';
+  }).filter(Boolean);
+}
+
+/** Participantes de um grupo. Lança se a Evolution falhar: quem chama tem plano B. */
+export async function listGroupParticipants(cfg: EvolutionConfig, name: string, groupJid: string): Promise<string[]> {
+  const instance = encodeURIComponent(validInstanceName(name));
+  const { status, data } = await call(cfg, 'GET',
+    `/group/participants/${instance}?groupJid=${encodeURIComponent(groupJid)}`);
+  if (status >= 400) throw new EvolutionError(errorMessage(data), status);
+  return participantPhones(Array.isArray(data) ? data : (data as { participants?: unknown }).participants);
+}
+
 /** Puro, para teste: aceita array direto ou `{ groups }`, e participante @lid com `phoneNumber`. */
 export function parseGroupMembers(data: unknown): GroupMembers[] {
   const raw = Array.isArray(data) ? data : ((data as { groups?: unknown } | null)?.groups ?? []);
@@ -262,10 +279,7 @@ export function parseGroupMembers(data: unknown): GroupMembers[] {
     const { id, subject, participants } = (g ?? {}) as { id?: unknown; subject?: unknown; participants?: unknown };
     const jid = String(id ?? '').trim();
     if (!jid.endsWith('@g.us')) continue;
-    const phones = (Array.isArray(participants) ? participants : []).map((p) => {
-      const { id: pid, phoneNumber, jid: pjid } = (p ?? {}) as Record<string, unknown>;
-      return [phoneNumber, pjid, pid].map((v) => phoneFromJid(String(v ?? ''))).find(Boolean) ?? '';
-    }).filter(Boolean);
+    const phones = participantPhones(participants);
     groups.push({ jid, subject: String(subject ?? '').trim(), phones });
   }
   return groups;

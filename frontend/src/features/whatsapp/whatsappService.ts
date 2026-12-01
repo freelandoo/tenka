@@ -92,3 +92,31 @@ export function setInternalGroup(
 export function mediaPath(waMessageId: string): string {
   return `/whatsapp/messages/${encodeURIComponent(waMessageId)}/media`;
 }
+
+/** Espelha backend/src/whatsapp/participants.ts. */
+export interface ConversationParticipant {
+  phone: string;
+  label: string;
+  memberKey: string;
+  role: 'tenka' | 'equipe' | 'cliente' | 'desconhecido';
+  teamName: string | null;
+  teamSource: 'manual' | 'automatico' | null;
+}
+
+export interface ConversationDetails {
+  project: { id: string; name: string; status: string; clientName: string } | null;
+  participants: ConversationParticipant[];
+  source: 'whatsapp' | 'mensagens' | 'conversa';
+}
+
+export function fetchConversationDetails(conversationId: string): Promise<ConversationDetails> {
+  return apiRequest(`/whatsapp/conversations/${conversationId}/details`);
+}
+
+export function markTeamNumber(phone: string, profileId: string | null): Promise<void> {
+  return apiRequest('/whatsapp/team-numbers', { method: 'POST', body: { phone, profileId } });
+}
+
+export function unmarkTeamNumber(memberKey: string): Promise<void> {
+  return apiRequest(`/whatsapp/team-numbers/${encodeURIComponent(memberKey)}`, { method: 'DELETE' });
+}

@@ -152,3 +152,19 @@ Nenhum passo envia mensagem a cliente. O envio continua manual.
 - Feriados não entram no cálculo de dias úteis na v1.
 - Mensagem pronta sugerida ("Oi, tudo certo com o site?") ao abrir a conversa:
   fica para depois, se a lista provar que é usada.
+
+## Equipe dentro dos grupos
+
+Em grupo, quem responde o cliente muitas vezes é alguém da equipe pelo próprio
+celular. Essa mensagem conta como **nossa** (zera o relógio e não gera
+"cliente aguardando") quando o número é da equipe:
+
+- marcado no drawer da conversa (Atendimento → clicar no nome da conversa →
+  "É da equipe", com o usuário opcional) — tabela `wa_team_numbers`;
+- ou verificado no resumo pessoal do usuário (automático);
+- o número conectado da Tenka sempre conta.
+
+Cada mensagem de grupo guarda o telefone de quem escreveu
+(`wa_messages.sender_phone`); mensagens anteriores a isso não têm autor e
+seguem contando como do cliente. Número da equipe também nunca serve para
+vincular grupo a projeto.

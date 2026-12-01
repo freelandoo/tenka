@@ -9,7 +9,10 @@
 import type { PoolClient } from 'pg';
 import { getPool, withActor } from '../db/pool';
 import { env } from '../env';
-import { isGroupJid, phoneFromJid, phoneKey, onlyDigits } from './phone';
+import { isGroupJid, phoneFromJid, phoneKey } from './phone';
+import { MEMBER_KEY_SQL, TEAM_KEYS_SQL, memberKey } from './memberKey';
+
+export { memberKey };
 import type { MediaType } from './payload';
 
 export interface WaInstance {
@@ -174,23 +177,12 @@ export async function projectIdByPhone(
   return rows[0]?.id ?? null;
 }
 
-/**
- * Chave estrita para vincular GRUPO: DDD + últimos 8 dígitos. Grupo é criado
- * por qualquer um, então os 8 dígitos sozinhos (que bastam para a conversa
- * individual) colidiriam entre DDDs. O 9º dígito fica de fora porque o
- * WhatsApp às vezes o omite no JID de números brasileiros.
- */
-export function memberKey(phone: string | null | undefined): string {
-  const d = onlyDigits(phone);
-  if (d.length === 10 || d.length === 11) return d.slice(0, 2) + d.slice(-8);
-  if (d.length >= 12 && d.startsWith('55')) return d.slice(2, 4) + d.slice(-8);
-  return '';
+export async function isTeamPhone(client: Pick<PoolClient, 'query'>, phone: string): Promise<boolean> {
+  const key = memberKey(phone);
+  if (!key) return false;
+  const { rows } = await client.query(`select 1 from (${TEAM_KEYS_SQL}) t where t.member_key = $1`, [key]);
+  return rows.length > 0;
 }
-
-const MEMBER_KEY_SQL = (col: string) => `(select case
-    when length(d) in (10, 11) then substr(d, 1, 2) || right(d, 8)
-    when length(d) >= 12 and left(d, 2) = '55' then substr(d, 3, 2) || right(d, 8)
-  end from (select regexp_replace(coalesce(${col}, ''), '[^0-9]', '', 'g') as d) n)`;
 
 export interface MemberMatch { projectId: string; owner: string }
 
@@ -367,6 +359,8 @@ export interface RecordMessageInput {
   author: 'contact' | 'agent';
   authorUserId?: string | null;
   senderName?: string | null;
+  /** Telefone de quem escreveu no grupo; distingue equipe de cliente. */
+  senderPhone?: string | null;
   body: string;
   mediaType: MediaType;
   noteId?: string | null;
@@ -386,8 +380,8 @@ export async function recordMessage(
   const { rows } = await client.query<{ id: string }>(
     `insert into public.wa_messages
        (conversation_id, wa_message_id, direction, author, author_user_id,
-        sender_name, body, media_type, note_id, sent_at, error)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        sender_name, body, media_type, note_id, sent_at, error, sender_phone)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      on conflict (wa_message_id) do nothing
      returning id`,
     [
@@ -402,6 +396,7 @@ export async function recordMessage(
       input.noteId ?? null,
       input.sentAt,
       input.error ?? null,
+      input.senderPhone ?? '',
     ],
   );
   if (rows.length === 0) return null;

@@ -17,6 +17,7 @@ import {
   currentInstance,
   ensureConversation,
   linkConversationIfFree,
+  isTeamPhone,
   projectForGroupMember,
   recordMessage,
   setInstanceStatus,
@@ -116,8 +117,10 @@ export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestR
 
       // Grupo sem projeto: quando o cliente escreve nele, o telefone do
       // participante diz de quem é o grupo. Mensagem nossa não serve de pista.
-      if (group && !conversation.project_id && !conversation.is_internal && !msg.fromMe) {
-        const match = await projectForGroupMember(client, phoneFromJid(msg.participant));
+      const senderPhone = group ? phoneFromJid(msg.participant) : '';
+      if (group && !conversation.project_id && !conversation.is_internal && !msg.fromMe
+        && !(await isTeamPhone(client, senderPhone))) {
+        const match = await projectForGroupMember(client, senderPhone);
         if (match) await linkConversationIfFree(client, conversation.id, match.projectId);
       }
 
@@ -129,6 +132,7 @@ export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestR
         direction: msg.fromMe ? 'out' : 'in',
         author: msg.fromMe ? 'agent' : 'contact',
         senderName: group ? senderLabel(msg) : '',
+        senderPhone,
         body: msg.body,
         mediaType: msg.mediaType,
         sentAt: msg.sentAt,

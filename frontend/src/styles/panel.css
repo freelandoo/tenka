@@ -2530,8 +2530,11 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   display: grid;
   grid-template-columns: minmax(260px, 340px) 1fr;
   gap: 14px;
-  min-height: 520px;
+  /* Altura fixa como no app do WhatsApp: a conversa rola por dentro em vez de
+     esticar a página a cada mensagem. */
+  height: clamp(520px, calc(100dvh - 260px), 920px);
 }
+.inbox > * { min-height: 0; }
 
 .inbox__list {
   display: flex;
@@ -2641,7 +2644,9 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 
 .inbox__messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -2712,8 +2717,9 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 
 /* Abaixo de 900px a inbox vira uma coluna só: lista em cima, conversa embaixo. */
 @media (max-width: 900px) {
-  .inbox { grid-template-columns: 1fr; }
+  .inbox { grid-template-columns: 1fr; height: auto; }
   .inbox__list { max-height: 300px; }
+  .inbox__thread { height: min(78dvh, 720px); }
 }
 
 /* ===========================================================================
@@ -4029,3 +4035,58 @@ a.fees__billing-icon { text-decoration: none; }
   .followup__row { grid-template-columns: 1fr; }
   .followup__actions { justify-content: flex-start; flex-wrap: wrap; }
 }
+
+/* ---- Ficha da conversa (Atendimento) ---- */
+.inbox__thread-who {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  max-width: 100%;
+}
+.inbox__thread-who:hover strong { text-decoration: underline; }
+.inbox__thread-who:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 3px; border-radius: 4px; }
+.conv-drawer__heading {
+  font-size: 12px;
+  font-family: var(--panel-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--panel-text-faint);
+}
+.conv-drawer__hint { font-size: 13px; line-height: 1.5; color: var(--panel-text-dim); }
+.conv-drawer__project { display: grid; justify-items: start; gap: 6px; }
+.conv-drawer__project strong { font-size: 17px; }
+.conv-drawer__project span { font-size: 13.5px; color: var(--panel-text-dim); }
+.conv-drawer__people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.conv-person {
+  --role: var(--panel-text-faint);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--panel-line);
+}
+.conv-person:first-child { border-top: 0; }
+.conv-person--tenka { --role: var(--panel-accent); }
+.conv-person--equipe { --role: #8fb8ff; }
+.conv-person--cliente { --role: var(--panel-ok); }
+.conv-person__who { display: grid; gap: 2px; min-width: 0; }
+.conv-person__who strong { overflow-wrap: anywhere; }
+.conv-person__who span { font-family: var(--panel-mono); font-size: 11.5px; color: var(--panel-text-faint); }
+.conv-person__role {
+  justify-self: end;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--role) 45%, transparent);
+  color: var(--role);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.conv-person > .panel-btn { grid-column: 1 / -1; justify-self: start; }
+.conv-person__mark { grid-column: 1 / -1; display: grid; gap: 10px; }

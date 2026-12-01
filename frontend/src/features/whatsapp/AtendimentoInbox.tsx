@@ -11,6 +11,7 @@ import type { WaConversationRow, WaMessageRow } from '../../lib/supabase/databas
 import { formatDateTime } from '../panel/format';
 import { useToast } from '../panel/ToastContext';
 import { useInbox, useThread } from './useInbox';
+import { ConversationDrawer } from './ConversationDrawer';
 import * as service from './whatsappService';
 
 type Tab = 'conversas' | 'grupos';
@@ -214,13 +215,16 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
   const { toast } = useToast();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
+  // Rola só a lista de mensagens até o fim (scrollIntoView arrastava a página).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' });
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
-  useEffect(() => setDraft(''), [conversationId]);
+  useEffect(() => { setDraft(''); setInfoOpen(false); }, [conversationId]);
 
   if (!conversationId || !conversation) {
     return (
@@ -250,18 +254,23 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
   return (
     <section className="inbox__thread">
       <header className="inbox__thread-header">
-        <div>
+        <button type="button" className="inbox__thread-who" onClick={() => setInfoOpen(true)}
+          title={conversation.is_group ? 'Ver pessoas do grupo e projeto' : 'Ver contato e projeto'}>
           <strong>{title(conversation)}</strong>
           <span>
             {conversation.is_group
-              ? 'Grupo'
-              : formatPhone(conversation.phone) || conversation.remote_jid}
+              ? 'Grupo · ver pessoas e projeto'
+              : `${formatPhone(conversation.phone) || conversation.remote_jid} · ver contato e projeto`}
             {conversation.is_internal ? ' · Comunicação interna' : ''}
           </span>
-        </div>
+        </button>
       </header>
+      {infoOpen && (
+        <ConversationDrawer conversation={conversation} title={title(conversation)}
+          onClose={() => setInfoOpen(false)} />
+      )}
 
-      <div className="inbox__messages">
+      <div className="inbox__messages" ref={listRef}>
         {messages === null ? (
           <p className="inbox__hint">Carregando mensagens…</p>
         ) : messages.length === 0 ? (
@@ -271,7 +280,6 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
             <Bubble key={message.id} message={message} showSender={conversation.is_group} />
           ))
         )}
-        <div ref={bottomRef} />
       </div>
 
       <footer className="inbox__composer">
