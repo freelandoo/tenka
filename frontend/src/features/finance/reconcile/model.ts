@@ -14,6 +14,7 @@ export type Frequency = keyof typeof FREQUENCIES;
 /** Cobrança que já existe no cadastro e que este pagamento pode explicar. */
 export interface Candidate {
   key: string;
+  projectId: string;
   kind: 'existing' | 'settled';
   label: string;
   detail: string;
@@ -36,18 +37,18 @@ export function buildCandidates(context: ReconcileContext): Candidate[] {
   const open = (due: string | null) => `em aberto${due ? `, vence ${formatDate(due)}` : ''}`;
   const manual = (on: string | null) => `baixa manual em ${on ? formatDate(on) : '—'}`;
   return [
-    ...context.openStages.map((r) => ({ key: `os:${r.id}`, kind: 'settled' as const, label: `${r.project_name} · ${r.name}`,
+    ...context.openStages.map((r) => ({ key: `os:${r.id}`, projectId: r.project_id, kind: 'settled' as const, label: `${r.project_name} · ${r.name}`,
       detail: r.status === 'cancelled' ? 'cancelada no Asaas: marcar como paga com este pagamento' : open(r.due_date),
       amount: r.amount_cents, date: r.due_date, blocked: r.issued ? ISSUED : undefined,
       line: { kind: 'settled' as const, projectPaymentId: r.id, amountCents: r.amount_cents } })),
-    ...context.openMonths.map((r) => ({ key: `om:${r.id}`, kind: 'settled' as const,
+    ...context.openMonths.map((r) => ({ key: `om:${r.id}`, projectId: r.project_id, kind: 'settled' as const,
       label: `${r.project_name} · ${r.item_name} ${r.competence.slice(0, 7)}`, detail: open(r.due_date),
       amount: r.amount_cents, date: r.due_date, blocked: r.issued ? ISSUED : undefined,
       line: { kind: 'settled' as const, subscriptionPaymentId: r.id, amountCents: r.amount_cents } })),
-    ...context.paidStages.map((r) => ({ key: `ps:${r.id}`, kind: 'existing' as const, label: `${r.project_name} · ${r.name}`,
+    ...context.paidStages.map((r) => ({ key: `ps:${r.id}`, projectId: r.project_id, kind: 'existing' as const, label: `${r.project_name} · ${r.name}`,
       detail: manual(r.paid_on), amount: r.amount_cents, date: r.paid_on,
       line: { kind: 'existing' as const, projectPaymentId: r.id, amountCents: r.amount_cents } })),
-    ...context.paidMonths.map((r) => ({ key: `ms:${r.id}`, kind: 'existing' as const,
+    ...context.paidMonths.map((r) => ({ key: `ms:${r.id}`, projectId: r.project_id, kind: 'existing' as const,
       label: `${r.project_name} · ${r.item_name} ${r.competence.slice(0, 7)}`, detail: manual(r.paid_on),
       amount: r.amount_cents, date: r.paid_on,
       line: { kind: 'existing' as const, subscriptionPaymentId: r.id, amountCents: r.amount_cents } })),
@@ -74,6 +75,12 @@ export function suggestFor(candidates: Candidate[], paidOn: string | null, total
   return suggest(candidates.filter((c) => c.kind === 'settled' || daysApart(c.date, paidOn) <= 7), total);
 }
 
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto',
+  'setembro', 'outubro', 'novembro', 'dezembro'];
+/** "2026-11" → "novembro/2026": o operador pensa no mês, não na data. */
+export const monthLabel = (competence: string) =>
+  `${MONTHS[Number(competence.slice(5, 7)) - 1] ?? competence}/${competence.slice(0, 4)}`;
+
 export function extraToLine(extra: Extra): ReconcileLine {
   const amountCents = parseCurrencyToCents(extra.amount) ?? 0;
   if (extra.type === 'month') return { kind: 'created', subscriptionId: extra.subscriptionId,
@@ -90,7 +97,7 @@ export function newExtra(type: Extra['type'], remainingCents: number, context: R
   defaultProject: string, paidOn: string | null): Extra | null {
   const base = { id: nextId++, amount: formatCurrencyFromCents(Math.max(remainingCents, 0)), projectId: defaultProject };
   if (type === 'month') {
-    const subscription = context.subscriptions[0];
+    const subscription = context.subscriptions.find((s) => s.project_id === defaultProject) ?? context.subscriptions[0];
     if (!subscription) return null;
     return { ...base, type, subscriptionId: subscription.id, projectId: subscription.project_id,
       competence: (paidOn ?? '').slice(0, 7), update: false, description: subscription.service_name ?? '' };

@@ -620,7 +620,8 @@ export const resolveContactSuggestion = (id: string, action: 'save' | 'discard')
 /** O que um pagamento recebido fora da Tenka pode explicar no cadastro do cliente. */
 export interface ReconcileContext {
   paymentDate: string | null;
-  projects: Array<{ id: string; name: string; archived: boolean; value_cents: number; without_stages: boolean }>;
+  projects: Array<{ id: string; name: string; archived: boolean; value_cents: number; without_stages: boolean;
+    paid_cents: number; open_cents: number }>;
   openStages: Array<{ id: string; project_id: string; project_name: string; name: string;
     amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
   openMonths: Array<{ id: string; project_id: string; project_name: string; competence: string; item_name: string;
@@ -631,6 +632,8 @@ export interface ReconcileContext {
     amount_cents: number; paid_on: string | null }>;
   subscriptions: Array<{ id: string; project_id: string; project_name: string;
     amount_cents: number; service_name: string; managed: boolean }>;
+  services: Array<{ id: string; project_id: string; name: string; amount_cents: number;
+    frequency: string; next_due_date: string }>;
 }
 
 export interface ReconcileLine {

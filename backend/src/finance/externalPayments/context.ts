@@ -9,9 +9,14 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
     `select coalesce(payment_date, due_date)::text as payment_date
        from public.asaas_external_payments where asaas_payment_id = $1`, [paymentId]);
   const date = external.rows[0]?.payment_date ?? null;
-  const [projects, openStages, openMonths, paidStages, paidMonths, subscriptions] = await Promise.all([
+  const [projects, openStages, openMonths, paidStages, paidMonths, subscriptions, services] = await Promise.all([
+    // Resumo do projeto para o operador ver o que já existe antes de criar outro.
     db.query(`select id, name, archived_at is not null as archived, value_cents,
-         not exists (select 1 from public.project_payments pp where pp.project_id = projects.id) as without_stages
+         not exists (select 1 from public.project_payments pp where pp.project_id = projects.id) as without_stages,
+         coalesce((select sum(pp.amount_cents) from public.project_payments pp
+           where pp.project_id = projects.id and pp.status = 'paid'), 0)::bigint as paid_cents,
+         coalesce((select sum(pp.amount_cents) from public.project_payments pp
+           where pp.project_id = projects.id and pp.status in ('pending','overdue')), 0)::bigint as open_cents
        from public.projects
        where client_id = $1 order by archived_at nulls first, created_at desc`, [clientId]),
     db.query(`select pp.id, pp.project_id, p.name as project_name, pp.name, pp.amount_cents,
@@ -60,7 +65,12 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
            where l.subscription_id = ps.id and l.method = 'card' and l.revoked_at is null)) as managed
        from public.project_subscriptions ps join public.projects p on p.id = ps.project_id
       where p.client_id = $1 and p.archived_at is null`, [clientId]),
+    // Serviços recorrentes que já existem, para não cadastrar o mesmo de novo.
+    db.query(`select cs.id, cs.project_id, cs.name, cs.amount_cents, cs.frequency, cs.next_due_date::text as next_due_date
+       from public.client_services cs join public.projects p on p.id = cs.project_id
+      where p.client_id = $1 and cs.status = 'active' order by cs.name`, [clientId]),
   ]);
   return { paymentDate: date, projects: projects.rows, openStages: openStages.rows, openMonths: openMonths.rows,
-    paidStages: paidStages.rows, paidMonths: paidMonths.rows, subscriptions: subscriptions.rows };
+    paidStages: paidStages.rows, paidMonths: paidMonths.rows, subscriptions: subscriptions.rows,
+    services: services.rows };
 }

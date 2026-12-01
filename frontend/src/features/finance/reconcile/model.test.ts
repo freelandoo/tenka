@@ -15,7 +15,7 @@ describe('sugestão de conciliação', () => {
 
 describe('cobranças do cliente na conciliação', () => {
   it('libera etapa cancelada no Asaas e bloqueia a emitida no provedor', () => {
-    const context = { paymentDate: '2026-11-18', projects: [], openMonths: [], paidStages: [], paidMonths: [], subscriptions: [],
+    const context = { paymentDate: '2026-11-18', projects: [], openMonths: [], paidStages: [], paidMonths: [], subscriptions: [], services: [],
       openStages: [
         { id: 'a', project_id: 'p', project_name: 'Site', name: 'Etapa 1', amount_cents: 3000, due_date: '2026-11-09', status: 'cancelled', issued: false },
         { id: 'b', project_id: 'p', project_name: 'Site', name: 'Etapa 2', amount_cents: 27000, due_date: '2026-11-16', status: 'pending', issued: true },
