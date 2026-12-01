@@ -359,6 +359,11 @@ export interface ProjectPaymentRow {
 export interface SubscriptionPaymentRow {
   id: string;
   project_id: string;
+  /** Preenchido quando a cobrança é de um serviço recorrente, não da mensalidade. */
+  client_service_id?: string | null;
+  /** Nome do item (mensalidade ou serviço) e frequência do serviço, vindos da consulta do mês. */
+  item_name?: string;
+  item_frequency?: string | null;
   competence: string;
   amount_cents: number;
   due_date: string | null;

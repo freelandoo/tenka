@@ -323,3 +323,78 @@ describe('pagamento parcial de etapa e ajuste do valor do projeto', () => {
     expect(tooLow.json().error).toBe('abaixo-do-pago');
   });
 });
+
+describe('diferença da etapa paga em parte e desfazer conciliação', () => {
+  async function site() {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents,monthly_fee_cents,financial_plan_status)
+       values ('Site','2099-01-01',$1,30000,6000,'active') returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
+       values ($1,'Etapa 1',3000,'cancelled',1,'2026-11-09','local'), ($1,'Etapa 2',27000,'pending',2,'2026-11-16','local')
+       returning id`, [projectId]);
+    await state.db.query(`update project_payments set provider_status = 'DELETED' where id = $1`, [stages.rows[0]!.id]);
+    const sub = await state.db.query<{ id: string }>(
+      `insert into project_subscriptions (project_id, amount_cents, due_day, next_due_date, first_due_date,
+         status, app_managed, hosting_status, service_name, frequency, external_reference)
+       values ($1,6000,9,'2026-12-09','2026-11-09','inactive',false,'legacy','Hospedagem','monthly',$2) returning id`,
+      [projectId, `project-subscription:${projectId}`]);
+    return { projectId, etapa1: stages.rows[0]!.id, etapa2: stages.rows[1]!.id, subscriptionId: sub.rows[0]!.id };
+  }
+  const plan = async (projectId: string) => (await state.db.query<{ name: string; amount_cents: number; status: string }>(
+    'select name, amount_cents, status from project_payments where project_id = $1 order by position', [projectId])).rows;
+  const reconcile = (lines: unknown[]) => app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile',
+    payload: { clientId, lines } });
+
+  it('diferença dispensada reduz a etapa e o valor do projeto; paga antes fica paga na data', async () => {
+    const s = await site();
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 250, paymentDate: '2026-11-18' }), 'RECEIVED');
+    const done = await reconcile([{ kind: 'settled', projectPaymentId: s.etapa2, amountCents: 25000, remainder: 'paid_before', remainderPaidOn: '2026-11-09' }]);
+    expect(done.statusCode, done.body).toBe(200);
+    expect(await plan(s.projectId)).toEqual([{ name: 'Etapa 1', amount_cents: 3000, status: 'cancelled' },
+      { name: 'Etapa 2', amount_cents: 25000, status: 'paid' }, { name: 'Saldo de Etapa 2', amount_cents: 2000, status: 'paid' }]);
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+    expect(await plan(s.projectId)).toEqual([{ name: 'Etapa 1', amount_cents: 3000, status: 'cancelled' },
+      { name: 'Etapa 2', amount_cents: 27000, status: 'pending' }]);
+    const waived = await reconcile([{ kind: 'settled', projectPaymentId: s.etapa2, amountCents: 25000, remainder: 'waived' }]);
+    expect(waived.statusCode, waived.body).toBe(200);
+    const value = await state.db.query<{ value_cents: number }>('select value_cents from projects where id = $1', [s.projectId]);
+    expect(value.rows[0]!.value_cents).toBe(28000);
+  });
+
+  it('desfaz conciliação completa: etapas, serviço, mensalidade reajustada e Pix volta a conciliar', async () => {
+    const s = await site();
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 390, paymentDate: '2026-11-18' }), 'RECEIVED');
+    const done = await reconcile([
+      { kind: 'settled', projectPaymentId: s.etapa1, amountCents: 3000 },
+      { kind: 'settled', projectPaymentId: s.etapa2, amountCents: 18000 },
+      { kind: 'service', projectId: s.projectId, serviceName: 'Domínio', frequency: 'annual', amountCents: 8000 },
+      { kind: 'created', subscriptionId: s.subscriptionId, competence: '2026-11', amountCents: 10000,
+        updateSubscription: true, subscriptionDescription: 'Hospedagem + GMN' },
+    ]);
+    expect(done.statusCode, done.body).toBe(200);
+    const undone = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' });
+    expect(undone.statusCode, undone.body).toBe(200);
+    expect(await plan(s.projectId)).toEqual([{ name: 'Etapa 1', amount_cents: 3000, status: 'cancelled' },
+      { name: 'Etapa 2', amount_cents: 27000, status: 'pending' }]);
+    const leftovers = await state.db.query<{ services: number; payments: number }>(
+      'select (select count(*)::int from client_services) as services, (select count(*)::int from subscription_payments) as payments');
+    expect(leftovers.rows[0]).toEqual({ services: 0, payments: 0 });
+    const sub = await state.db.query<{ amount_cents: number; service_name: string }>(
+      'select amount_cents, service_name from project_subscriptions where id = $1', [s.subscriptionId]);
+    expect(sub.rows[0]).toEqual({ amount_cents: 6000, service_name: 'Hospedagem' });
+    const item = await state.db.query<{ resolution: string }>('select resolution from asaas_external_payments');
+    expect(item.rows[0]!.resolution).toBe('pending');
+  });
+
+  it('conciliação antiga (sem registro do antes) também desfaz, juntando o saldo de volta', async () => {
+    const s = await site();
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 220, paymentDate: '2026-11-18' }), 'RECEIVED');
+    expect((await reconcile([{ kind: 'settled', projectPaymentId: s.etapa2, amountCents: 22000 }])).statusCode).toBe(200);
+    await state.db.exec('update external_payment_allocations set undo = null');
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+    expect(await plan(s.projectId)).toEqual([{ name: 'Etapa 1', amount_cents: 3000, status: 'cancelled' },
+      { name: 'Etapa 2', amount_cents: 27000, status: 'pending' }]);
+  });
+});

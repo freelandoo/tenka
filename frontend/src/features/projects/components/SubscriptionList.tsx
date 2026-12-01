@@ -1,3 +1,4 @@
+import { monthComposition, monthTotal } from './monthComposition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, ChevronDown, Copy, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -211,12 +212,15 @@ export function SubscriptionList({
     return grouped;
   }, [services, competence]);
 
-  const expectedAmount = (project: BoardProject) => (
-    (activeInCompetence(project) ? cents(project.monthly_fee_cents) : 0)
-    + (servicesByProject.get(project.id) ?? []).reduce(
-      (sum, service) => sum + cents(service.amount_cents), 0,
-    )
-  );
+  /** O que o projeto tem nesta competência: lançado vale mais que o previsto. */
+  const compositionFor = (project: BoardProject) => monthComposition({
+    monthlyFeeCents: cents(project.monthly_fee_cents),
+    monthlyActive: activeInCompetence(project),
+    monthlyName: 'Hospedagem mensal',
+    services: servicesByProject.get(project.id) ?? [],
+    payments: payments.filter((payment) => payment.project_id === project.id),
+  });
+  const expectedAmount = (project: BoardProject) => monthTotal(compositionFor(project));
 
   // Projetos com mensalidade ou serviço previsto; maior valor esperado primeiro.
   const linhas = useMemo(
@@ -492,8 +496,8 @@ export function SubscriptionList({
       <ul className="costs__list">
         {linhas.map((p) => {
           const activeForMonth = activeInCompetence(p);
-          const projectServices = servicesByProject.get(p.id) ?? [];
-          const amountForMonth = expectedAmount(p);
+          const items = compositionFor(p);
+          const amountForMonth = monthTotal(items);
           const expectedForMonth = amountForMonth > 0;
           const expanded = expandedProjects.has(p.id);
           const projectPayments = paymentsByProject.get(p.id) ?? [];
@@ -518,7 +522,7 @@ export function SubscriptionList({
             <li key={p.id} className={`fees__row${expectedForMonth ? '' : ' is-off'}`}>
               <span className="fees__main">
                 <span className="fees__project-line">
-                  {projectServices.length > 0 && <button type="button"
+                  {items.length > 1 && <button type="button"
                     className={`fees__expand${expanded ? ' is-open' : ''}`}
                     aria-expanded={expanded}
                     aria-label={`${expanded ? 'Ocultar' : 'Ver'} composição — ${p.name}`}
@@ -546,7 +550,7 @@ export function SubscriptionList({
                     && ['pending', 'overdue', 'failed'].includes(currentPayment.status),
                   );
                   return <span className="fees__billing-actions" key={currentPayment.id}>
-                    {projectPayments.length > 1 && <small>Cobrança {index + 1}</small>}
+                    {projectPayments.length > 1 && <small>{currentPayment.item_name || `Cobrança ${index + 1}`}</small>}
                     {canRegisterOutside && <button type="button" className="panel-iconbtn fees__billing-icon"
                       aria-label="Registrar pagamento por fora" title="Registrar pagamento por fora"
                       disabled={busyPaymentId === currentPayment.id}
@@ -610,21 +614,17 @@ export function SubscriptionList({
                   {activeForMonth ? 'Ativa' : 'Inativa'}
                 </span>
               )}
-              {projectServices.length > 0 && expanded && (
+              {items.length > 1 && expanded && (
                 <ul className="fees__breakdown" aria-label={`Composição de ${p.name} em ${competenceLabel}`}>
-                  {activeForMonth && cents(p.monthly_fee_cents) > 0 && (
-                    <li>
-                      <span><strong>Hospedagem mensal</strong><small>Mensal</small></span>
-                      <strong>{formatCurrencyFromCents(p.monthly_fee_cents)}</strong>
-                    </li>
-                  )}
-                  {projectServices.map((service) => (
-                    <li key={service.id ?? `${service.project_id}:${service.name}:${service.first_due_date}`}>
+                  {items.map((item) => (
+                    <li key={item.key}>
                       <span>
-                        <strong>{service.name || 'Serviço recorrente'}</strong>
-                        <small>{SERVICE_FREQUENCY[service.frequency]}{service.status === 'draft' ? ' · Aguardando autorização' : ''}</small>
+                        <strong>{item.name}</strong>
+                        <small>{item.frequency ? SERVICE_FREQUENCY[item.frequency as ServiceFrequency] ?? item.frequency : 'Mensal'}
+                          {item.payment ? ` · ${PAYMENT_STATUS[item.payment.status]}` : item.draft ? ' · Aguardando autorização' : ''}
+                          {!item.frequency && item.payment && !activeForMonth ? ' · mensalidade inativa: ative para as próximas cobranças' : ''}</small>
                       </span>
-                      <strong>{formatCurrencyFromCents(service.amount_cents)}</strong>
+                      <strong>{formatCurrencyFromCents(item.amountCents)}</strong>
                     </li>
                   ))}
                 </ul>

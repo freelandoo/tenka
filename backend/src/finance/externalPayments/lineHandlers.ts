@@ -51,8 +51,15 @@ const projectPayment: LineHandler = async (ctx, line) => {
 
   if (line.kind === 'existing') {
     if (target.status !== 'paid' || target.provider) throw new ReconcileError('baixa-invalida');
-  } else if (target.status === 'cancelled') {
-    await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId);
+    return { projectId, projectPaymentId: line.projectPaymentId };
+  }
+  const remainder = line.remainder === 'paid_before'
+    ? { mode: 'paid_before' as const, paidOn: line.remainderPaidOn ?? '' }
+    : { mode: line.remainder === 'waived' ? 'waived' as const : 'open' as const };
+  if (remainder.mode === 'paid_before' && !remainder.paidOn) throw new ReconcileError('data-do-pagamento-anterior');
+  let undo: LineOutcome['undo'] = { prevStatus: target.status };
+  if (target.status === 'cancelled') {
+    undo = { ...undo, ...await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId, remainder) };
     // Cancelada no provedor e paga por fora: mesma baixa local do "marcar como
     // paga" de cobrança cancelada, com o Pix como comprovante.
     await ctx.db.query(`update public.project_payments
@@ -67,8 +74,8 @@ const projectPayment: LineHandler = async (ctx, line) => {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     // Cobrança emitida no provedor recebe baixa no fluxo próprio, senão ele segue cobrando.
     if (target.provider || target.chosen) throw new ReconcileError('cobranca-emitida');
-    // Pago em parte: a etapa fica com o valor pago e o saldo vira etapa nova em aberto.
-    await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId);
+    // Pago em parte: a diferença segue a escolha do operador (aberta, paga antes ou dispensada).
+    undo = { ...undo, ...await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId, remainder) };
     await ctx.db.query(`update public.project_payments set status = 'paid', paid_at = $2::date::timestamptz,
         payment_date = $2::date, billing_type = 'PIX', external_receipt_pending_at = null where id = $1`,
     [line.projectPaymentId, ctx.paidOn]);
@@ -77,7 +84,7 @@ const projectPayment: LineHandler = async (ctx, line) => {
         where project_payment_id = $1 and revoked_at is null`, [line.projectPaymentId]);
     await logLocalReceipt(ctx, projectId, target.name, line.amountCents);
   }
-  return { projectId, projectPaymentId: line.projectPaymentId };
+  return { projectId, projectPaymentId: line.projectPaymentId, undo };
 };
 
 /** Mensalidade ou serviço já existente: comprovar baixa ou quitar competência em aberto. */
@@ -104,6 +111,7 @@ const subscriptionPayment: LineHandler = async (ctx, line) => {
         paid_at = $2::date::timestamptz, received_at = $2::date::timestamptz, paid_by = $3,
         payment_date = $2::date, client_payment_date = $2::date, billing_type = 'PIX', updated_at = now()
       where id = $1`, [line.subscriptionPaymentId, ctx.paidOn, ctx.userId]);
+    return { projectId, subscriptionPaymentId: line.subscriptionPaymentId, undo: { prevStatus: target.status } };
   }
   return { projectId, subscriptionPaymentId: line.subscriptionPaymentId };
 };
@@ -119,9 +127,15 @@ const newMonth: LineHandler = async (ctx, line) => {
   if (!subscription || !line.competence) throw new ReconcileError('mensalidade-invalida');
   const projectId = await ownProject(ctx, subscription.project_id);
 
+  let undo: LineOutcome['undo'];
   if (line.updateSubscription) {
     // Mensalidade cobrada automaticamente no provedor muda pela gestão dela.
     if (subscription.managed) throw new ReconcileError('mensalidade-gerenciada-no-provedor');
+    const before = await ctx.db.query<{ amount_cents: number; service_name: string; monthly_fee_cents: number }>(
+      `select ps.amount_cents, ps.service_name, p.monthly_fee_cents from public.project_subscriptions ps
+         join public.projects p on p.id = ps.project_id where ps.id = $1`, [line.subscriptionId]);
+    undo = { subscriptionBefore: { id: line.subscriptionId!, amountCents: Number(before.rows[0]!.amount_cents),
+      serviceName: before.rows[0]!.service_name ?? '', monthlyFeeCents: Number(before.rows[0]!.monthly_fee_cents) } };
     await ctx.db.query(`update public.project_subscriptions set amount_cents = $2,
         service_name = coalesce(nullif($3, ''), service_name) where id = $1`,
     [line.subscriptionId, line.amountCents, line.subscriptionDescription ?? '']);
@@ -142,7 +156,7 @@ const newMonth: LineHandler = async (ctx, line) => {
        'legacy_paid', $6::date::timestamptz, $7, $6::date::timestamptz, 'manual', $6::date, $6::date, 'PIX')
      returning id`,
     [projectId, line.subscriptionId, competence, line.amountCents, subscription.due_day, ctx.paidOn, ctx.userId]);
-  return { projectId, subscriptionPaymentId: inserted.rows[0]!.id };
+  return { projectId, subscriptionPaymentId: inserted.rows[0]!.id, undo };
 };
 
 /** Serviço recorrente novo; o período do Pix já fica pago e o próximo, agendado. */
@@ -165,7 +179,7 @@ const newService: LineHandler = async (ctx, line) => {
      values ($1, $2, date_trunc('month', $3::date)::date, $4, $3::date, 'legacy_paid', $3::date::timestamptz, $5,
        $3::date::timestamptz, 'service', $3::date, $3::date, 'PIX') returning id`,
     [projectId, service.rows[0]!.id, ctx.paidOn, line.amountCents, ctx.userId]);
-  return { projectId, subscriptionPaymentId: paid.rows[0]!.id };
+  return { projectId, subscriptionPaymentId: paid.rows[0]!.id, undo: { serviceId: service.rows[0]!.id } };
 };
 
 /** Receita avulsa de um projeto: conta pelo próprio pagamento externo. */

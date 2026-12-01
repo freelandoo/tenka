@@ -28,10 +28,10 @@ export async function reconcileExternalPayment(
     firstProject ??= outcome.projectId;
     await db.query(
       `insert into public.external_payment_allocations
-         (asaas_payment_id, kind, project_payment_id, subscription_payment_id, project_id, amount_cents, note, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+         (asaas_payment_id, kind, project_payment_id, subscription_payment_id, project_id, amount_cents, note, created_by, undo)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
       [paymentId, allocationKind(line), outcome.projectPaymentId ?? null, outcome.subscriptionPaymentId ?? null,
-        outcome.projectId, line.amountCents, line.note ?? null, userId]);
+        outcome.projectId, line.amountCents, line.note ?? null, userId, outcome.undo ? JSON.stringify(outcome.undo) : null]);
   }
   await db.query(
     `update public.asaas_external_payments

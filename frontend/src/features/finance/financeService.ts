@@ -642,6 +642,7 @@ export interface ReconcileLine {
   kind: 'existing' | 'settled' | 'created' | 'service' | 'other';
   updateSubscription?: boolean; subscriptionDescription?: string;
   serviceName?: string; frequency?: 'once' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
+  remainder?: 'open' | 'paid_before' | 'waived'; remainderPaidOn?: string;
   projectPaymentId?: string; subscriptionPaymentId?: string;
   subscriptionId?: string; competence?: string; projectId?: string;
   amountCents: number; note?: string;
@@ -650,6 +651,9 @@ export interface ReconcileLine {
 export const startProjectFromExternalPayment = (id: string, projectId: string) =>
   apiRequest<{ paidCents: number; remainingCents: number }>(
     `/finance/external-payments/${encodeURIComponent(id)}/start-project`, { method: 'POST', body: { projectId } });
+/** Desfaz a conciliação: os registros voltam ao estado de antes e o pagamento volta a "a conciliar". */
+export const undoExternalReconciliation = (id: string) =>
+  apiRequest(`/finance/external-payments/${encodeURIComponent(id)}/undo`, { method: 'POST' });
 export const fetchReconcileContext = (id: string, clientId: string) =>
   apiRequest<ReconcileContext>(`/finance/external-payments/${encodeURIComponent(id)}/context`, { query: { clientId } });
 export const reconcileExternalPayment = (id: string, clientId: string, lines: ReconcileLine[]) =>

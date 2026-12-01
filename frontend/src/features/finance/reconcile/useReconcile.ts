@@ -3,6 +3,7 @@ import * as finance from '../financeService';
 import { reconcileMessage } from './messages';
 import { buildCandidates, type Extra, extraToLine, newExtra, suggestFor } from './model';
 
+export type Remainder = { mode: 'open' | 'paid_before' | 'waived'; paidOn?: string };
 export type ReconcileStep = 'project' | 'charges' | 'recurring' | 'review';
 export const STEPS: Array<{ id: ReconcileStep; label: string }> = [
   { id: 'project', label: 'Projeto' }, { id: 'charges', label: 'Cobranças' },
@@ -23,6 +24,8 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
   const [extras, setExtras] = useState<Extra[]>([]);
   /** Valor pago informado para etapas quitadas em parte (chave da cobrança → centavos). */
   const [amounts, setAmounts] = useState<Record<string, number>>({});
+  /** O que aconteceu com a diferença de cada etapa paga em parte. */
+  const [remainders, setRemainders] = useState<Record<string, Remainder>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [prefilled, setPrefilled] = useState(false);
@@ -41,7 +44,8 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
   const month = (item.payment_date ?? context?.paymentDate ?? '').slice(0, 7);
 
   const lines = [...candidates.filter((c) => selected.has(c.key))
-    .map((c) => (amounts[c.key] ? { ...c.line, amountCents: amounts[c.key]! } : c.line)), ...extras.map(extraToLine)];
+    .map((c) => (amounts[c.key] ? { ...c.line, amountCents: amounts[c.key]!, remainder: remainders[c.key]?.mode ?? 'open',
+      remainderPaidOn: remainders[c.key]?.paidOn } : c.line)), ...extras.map(extraToLine)];
   const total = lines.reduce((sum, line) => sum + line.amountCents, 0);
   const remaining = item.value_cents - total;
 
@@ -86,7 +90,8 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
       return next;
     }),
     addExtra: add,
-    amounts,
+    amounts, remainders,
+    setRemainder: (key: string, remainder: Remainder) => setRemainders((current) => ({ ...current, [key]: remainder })),
     /** Quanto desta etapa este pagamento cobriu; o saldo vira etapa nova em aberto. */
     setAmount: (key: string, cents: number | null) => setAmounts((current) => {
       const next = { ...current };

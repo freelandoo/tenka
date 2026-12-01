@@ -26,21 +26,41 @@ async function addOpenStage(db: Db, projectId: string, name: string, amountCents
 }
 
 /**
- * Etapa paga em parte: ela passa a valer o que foi pago e o que faltou vira
- * uma etapa "Saldo de …" em aberto, sem vencimento, para cobrar depois.
+ * O que aconteceu com a diferença quando a etapa foi paga em parte:
+ *   open        — falta pagar: vira etapa "Saldo de …" em aberto, sem vencimento;
+ *   paid_before — já foi paga antes, fora deste pagamento: o saldo fica pago na data informada;
+ *   waived      — não será cobrada: a etapa e o valor do projeto diminuem.
  */
+export type Remainder = { mode: 'open' } | { mode: 'paid_before'; paidOn: string } | { mode: 'waived' };
+
+/** O que a divisão mudou, para a conciliação poder ser desfeita depois. */
+export interface SplitUndo { prevAmountCents: number; balanceStageId?: string; waivedCents?: number }
+
 export async function splitStageForPartialPayment(
-  db: Db, stageId: string, paidCents: number, userId: string | null,
-): Promise<void> {
+  db: Db, stageId: string, paidCents: number, userId: string | null, remainder: Remainder = { mode: 'open' },
+): Promise<SplitUndo> {
   const { rows } = await db.query<{ project_id: string; name: string; amount_cents: number }>(
     'select project_id, name, amount_cents from public.project_payments where id = $1 for update', [stageId]);
   const stage = rows[0];
   if (!stage) throw new PlanError('cobranca-inexistente');
-  const balance = Number(stage.amount_cents) - paidCents;
+  const prevAmountCents = Number(stage.amount_cents);
+  const balance = prevAmountCents - paidCents;
   if (paidCents <= 0 || balance < 0) throw new PlanError('valor-maior-que-a-etapa');
-  if (balance === 0) return;
+  if (balance === 0) return { prevAmountCents };
   await db.query('update public.project_payments set amount_cents = $2 where id = $1', [stageId, paidCents]);
-  await addOpenStage(db, stage.project_id, `Saldo de ${stage.name}`, balance, userId);
+  if (remainder.mode === 'waived') {
+    await db.query('update public.projects set value_cents = greatest(value_cents - $2, 0) where id = $1',
+      [stage.project_id, balance]);
+    return { prevAmountCents, waivedCents: balance };
+  }
+  // "Saldo de Saldo de …" não ajuda ninguém: o saldo de um saldo continua sendo o saldo da etapa.
+  const name = stage.name.startsWith('Saldo de ') ? stage.name : `Saldo de ${stage.name}`;
+  const balanceStageId = await addOpenStage(db, stage.project_id, name, balance, userId);
+  if (remainder.mode === 'paid_before') {
+    await db.query(`update public.project_payments set status = 'paid', paid_at = $2::date::timestamptz,
+        payment_date = $2::date where id = $1`, [balanceStageId, remainder.paidOn]);
+  }
+  return { prevAmountCents, balanceStageId };
 }
 
 /** Novo valor total do projeto; só as etapas em aberto locais se ajustam. */

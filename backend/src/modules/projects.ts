@@ -192,9 +192,14 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) return reply.code(400).send({ error: 'competencia-invalida' });
 
     const { rows } = await getPool().query<{ project_id: string; status: string }>(
-      `select sp.*
+      `select sp.*,
+              -- Nome do item para a composição do mês (mensalidade ou serviço recorrente).
+              coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') as item_name,
+              cs.frequency as item_frequency
          from public.subscription_payments sp
          join public.projects p on p.id = sp.project_id
+         left join public.client_services cs on cs.id = sp.client_service_id
+         left join public.project_subscriptions ps on ps.id = sp.subscription_id
         where sp.competence = ($1 || '-01')::date
           and p.archived_at is null
           and ($3 or exists (select 1 from public.project_assignees a

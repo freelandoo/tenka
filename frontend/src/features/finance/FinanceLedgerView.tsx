@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatCurrencyFromCents, formatDate } from '../panel/format';
 import { subscribeRealtime } from '../../lib/api/events';
 import { fetchFinanceLedger, type FinanceLedger } from './financeService';
+import { UndoReconciliation } from './reconcile/UndoReconciliation';
 
 const currentMonth = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit',
@@ -86,7 +87,10 @@ export function FinanceLedgerView() {
         <th>Valor</th><th>Meio</th><th>Status</th></tr></thead>
       <tbody>{ledger?.rows.map((row) => <tr key={row.id}>
         <td><strong>{originNames[row.origin]} · {row.description}</strong>
-          <small>{row.context_name}{row.archived_at ? ' · Arquivado' : ''}</small></td>
+          <small>{row.context_name}{row.archived_at ? ' · Arquivado' : ''}</small>
+          {row.origin === 'asaas_direct' && row.status === 'paid' && <div><UndoReconciliation
+            paymentId={row.id.replace(/^asaas:/, '')} amountCents={row.amount_cents}
+            onDone={() => setRevision((value) => value + 1)} /></div>}</td>
         <td>{row.client_name || '—'}</td>
         <td>{row.due_date ? formatDate(row.due_date) : '—'}</td>
         <td>{row.paid_at ? new Date(row.paid_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—'}</td>

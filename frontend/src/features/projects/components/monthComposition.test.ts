@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import type { SubscriptionPaymentRow } from '../../../lib/supabase/database.types';
+import { monthComposition, monthTotal } from './monthComposition';
+
+const payment = (over: Partial<SubscriptionPaymentRow>) => ({ id: 'x', project_id: 'p', competence: '2026-11-01',
+  amount_cents: 0, status: 'legacy_paid', client_service_id: null, ...over }) as SubscriptionPaymentRow;
+
+describe('composição do mês na lista de Mensalidades', () => {
+  it('mostra mensalidade paga mesmo inativa, ao lado do serviço anual, e soma o lançado', () => {
+    const items = monthComposition({ monthlyFeeCents: 6000, monthlyActive: false, monthlyName: 'Mensalidade',
+      services: [{ id: 'dom', project_id: 'p', name: 'Domínio', amount_cents: 8000, frequency: 'annual', first_due_date: '2026-11-18' }],
+      payments: [payment({ id: 'm', amount_cents: 6000, item_name: 'Hospedagem' }),
+        payment({ id: 's', amount_cents: 8000, client_service_id: 'dom', item_name: 'Domínio', item_frequency: 'annual' })] });
+    expect(items.map((i) => [i.name, i.frequency, i.amountCents])).toEqual([['Hospedagem', null, 6000], ['Domínio', 'annual', 8000]]);
+    expect(monthTotal(items)).toBe(14000);
+  });
+
+  it('sem nada lançado usa o previsto e ignora cobrança cancelada', () => {
+    const items = monthComposition({ monthlyFeeCents: 10000, monthlyActive: true, monthlyName: 'Mensalidade', services: [],
+      payments: [payment({ amount_cents: 6000, status: 'cancelled' })] });
+    expect(items).toMatchObject([{ name: 'Mensalidade', amountCents: 10000, payment: null }]);
+  });
+});

@@ -4,8 +4,9 @@ import { adminOnly } from '../auth/middleware';
 import { getPool, withActor } from '../db/pool';
 import { asaas } from '../finance/asaas';
 import { hasAsaas } from '../env';
+import { PlanError } from '../finance/planAdjustments';
 import { ReconcileError, reconcileBody, reconcileContext, reconcileExternalPayment,
-  startProjectFromExternalPayment } from '../finance/externalPayments';
+  startProjectFromExternalPayment, undoReconciliation } from '../finance/externalPayments';
 
 const idParam = z.object({ id: z.string().min(1).max(100) });
 const linkBody = z.object({ clientId: z.string().uuid(), projectId: z.string().uuid().nullable().optional() });
@@ -121,7 +122,7 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
     try {
       await withActor(req.userId!, (db) => reconcileExternalPayment(db, params.data.id, req.userId ?? null, body.data));
     } catch (error) {
-      if (error instanceof ReconcileError) return reply.code(409).send({ error: error.message });
+      if (error instanceof ReconcileError || error instanceof PlanError) return reply.code(409).send({ error: error.message });
       if ((error as { code?: string }).code === '23505') return reply.code(409).send({ error: 'cobranca-ja-comprovada' });
       throw error;
     }
@@ -136,9 +137,21 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
       return await withActor(req.userId!, (db) =>
         startProjectFromExternalPayment(db, params.data.id, body.data.projectId, req.userId ?? null));
     } catch (error) {
-      if (error instanceof ReconcileError) return reply.code(409).send({ error: error.message });
+      if (error instanceof ReconcileError || error instanceof PlanError) return reply.code(409).send({ error: error.message });
       throw error;
     }
+  });
+
+  app.post('/finance/external-payments/:id/undo', adminOnly, async (req, reply) => {
+    const params = idParam.safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    try {
+      await withActor(req.userId!, (db) => undoReconciliation(db, params.data.id, req.userId ?? null));
+    } catch (error) {
+      if (error instanceof ReconcileError || error instanceof PlanError) return reply.code(409).send({ error: error.message });
+      throw error;
+    }
+    return { undone: true };
   });
 
   app.post('/finance/external-payments/:id/archive', adminOnly, async (req, reply) => {

@@ -550,3 +550,22 @@ Organização:
   a etapa certa.
 - O editor do plano não conta etapa cancelada: entrada paga por fora só entra
   no "restante a combinar" depois de conciliada.
+
+## Diferença da etapa paga em parte, desfazer conciliação e composição do mês
+
+- Etapa paga em parte: o operador escolhe o que houve com a diferença —
+  fica em aberto ("Saldo de <etapa>"), já foi paga antes (saldo pago na data
+  informada) ou não será cobrada (a etapa e o valor do projeto diminuem).
+  O saldo de um saldo mantém o nome "Saldo de <etapa>".
+- Desfazer conciliação (Histórico financeiro, linha do Pix conciliado): as
+  etapas voltam ao status anterior (aberta ou cancelada), o saldo criado volta
+  para a etapa, mensalidade/serviço criados são removidos, reajuste de
+  mensalidade volta ao valor anterior e o Pix volta a "a conciliar". Cada
+  linha nova guarda o "antes" (`external_payment_allocations.undo`, migração
+  0065); conciliações anteriores são reconstruídas por regra (saldo criado no
+  mesmo instante, etapa paga localmente após cancelamento). Recusa se algo
+  mudou depois; saldo conciliado por outro Pix pede desfazer esse primeiro.
+- Lista de Mensalidades: a composição do mês usa o que foi lançado (inclusive
+  mensalidade inativa com pagamento registrado) e nomeia cada cobrança
+  (mensalidade ou serviço). Serviço anual só aparece na competência em que
+  vence.

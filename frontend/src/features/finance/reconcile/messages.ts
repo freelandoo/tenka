@@ -11,6 +11,11 @@ export const RECONCILE_ERRORS: Record<string, string> = {
   'projeto-sem-cliente': 'O projeto precisa ter um cliente.',
   'ja-conciliado': 'Este pagamento já foi conciliado.',
   'valor-maior-que-a-etapa': 'O valor pago não pode passar do valor da etapa.',
+  'data-do-pagamento-anterior': 'Informe a data em que a diferença foi paga.',
+  'saldo-ja-movimentado': 'O saldo criado nesta conciliação já foi cobrado ou conciliado com outro pagamento. Desfaça primeiro esse outro pagamento.',
+  'etapa-ja-movimentada': 'Uma etapa desta conciliação mudou depois (foi emitida ou cobrada). Ajuste-a antes de desfazer.',
+  'mensalidade-ja-movimentada': 'Uma mensalidade desta conciliação já foi cobrada no provedor.',
+  'nao-conciliado': 'Este pagamento não está conciliado (foi arquivado ou ainda está pendente).',
 };
 
 export const reconcileMessage = (error: unknown, fallback: string) =>

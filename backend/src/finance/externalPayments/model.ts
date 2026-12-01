@@ -38,6 +38,9 @@ export const reconcileLine = z.object({
   subscriptionDescription: z.string().trim().max(200).optional(),
   serviceName: z.string().trim().min(2).max(120).optional(),
   frequency: z.enum(FREQUENCIES).optional(),
+  /** Etapa paga em parte: o que aconteceu com a diferença (padrão: fica em aberto). */
+  remainder: z.enum(['open', 'paid_before', 'waived']).optional(),
+  remainderPaidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 export const reconcileBody = z.object({
@@ -53,4 +56,19 @@ export interface LineOutcome {
   projectId: string;
   projectPaymentId?: string;
   subscriptionPaymentId?: string;
+  /** O que a linha mudou além do óbvio, para a conciliação poder ser desfeita. */
+  undo?: UndoRecord;
+}
+
+/**
+ * Registro do "antes" de uma linha. Guardado na alocação; conciliações antigas
+ * (sem registro) têm o "antes" reconstruído com regras conservadoras.
+ */
+export interface UndoRecord {
+  prevStatus?: string;
+  prevAmountCents?: number;
+  balanceStageId?: string;
+  waivedCents?: number;
+  serviceId?: string;
+  subscriptionBefore?: { id: string; amountCents: number; serviceName: string; monthlyFeeCents: number };
 }
