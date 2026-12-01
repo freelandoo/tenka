@@ -55,7 +55,7 @@ describe('relatório diário: projetos, diárias e leads', () => {
       tasks_done_yesterday: 1, tasks_today: 2, tasks_overdue: 1,
       leads_new_clients_yesterday: 1, leads_site_forms_yesterday: 1, leads_active_clients: 1,
     });
-    expect(snapshot.details?.agenda).toEqual(['Por pessoa (hoje / atrasadas): Ana 1/1 · Sem responsável 1/0']);
+    expect(snapshot.details?.agenda).toEqual(['Atrasadas: Ana 1', 'Para hoje: Ana 1 · Sem responsável 1']);
   });
 });
 

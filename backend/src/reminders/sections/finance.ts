@@ -1,6 +1,6 @@
 import { competencePredicate } from '../../modules/costs';
 import { receiptTotals } from '../receipts';
-import { addDays } from './format';
+import { addDays, money, pick } from './format';
 import type { SectionModule } from './types';
 
 const nextMonth = (date: string) => {
@@ -51,6 +51,12 @@ export const receivables: SectionModule = {
            coalesce(sum(amount_cents) filter (where due_date < $1::date and kind = 'subscription'), 0)::bigint as overdue_subscription_cents
          from open_items`, [date]);
       return { values: rows[0]! };
+    },
+    compact(items) {
+      const overdue = pick(items, 'overdue_cents');
+      const today = pick(items, 'due_today_cents');
+      if (overdue === null || today === null) return ['💰 A receber: indisponível'];
+      return [`💰 Vencido: ${money(overdue)} · vence hoje: ${money(today)}`];
     },
   },
 };

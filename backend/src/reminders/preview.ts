@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import type { ReminderCadence, ReminderIndicator, ReminderSection } from './contracts';
 import { SECTION_MODULES, type SectionContext } from './sections';
-import { addDays, bulletList } from './sections/format';
+import { addDays, bulletList, formatValue } from './sections/format';
 import { closedWeeks } from './weekly';
 
 export interface ReminderSnapshot {
@@ -68,7 +68,21 @@ export function renderSectionBlocks(snapshot: ReminderSnapshot): string[] {
   });
 }
 
+/**
+ * Diário: curto de propósito (umas 6 linhas), com o que pede ação hoje. Cada
+ * seção vira uma ou duas linhas; o detalhe fica no painel e no semanal.
+ */
 export function renderReminderPreview(snapshot: ReminderSnapshot): string {
-  const header = `*Resumo Tenka · ${snapshot.date.split('-').reverse().join('/')}*`;
-  return [header, ...renderSectionBlocks(snapshot)].join('\n\n');
+  const header = `*Tenka · ${snapshot.date.split('-').reverse().join('/').slice(0, 5)}*`;
+  const lines = SECTION_MODULES.flatMap((module) => {
+    const part = module.daily;
+    if (!part) return [];
+    const keys = part.metrics.map(([key]) => key);
+    const items = snapshot.indicators.filter((indicator) => keys.includes(indicator.key));
+    if (!items.length) return [];
+    const extra = snapshot.details?.[module.key] ?? [];
+    return part.compact ? part.compact(items, extra)
+      : [`${module.title}: ${items.map((item) => `${item.label.toLowerCase()} ${formatValue(item)}`).join(' · ')}`];
+  });
+  return [header, ...lines].join('\n');
 }

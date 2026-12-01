@@ -83,7 +83,7 @@ describe('worker dos lembretes internos', () => {
       'select status, local_date::text as local_date, message_text, snapshot from public.internal_reminder_deliveries');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'sent', local_date: '2026-11-30' });
-    expect(rows[0]?.message_text).toContain('Para hoje: 2');
+    expect(rows[0]?.message_text).toContain('🗓️ Tarefas: 2 para hoje');
     expect(rows[0]?.snapshot.indicators).toHaveLength(1);
   });
 
@@ -136,7 +136,7 @@ describe('worker dos lembretes internos', () => {
     expect(sent).toMatchObject({ status: 'sent' });
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('🧪 *TESTE — envio manual*');
-    expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('Para hoje: 2');
+    expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('🗓️ Tarefas: 2 para hoje');
     expect(await sendTestReminder(reminderId, instanceId, now)).toEqual({ error: 'test-too-soon' });
     const history = await db.query<{ kind: string; initiated_by: string; status: string }>(
       'select kind, initiated_by, status from public.internal_reminder_deliveries');

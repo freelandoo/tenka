@@ -736,3 +736,9 @@ Fase 1 (no ar):
   leads e recorrência.
 - Migração 0072: o resumo da manhã ganhou as seções novas e foi criado o
   "Resumo semanal" no mesmo grupo (ligado se o diário estiver ligado).
+- **Diário curto (01/12, pedido por áudio):** o resumo da manhã cabe em ~6
+  linhas — cobranças para fazer hoje (e quantos em atraso), link da lista,
+  tarefas para hoje/atrasadas por pessoa e o vencido. Cada seção tem versão
+  `compact` (uma ou duas linhas); seções sem ela viram uma linha só. Migração
+  0073 deixa o resumo da manhã com `billing_links`, `agenda` e `receivables`;
+  projetos, leads, recorrência e vendas ficam no semanal.

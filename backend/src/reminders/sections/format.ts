@@ -18,6 +18,10 @@ export const formatValue = (item: ReminderIndicator) => item.value === null ? 'i
 export const bulletList = (items: ReminderIndicator[]) =>
   items.map((item) => `• ${item.label}: ${formatValue(item)}`).join('\n');
 
+/** Valor de um indicador pela chave (null = indisponível ou ausente). */
+export const pick = (items: ReminderIndicator[], key: string) =>
+  items.find((item) => item.key === key)?.value ?? null;
+
 /** Link do painel, só quando a URL pública está configurada. */
 export function panelLink(path: string): string | null {
   const base = env.panelUrl.replace(/\/+$/, '');

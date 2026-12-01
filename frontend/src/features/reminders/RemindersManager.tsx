@@ -45,8 +45,8 @@ const weeklyOnly: Section[] = ['weekly_growth'];
 const dailyOnly: Section[] = ['followup', 'receivables', 'receipts', 'costs', 'store'];
 const fitsCadence = (section: Section, cadence: ReminderForm['cadence']) =>
   cadence === 'weekly' ? !dailyOnly.includes(section) : !weeklyOnly.includes(section);
-const dailySections: Section[] = ['billing_links', 'projects', 'agenda', 'followup', 'receivables', 'recurring',
-  'receipts', 'costs', 'store', 'leads'];
+// Diário curto (~6 linhas): só o que pede ação hoje. O resto vai no semanal.
+const dailySections: Section[] = ['billing_links', 'agenda', 'receivables'];
 const weeklySections: Section[] = ['weekly_growth', 'billing_links', 'projects', 'agenda', 'sales', 'leads', 'recurring'];
 const blank = (): ReminderForm => ({
   name: 'Resumo da manhã', cadence: 'daily', weekdays: [1, 2, 3, 4, 5],

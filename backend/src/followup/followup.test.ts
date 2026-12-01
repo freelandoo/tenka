@@ -143,9 +143,8 @@ describe('relatórios', () => {
       indicators: [indicator('followup_production', production), indicator('followup_delivered', 2),
         indicator('followup_delivered_late', 0), indicator('followup_unlinked', 0)],
     });
-    expect(renderReminderPreview(snapshot(0))).toContain(
-      '🤝 Acompanhamento\n• 2 clientes entregues para contatar');
-    expect(renderReminderPreview(snapshot(null))).toContain('🤝 Acompanhamento\n• Indisponível');
+    expect(renderReminderPreview(snapshot(0))).toContain('🤝 Acompanhamento: 2 clientes entregues para contatar');
+    expect(renderReminderPreview(snapshot(null))).toContain('🤝 Acompanhamento: indisponível');
   });
 
   it('relatório pessoal: linha só quando há contato pendente', () => {

@@ -32,6 +32,11 @@ export interface SectionPart {
   load(ctx: SectionContext): Promise<SectionOutput>;
   /** Texto do bloco; sem ele, um item por indicador e as linhas extras no fim. */
   render?(items: ReminderIndicator[], lines: string[]): string;
+  /**
+   * Versão curta para o diário (o resumo inteiro cabe em ~6 linhas). Sem ela,
+   * a seção vira uma linha só: título e números separados por " · ".
+   */
+  compact?(items: ReminderIndicator[], lines: string[]): string[];
 }
 
 /**

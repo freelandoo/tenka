@@ -1,7 +1,7 @@
 import { followupLines, followupLink, followupSummary, type FollowupSummary } from '../../followup/followup';
 import { env } from '../../env';
 import { listCollections } from '../../collections/list';
-import { panelLink } from './format';
+import { panelLink, pick } from './format';
 import type { ReminderIndicator } from '../contracts';
 import type { SectionModule } from './types';
 
@@ -42,6 +42,16 @@ export const collections: SectionModule = {
       } };
     },
     render: (items) => occurrences(items, 'Nenhuma cobrança pendente.', panelLink('/painel/atendimento?aba=cobrancas')),
+    compact(items) {
+      if (items.some((item) => item.value === null)) return ['📨 Cobranças: indisponível'];
+      const n = (key: string) => Number(pick(items, key) ?? 0);
+      const notify = n('collections_to_notify');
+      const late = n('collections_late_30') + n('collections_late_8_30') + n('collections_late_1_7');
+      const head = notify ? `📨 Cobrar hoje: ${notify} ${notify === 1 ? 'cliente' : 'clientes'}` : '📨 Cobranças: ninguém para avisar hoje';
+      const tail = late ? ` · ${late} em atraso${n('collections_late_30') ? ` (${n('collections_late_30')} há +30 dias)` : ''}` : '';
+      const link = notify ? panelLink('/painel/atendimento?aba=cobrancas') : null;
+      return [head + tail, ...(link ? [`Lista: ${link}`] : [])];
+    },
   },
   weekly: {
     metrics: [
@@ -140,8 +150,17 @@ export const dailies: SectionModule = {
            from public.daily_tasks t left join public.profiles pr on pr.id = t.assignee_id
           where t.row_key = 'planejamento' and t.day <= $1::date
           group by 1 order by 1`, [date]).catch(() => null);
-      const list = people?.rows.map((p) => `${p.name} ${p.today}/${p.overdue}`).join(' · ');
-      return { values: rows[0]!, lines: list ? [`Por pessoa (hoje / atrasadas): ${list}`] : [] };
+      const byPerson = (field: 'today' | 'overdue') => (people?.rows ?? []).filter((p) => p[field] > 0)
+        .sort((a, b) => b[field] - a[field]).map((p) => `${p.name} ${p[field]}`).join(' · ');
+      const overdue = byPerson('overdue');
+      const today = byPerson('today');
+      return { values: rows[0]!, lines: [
+        ...(overdue ? [`Atrasadas: ${overdue}`] : []), ...(today ? [`Para hoje: ${today}`] : []),
+      ] };
+    },
+    compact(items, lines) {
+      if (items.some((item) => item.value === null)) return ['🗓️ Tarefas: indisponível'];
+      return [`🗓️ Tarefas: ${pick(items, 'tasks_today') ?? 0} para hoje · ${pick(items, 'tasks_overdue') ?? 0} atrasadas`, ...lines];
     },
   },
   weekly: {
@@ -167,6 +186,16 @@ export const dailies: SectionModule = {
   },
 };
 
+/** Frases do Acompanhamento com ocorrência; null se a fonte não respondeu. */
+function followupOccurrences(items: ReminderIndicator[]): string[] | null {
+  const summary = {
+    production: valueOf(items, 'followup_production'), delivered: valueOf(items, 'followup_delivered'),
+    deliveredLate: valueOf(items, 'followup_delivered_late'), unlinked: valueOf(items, 'followup_unlinked'),
+  };
+  if (Object.values(summary).some((v) => v === null)) return null;
+  return followupLines(summary as FollowupSummary);
+}
+
 /** Acompanhamento é resumido: só as linhas com ocorrência e o link da lista. */
 export const followup: SectionModule = {
   key: 'followup', title: '🤝 Acompanhamento', source: 'projects',
@@ -185,15 +214,16 @@ export const followup: SectionModule = {
       } };
     },
     render(items) {
-      const summary = {
-        production: valueOf(items, 'followup_production'), delivered: valueOf(items, 'followup_delivered'),
-        deliveredLate: valueOf(items, 'followup_delivered_late'), unlinked: valueOf(items, 'followup_unlinked'),
-      };
-      if (Object.values(summary).some((v) => v === null)) return '• Indisponível';
-      const lines = followupLines(summary as FollowupSummary);
+      const lines = followupOccurrences(items);
+      if (!lines) return '• Indisponível';
       if (!lines.length) return '• Nenhum cliente esperando contato.';
       const link = followupLink(env.panelUrl);
       return lines.map((line) => `• ${line}`).join('\n') + (link ? `\nLista: ${link}` : '');
+    },
+    compact(items) {
+      const lines = followupOccurrences(items);
+      if (!lines) return ['🤝 Acompanhamento: indisponível'];
+      return [`🤝 Acompanhamento: ${lines.length ? lines.join(' · ') : 'ninguém esperando contato'}`];
     },
   },
 };
