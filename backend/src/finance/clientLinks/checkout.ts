@@ -1,0 +1,159 @@
+import { randomUUID } from 'node:crypto';
+import { getPool } from '../../db/pool';
+import { centsToReais, createPreference } from '../../payments/mercadopago';
+import { isPublicHttps, notificationUrl, SITE_URL } from '../../store/checkout';
+import { applyLinkContact, type contactInput } from '../clientContact';
+import { queueClientBillingBatchOperation } from '../queue';
+import { logEvent, refreshClientLink } from './lifecycle';
+import { ClientLinkError, type Db, PAID_SUBSCRIPTION } from './model';
+import type { z } from 'zod';
+
+const LINK_SELECT = `select l.*, c.name as client_name, c.cpf_cnpj,
+    coalesce(nullif(trim(c.email), ''), l.contact_email) as client_email,
+    b.payment_url as pix_url, b.pix_payload, b.status as batch_status
+  from public.finance_client_links l
+  join public.clients c on c.id = l.client_id
+  left join public.client_billing_batches b on b.id = l.billing_batch_id`;
+
+interface LinkRow {
+  id: string; token: string; client_id: string; status: string; method: 'pix' | 'card' | null;
+  checkout_state: string; mp_checkout_url: string | null; total_cents: number;
+  client_name: string; cpf_cnpj: string | null; client_email: string | null;
+  pix_url: string | null; pix_payload: string | null;
+}
+
+async function linkItems(db: Db, linkId: string) {
+  const { rows } = await db.query<{ id: string; project_id: string; project_payment_id: string | null;
+    subscription_payment_id: string | null; description: string; amount_cents: number; paid: boolean; payable: boolean }>(
+    `select i.id, i.project_id, i.project_payment_id, i.subscription_payment_id, i.description, i.amount_cents,
+            coalesce(case when i.project_payment_id is not null then pp.status = 'paid'
+              else sp.status = any($2::text[]) end, false) as paid,
+            coalesce(case when i.project_payment_id is not null
+              then pp.status in ('pending','overdue') and pp.mp_payment_id is null
+              else sp.status in ('pending','overdue') and sp.mp_payment_id is null end, false) as payable
+       from public.finance_client_link_items i
+       left join public.project_payments pp on pp.id = i.project_payment_id
+       left join public.subscription_payments sp on sp.id = i.subscription_payment_id
+      where i.link_id = $1 order by i.description`, [linkId, PAID_SUBSCRIPTION]);
+  return rows;
+}
+
+/** O que a página do cliente mostra. Abrir o link entra na linha do tempo (no máximo a cada 10 min). */
+export async function publicClientLink(db: Db, token: string, track: boolean) {
+  const found = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1`, [token]);
+  const link = found.rows[0];
+  if (!link) return null;
+  if (track && link.status === 'open') {
+    await db.query(`insert into public.finance_client_link_events (link_id, kind)
+      select $1, 'opened' where not exists (select 1 from public.finance_client_link_events
+        where link_id = $1 and kind = 'opened' and created_at > now() - interval '10 minutes')`, [link.id]);
+  }
+  await refreshClientLink(db, link.id);
+  const fresh = (await db.query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [link.id])).rows[0]!;
+  const items = await linkItems(db, link.id);
+  return {
+    client: fresh.client_name,
+    items: items.map((i) => ({ description: i.description, amountCents: Number(i.amount_cents), paid: i.paid })),
+    totalCents: Number(fresh.total_cents),
+    status: fresh.status,
+    method: fresh.method,
+    checkoutState: fresh.checkout_state,
+    pix: fresh.method === 'pix' && (fresh.pix_url || fresh.pix_payload)
+      ? { paymentUrl: fresh.pix_url || null, pixPayload: fresh.pix_payload || null } : null,
+    checkoutUrl: fresh.method === 'card' && fresh.status === 'open' ? fresh.mp_checkout_url : null,
+    missing: [...(fresh.client_email?.trim() ? [] : ['email']),
+      ...((fresh.cpf_cnpj ?? '').replace(/\D/g, '') ? [] : ['document'])],
+  };
+}
+
+/**
+ * Escolha do cliente. Pix: uma cobrança consolidada no Asaas com o total.
+ * Cartão: o link fica travado em cartão e o checkout é criado em seguida.
+ * A escolha não muda depois; para outra forma, a equipe gera outro link.
+ */
+export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix' | 'card',
+  contact: z.infer<typeof contactInput>): Promise<{ linkId: string; createCheckout: boolean }> {
+  const found = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1 for update of l`, [token]);
+  let link = found.rows[0];
+  if (!link || link.status !== 'open') throw new ClientLinkError('link-indisponivel');
+  if (link.method) {
+    if (link.method !== method) throw new ClientLinkError('metodo-ja-escolhido');
+    return { linkId: link.id, createCheckout: method === 'card' && link.checkout_state === 'open' };
+  }
+  if (contact.email || contact.cpfCnpj) {
+    await applyLinkContact(db, { table: 'finance_client_links', id: link.id }, link.client_id, contact);
+    link = (await db.query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [link.id])).rows[0]!;
+  }
+  const items = await linkItems(db, link.id);
+  if (items.some((i) => !i.payable)) throw new ClientLinkError('itens-alterados');
+
+  if (method === 'pix') {
+    if (!(link.cpf_cnpj ?? '').replace(/\D/g, '')) throw new ClientLinkError('cpf-cnpj-obrigatorio');
+    const batchId = randomUUID();
+    await db.query(
+      `insert into public.client_billing_batches
+         (id, client_id, anchor_project_id, due_date, amount_cents, billing_type, status, external_reference, created_by)
+       values ($1, $2, $3, (timezone('America/Sao_Paulo', now())::date + 3), $4, 'PIX', 'queued', $5, null)`,
+      [batchId, link.client_id, items[0]!.project_id, link.total_cents, `client-billing:${batchId}`]);
+    for (const item of items) {
+      await db.query(
+        `insert into public.client_billing_batch_items
+           (batch_id, project_id, kind, subscription_payment_id, project_payment_id, amount_cents, previous_asaas_payment_id, previous_payment_url)
+         values ($1, $2, $3, $4, $5, $6, null, '')`,
+        [batchId, item.project_id, item.project_payment_id ? 'project_payment' : 'subscription',
+          item.subscription_payment_id, item.project_payment_id, item.amount_cents]);
+    }
+    await db.query(`update public.project_payments set sync_status = 'queued', sync_error = null
+      where id = any($1::uuid[]) and sync_status in ('local','failed')`,
+    [items.filter((i) => i.project_payment_id).map((i) => i.project_payment_id)]);
+    const queued = await queueClientBillingBatchOperation(db as unknown as Parameters<typeof queueClientBillingBatchOperation>[0], items[0]!.project_id, batchId,
+      { itemCount: items.length, clientLinkId: link.id }, 'Link de cobrança do cliente');
+    if (!queued) throw new ClientLinkError('cobranca-em-andamento');
+    await db.query(`update public.finance_client_links set method = 'pix', billing_batch_id = $2,
+      checkout_state = 'creating', chosen_at = now() where id = $1`, [link.id, batchId]);
+    await logEvent(db, link.id, 'chosen', { method: 'pix' });
+    return { linkId: link.id, createCheckout: false };
+  }
+
+  if (!link.client_email?.trim()) throw new ClientLinkError('email-obrigatorio');
+  await db.query(`update public.finance_client_links set method = 'card', checkout_state = 'open', chosen_at = now()
+    where id = $1`, [link.id]);
+  await logEvent(db, link.id, 'chosen', { method: 'card' });
+  return { linkId: link.id, createCheckout: true };
+}
+
+/** Checkout do Mercado Pago com todos os itens; o cliente escolhe as parcelas (juros por conta dele). */
+export async function createClientLinkCheckout(linkId: string): Promise<void> {
+  const claimed = await getPool().query<LinkRow>(
+    `update public.finance_client_links set checkout_state = 'creating'
+      where id = $1 and method = 'card' and checkout_state = 'open' returning *`, [linkId]);
+  if (!claimed.rows[0]) return;
+  const link = (await getPool().query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [linkId])).rows[0]!;
+  const items = await linkItems(getPool(), linkId);
+  const backUrl = `${SITE_URL}/pagar/${link.token}`;
+  const notify = notificationUrl();
+  try {
+    const preference = await createPreference({
+      items: items.map((i) => ({ id: i.id, title: i.description.slice(0, 250), quantity: 1,
+        unit_price: centsToReais(Number(i.amount_cents)), currency_id: 'BRL' })),
+      external_reference: `finance-client-link:${linkId}`,
+      payer: { name: link.client_name, email: link.client_email },
+      back_urls: { success: backUrl, failure: backUrl, pending: backUrl },
+      ...(isPublicHttps(backUrl) ? { auto_return: 'approved' } : {}),
+      ...(notify ? { notification_url: notify } : {}),
+      payment_methods: {
+        excluded_payment_types: [{ id: 'bank_transfer' }, { id: 'ticket' }, { id: 'debit_card' }, { id: 'prepaid_card' }],
+        installments: 12,
+      },
+      statement_descriptor: 'TENKA',
+    }, `client-link:${linkId}`);
+    await getPool().query(`update public.finance_client_links set checkout_state = 'ready', mp_preference_id = $2,
+      mp_checkout_url = $3 where id = $1`, [linkId, preference.id, preference.init_point ?? '']);
+  } catch (error) {
+    // Resposta incerta: uma preferência duplicada permitiria dois pagamentos. Fica para revisão.
+    await getPool().query(`update public.finance_client_links set checkout_state = 'uncertain'
+      where id = $1 and mp_preference_id is null`, [linkId]);
+    await logEvent(getPool(), linkId, 'checkout_uncertain', { error: error instanceof Error ? error.message : 'erro' });
+    throw new ClientLinkError('checkout-incerto-revisao-necessaria');
+  }
+}

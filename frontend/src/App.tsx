@@ -46,6 +46,7 @@ const PrecosPage = lazyWithRetry(() => import('./pages/PrecosPage'));
 const LojaPage = lazyWithRetry(() => import('./pages/LojaPage'));
 const LojaPedidoPage = lazyWithRetry(() => import('./pages/LojaPedidoPage'));
 const FinancePaymentPage = lazyWithRetry(() => import('./pages/FinancePaymentPage'));
+const ClientLinkPaymentPage = lazyWithRetry(() => import('./pages/ClientLinkPaymentPage'));
 const LojaPagarPage = lazyWithRetry(() => import('./pages/LojaPagarPage'));
 const LojaClienteLinkPage = lazyWithRetry(() => import('./pages/LojaClienteLinkPage'));
 const LojaConvitePage = lazyWithRetry(() => import('./pages/LojaConvitePage'));
@@ -190,6 +191,7 @@ export default function App() {
         {/* Link de pagamento de um ou mais produtos (gerado no painel, noindex). */}
         <Route path="/cobrar/:token" element={<Suspense fallback={<TechnologyFallback />}><FinancePaymentPage /></Suspense>} />
         <Route path="/mensalidade/:token" element={<Suspense fallback={<TechnologyFallback />}><FinancePaymentPage /></Suspense>} />
+        <Route path="/pagar/:token" element={<Suspense fallback={<TechnologyFallback />}><ClientLinkPaymentPage /></Suspense>} />
         <Route
           path="/loja/pagar"
           element={

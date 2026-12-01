@@ -672,3 +672,30 @@ export const reconcileExternalPayment = (id: string, clientId: string, lines: Re
 /** Novo valor total do projeto sem mexer no que já foi pago ou emitido. */
 export const adjustProjectValue = (projectId: string, valueCents: number) =>
   apiRequest<{ valueCents: number }>(`/projects/${projectId}/adjust-value`, { method: 'POST', body: { valueCents } });
+
+// --- Link de cobrança do cliente (várias cobranças de um cliente num link) ---
+
+export interface ClientLinkCandidate {
+  key: string; projectId: string; projectName: string; kind: 'stage' | 'monthly' | 'service';
+  description: string; amountCents: number; dueDate: string | null; toCreate: boolean;
+}
+
+export interface ClientLinkEvent { kind: string; detail: Record<string, unknown>; at: string }
+
+export interface ClientLinkSummary {
+  id: string; url: string; status: 'open' | 'paid' | 'revoked'; method: 'pix' | 'card' | null;
+  checkout_state: string; total_cents: number; created_at: string; chosen_at: string | null;
+  paid_at: string | null; revoked_at: string | null; client_name: string;
+  items: Array<{ description: string; amountCents: number }>;
+  events: ClientLinkEvent[];
+}
+
+export const fetchClientLinkCandidates = (clientId: string) =>
+  apiRequest<{ items: ClientLinkCandidate[] }>('/admin/finance/client-links/candidates', { query: { clientId } })
+    .then((d) => d.items);
+export const fetchClientLinks = () =>
+  apiRequest<{ links: ClientLinkSummary[] }>('/admin/finance/client-links').then((d) => d.links);
+export const createClientLink = (clientId: string, items: string[]) =>
+  apiRequest<{ id: string; url: string }>('/admin/finance/client-links', { method: 'POST', body: { clientId, items } });
+export const revokeClientLink = (id: string) =>
+  apiRequest(`/admin/finance/client-links/${id}/revoke`, { method: 'POST' });

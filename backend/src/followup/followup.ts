@@ -158,3 +158,49 @@ export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string 
   );
   return rows;
 }
+
+export interface FollowupSummary {
+  production: number;
+  delivered: number;
+  /** Entregues com 14+ dias sem contato (urgente, agora ou crítico). */
+  deliveredLate: number;
+  unlinked: number;
+}
+
+/** Contagens para os relatórios: só itens que pedem ação, sem nomes nem telefones. */
+export function summarize(items: FollowupItem[]): FollowupSummary {
+  const acting = items.filter(needsAction);
+  const linked = acting.filter((item) => item.band !== 'sem_conversa');
+  return {
+    production: linked.filter((item) => item.phase === 'producao').length,
+    delivered: linked.filter((item) => item.phase === 'entregue').length,
+    deliveredLate: linked.filter((item) => item.phase === 'entregue' && RANK[item.band] >= RANK.urgente).length,
+    unlinked: acting.length - linked.length,
+  };
+}
+
+export async function followupSummary(db: Pick<Pool, 'query'>, userId: string | null, now: Date): Promise<FollowupSummary> {
+  return summarize(buildList(await fetchFollowupRows(db, userId), now));
+}
+
+/** Linhas curtas para WhatsApp; vazio quando ninguém espera contato. */
+export function followupLines(summary: FollowupSummary): string[] {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const lines: string[] = [];
+  if (summary.production) {
+    lines.push(`${plural(summary.production, 'site em produção', 'sites em produção')} sem mensagem nossa há 1+ dia útil`);
+  }
+  if (summary.delivered) {
+    lines.push(`${plural(summary.delivered, 'cliente entregue', 'clientes entregues')} para contatar`
+      + (summary.deliveredLate ? ` (${summary.deliveredLate} há 14+ dias)` : ''));
+  }
+  if (summary.unlinked) {
+    lines.push(`${plural(summary.unlinked, 'projeto', 'projetos')} sem conversa vinculada`);
+  }
+  return lines;
+}
+
+export function followupLink(panelUrl: string): string | null {
+  const base = panelUrl.replace(/\/+$/, '');
+  return /^https?:\/\//.test(base) ? `${base}/painel/projetos?aba=acompanhamento` : null;
+}

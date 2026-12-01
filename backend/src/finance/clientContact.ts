@@ -43,7 +43,7 @@ export const contactInput = z.object({
  * vira sugestão para a equipe aprovar.
  */
 export async function applyLinkContact(
-  db: Query, link: { table: 'finance_project_payment_links' | 'finance_subscription_links'; id: string },
+  db: Query, link: { table: 'finance_project_payment_links' | 'finance_subscription_links' | 'finance_client_links'; id: string },
   clientId: string, input: z.infer<typeof contactInput>,
 ): Promise<void> {
   if (input.cpfCnpj) {

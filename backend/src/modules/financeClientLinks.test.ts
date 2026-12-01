@@ -1,0 +1,139 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import Fastify, { type FastifyRequest } from 'fastify';
+import { PGlite, type Extension } from '@electric-sql/pglite';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  db: null as unknown as PGlite,
+  createPreference: vi.fn(async () => ({ id: 'pref-1', init_point: 'https://mp.test/checkout/1' })),
+}));
+vi.mock('../db/pool', () => {
+  const db = { query: async (sql: string, args?: unknown[]) => {
+    const result = await state.db.query(sql, args);
+    return { ...result, rowCount: result.affectedRows ?? result.rows.length };
+  } };
+  return { getPool: () => db,
+    withActor: async (_actor: unknown, fn: (client: typeof db) => Promise<unknown>) => fn(db) };
+});
+vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
+vi.mock('../env', () => ({ hasAsaas: true }));
+vi.mock('../finance/worker', () => ({ financeWorker: { kick: vi.fn() } }));
+vi.mock('../payments/mercadopago', async () => {
+  const actual = await vi.importActual<typeof import('../payments/mercadopago')>('../payments/mercadopago');
+  return { ...actual, createPreference: state.createPreference, mpConfig: () => ({ accessToken: 'TEST' }) };
+});
+
+import { financeClientLinkRoutes } from './financeClientLinks';
+import { applyMpClientLinkPayment } from '../finance/clientLinks';
+
+let app: ReturnType<typeof Fastify>;
+let clientId: string;
+let projectId: string;
+let stageId: string;
+let subscriptionId: string;
+
+beforeAll(async () => {
+  // @ts-ignore -- export map of PGlite is available at runtime.
+  const { pgcrypto } = (await import('@electric-sql/pglite/contrib/pgcrypto')) as { pgcrypto: Extension };
+  state.db = new PGlite({ extensions: { pgcrypto }, parsers: { 20: (v: string) => Number(v), 1082: (v: string) => v } });
+  const dir = resolve(__dirname, '../../migrations');
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.sql')).sort()) {
+    await state.db.exec(readFileSync(resolve(dir, file), 'utf8'));
+  }
+  const admin = await state.db.query<{ id: string }>(`insert into users (email, password_hash) values ('a@example.com', null) returning id`);
+  app = Fastify();
+  app.addHook('preHandler', async (req: FastifyRequest) => { req.userId = admin.rows[0]!.id; });
+  await app.register(financeClientLinkRoutes);
+}, 60_000);
+
+afterAll(async () => { await app.close(); await state.db.close(); });
+
+beforeEach(async () => {
+  state.createPreference.mockClear();
+  const client = await state.db.query<{ id: string }>(
+    `insert into clients(name, email, cpf_cnpj) values ('Cliente Link', 'link-' || gen_random_uuid() || '@example.com', '52998224725') returning id`);
+  clientId = client.rows[0]!.id;
+  const project = await state.db.query<{ id: string }>(
+    `insert into projects(name,due_date,client_id,value_cents,monthly_fee_cents) values ('Site','2099-01-01',$1,30000,10000) returning id`, [clientId]);
+  projectId = project.rows[0]!.id;
+  const stages = await state.db.query<{ id: string }>(
+    `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
+     values ($1,'Etapa 2',27000,'pending',1,null,'local'), ($1,'Emitida',3000,'pending',2,null,'synced') returning id`, [projectId]);
+  stageId = stages.rows[0]!.id;
+  await state.db.query(`update project_payments set asaas_payment_id = 'pay_' || gen_random_uuid() where id = $1`, [stages.rows[1]!.id]);
+  const sub = await state.db.query<{ id: string }>(
+    `insert into project_subscriptions (project_id, amount_cents, due_day, next_due_date, status, app_managed,
+       hosting_status, service_name, frequency, external_reference, tracking_only, first_due_date)
+     values ($1, 10000, 10, current_date, 'active', true, 'legacy', 'Hospedagem', 'monthly', $2, true, current_date) returning id`,
+    [projectId, `project-subscription:${projectId}`]);
+  subscriptionId = sub.rows[0]!.id;
+});
+
+const create = (items: string[]) => app.inject({ method: 'POST', url: '/admin/finance/client-links', payload: { clientId, items } });
+const tokenOf = (url: string) => url.split('/').at(-1)!;
+
+describe('link de cobrança do cliente', () => {
+  it('lista só o que pode entrar e cria o link lançando a mensalidade acompanhada', async () => {
+    const candidates = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items;
+    const keys = candidates.map((c: { key: string }) => c.key);
+    expect(keys).toContain(`pp:${stageId}`);
+    expect(keys.some((k: string) => k.startsWith(`sub:${subscriptionId}:`))).toBe(true);
+    expect(keys.filter((k: string) => k.startsWith('pp:'))).toHaveLength(1);
+    const monthKey = keys.find((k: string) => k.startsWith('sub:'));
+    const created = await create([`pp:${stageId}`, monthKey]);
+    expect(created.statusCode, created.body).toBe(201);
+    const pending = await state.db.query<{ status: string; amount_cents: number }>(
+      'select status, amount_cents from subscription_payments where project_id = $1', [projectId]);
+    expect(pending.rows).toEqual([{ status: 'pending', amount_cents: 10000 }]);
+    const again = await create([`pp:${stageId}`]);
+    expect(again.json().error).toBe('itens-indisponiveis');
+  });
+
+  it('cliente abre e escolhe Pix: uma cobrança consolidada no Asaas; a escolha fica travada', async () => {
+    const created = await create([`pp:${stageId}`]);
+    const token = tokenOf(created.json().url);
+    await app.inject({ url: `/finance/client-links/${token}` });
+    await app.inject({ url: `/finance/client-links/${token}` });
+    const pix = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'pix' } });
+    expect(pix.statusCode, pix.body).toBe(200);
+    const batch = await state.db.query<{ billing_type: string; amount_cents: number; items: number }>(
+      `select b.billing_type, b.amount_cents, (select count(*)::int from client_billing_batch_items bi where bi.batch_id = b.id) as items
+         from client_billing_batches b join finance_client_links l on l.billing_batch_id = b.id where l.id = $1`, [created.json().id]);
+    expect(batch.rows[0]).toEqual({ billing_type: 'PIX', amount_cents: 27000, items: 1 });
+    const card = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    expect(card.json().error).toBe('metodo-ja-escolhido');
+    const revoke = await app.inject({ method: 'POST', url: `/admin/finance/client-links/${created.json().id}/revoke` });
+    expect(revoke.json().error).toBe('pix-ja-gerado');
+    const events = await state.db.query<{ kind: string }>(
+      'select kind from finance_client_link_events where link_id = $1 order by created_at', [created.json().id]);
+    expect(events.rows.map((e) => e.kind)).toEqual(['created', 'opened', 'chosen']);
+  });
+
+  it('cartão: checkout com os itens e, aprovado, todos os itens ficam pagos', async () => {
+    const created = await create([`pp:${stageId}`]);
+    const token = tokenOf(created.json().url);
+    const card = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    expect(card.json().checkoutUrl).toBe('https://mp.test/checkout/1');
+    expect(state.createPreference).toHaveBeenCalledWith(expect.objectContaining({
+      external_reference: `finance-client-link:${created.json().id}` }), expect.anything());
+    const low = await applyMpClientLinkPayment({ id: 'mp-1', status: 'approved', transaction_amount: 100,
+      external_reference: `finance-client-link:${created.json().id}` } as never);
+    expect('ignored' in low).toBe(true);
+    const paid = await applyMpClientLinkPayment({ id: 'mp-2', status: 'approved', transaction_amount: 290,
+      date_approved: '2026-12-01T12:00:00Z', external_reference: `finance-client-link:${created.json().id}` } as never);
+    expect(paid).toEqual({ ok: true, detail: 'link-pago' });
+    const stage = await state.db.query<{ status: string; payment_date: string }>(
+      'select status, payment_date::text from project_payments where id = $1', [stageId]);
+    expect(stage.rows[0]).toEqual({ status: 'paid', payment_date: '2026-12-01' });
+    const list = (await app.inject({ url: '/admin/finance/client-links' })).json().links;
+    expect(list.find((l: { id: string }) => l.id === created.json().id).status).toBe('paid');
+  });
+
+  it('revoga link sem escolha e libera os itens para outro link', async () => {
+    const created = await create([`pp:${stageId}`]);
+    const revoke = await app.inject({ method: 'POST', url: `/admin/finance/client-links/${created.json().id}/revoke` });
+    expect(revoke.statusCode, revoke.body).toBe(200);
+    expect((await create([`pp:${stageId}`])).statusCode).toBe(201);
+  });
+});

@@ -583,3 +583,31 @@ Organização:
   conciliação de Pix (ex.: domínio anual) também são só acompanhamento; antes
   disso o agendador os cobraria sozinho no vencimento.
 - Serviço pausado não entra em nenhuma previsão (`serviceCountsInCompetence`).
+
+## Link de cobrança do cliente — fase 1
+
+Decisões do operador (01/12/2026): o link fica aberto até ser revogado; Pix
+de cada parcela gerado 7 dias antes do vencimento (fase 2); juros do cartão
+parcelado por conta do cliente; parcelamento só de etapas de um mesmo projeto;
+no Pix parcelado o cliente escolhe a quantidade de parcelas e o dia (5, 10,
+15 ou 20).
+
+Fase 1 (no ar):
+- Aba **Links de cobrança**: "Novo link" → cliente → só as cobranças dele que
+  podem entrar (etapas e mensalidades em aberto sem cobrança no provedor, fora
+  de outro link aberto, e mensalidades/serviços "só acompanhamento" do mês
+  atual e do próximo, lançados em aberto ao gerar o link) → gerar e copiar.
+- Página do cliente `/pagar/<token>`: itens e total; **Pix** gera uma cobrança
+  consolidada no Asaas com o total (`client_billing_batches`, PIX, vencimento
+  em 3 dias) e mostra o copia-e-cola/QR; **cartão** abre o checkout do Mercado
+  Pago com os itens, até 12x com juros do cliente. A escolha fica travada.
+- Confirmação: Pix pelo aviso da cobrança consolidada (já existente); cartão
+  pelo aviso do Mercado Pago (`finance-client-link:<id>`), quitando todos os
+  itens na data da aprovação; conciliação periódica busca aviso perdido.
+  Valor abaixo do total ou segundo pagamento vira "revisão" na linha do tempo.
+- Linha do tempo por link: criado, aberto (no máximo a cada 10 min), escolha,
+  Pix gerado, pago (com parcelas do cartão), revogado.
+- Revogar libera os itens; com Pix já gerado no Asaas fica bloqueado.
+- Código: `backend/src/finance/clientLinks/`, rotas em
+  `backend/src/modules/financeClientLinks.ts`, tela em
+  `frontend/src/features/finance/clientLinks/` e `pages/ClientLinkPaymentPage.tsx`.

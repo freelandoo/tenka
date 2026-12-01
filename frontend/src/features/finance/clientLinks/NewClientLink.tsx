@@ -1,0 +1,86 @@
+import { useEffect, useMemo, useState } from 'react';
+import { fetchClients } from '../../clients/clientsService';
+import { formatCurrencyFromCents, formatDate } from '../../panel/format';
+import { useToast } from '../../panel/ToastContext';
+import * as finance from '../financeService';
+
+const ERRORS: Record<string, string> = {
+  'itens-indisponiveis': 'Uma das cobranças mudou ou entrou em outro link. Atualize a lista.',
+  'cliente-inexistente': 'Cliente não encontrado.',
+};
+
+/**
+ * Montar um link de cobrança: escolhe o cliente, marca as cobranças dele
+ * (etapas, mensalidades, serviços) e gera o link para enviar.
+ */
+export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string): void; onCancel(): void }) {
+  const { toast } = useToast();
+  const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
+  const [clientId, setClientId] = useState('');
+  const [candidates, setCandidates] = useState<finance.ClientLinkCandidate[] | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { fetchClients().then(setClients).catch(() => {}); }, []);
+  useEffect(() => {
+    setSelected(new Set()); setCandidates(null);
+    if (!clientId) return;
+    finance.fetchClientLinkCandidates(clientId).then(setCandidates)
+      .catch(() => toast('error', 'Não foi possível carregar as cobranças do cliente.'));
+  }, [clientId, toast]);
+
+  const byProject = useMemo(() => {
+    const groups = new Map<string, finance.ClientLinkCandidate[]>();
+    for (const item of candidates ?? []) groups.set(item.projectName, [...(groups.get(item.projectName) ?? []), item]);
+    return [...groups];
+  }, [candidates]);
+  const total = (candidates ?? []).filter((c) => selected.has(c.key)).reduce((sum, c) => sum + c.amountCents, 0);
+
+  const toggle = (key: string) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
+  const generate = async () => {
+    setBusy(true);
+    try {
+      const link = await finance.createClientLink(clientId, [...selected]);
+      onCreated(link.url);
+    } catch (error) {
+      toast('error', ERRORS[error instanceof Error ? error.message : ''] ?? 'Não foi possível gerar o link.');
+    } finally { setBusy(false); }
+  };
+
+  return <section className="cart-panel" style={{ display: 'grid', gap: 12 }}>
+    <h3 className="cart-panel__title">Novo link de cobrança</h3>
+    <label className="panel-field">Cliente
+      <select className="panel-select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+        <option value="">Escolher…</option>
+        {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
+
+    {clientId && !candidates && <p className="cart-panel__hint">Carregando cobranças…</p>}
+    {candidates && !candidates.length && <p className="cart-panel__hint">
+      Nenhuma cobrança disponível para este cliente. Cobranças já emitidas no Asaas ou no Mercado Pago, ou em outro link aberto, não aparecem aqui.</p>}
+    {byProject.map(([project, items]) => <fieldset key={project} style={{ display: 'grid', gap: 6, border: 0, padding: 0 }}>
+      <legend style={{ fontWeight: 600, marginBottom: 4 }}>{project}</legend>
+      {items.map((item) => <label key={item.key} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <input type="checkbox" checked={selected.has(item.key)} onChange={() => toggle(item.key)} />
+        <span>{item.description} · <strong>{formatCurrencyFromCents(item.amountCents)}</strong>
+          <small style={{ color: 'var(--panel-text-dim)' }}>
+            {item.dueDate ? ` · vence ${formatDate(item.dueDate)}` : ''}
+            {item.toCreate ? ' · será lançada em aberto ao gerar o link' : ''}</small></span>
+      </label>)}
+    </fieldset>)}
+
+    <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+      <strong>{selected.size} item(ns) · {formatCurrencyFromCents(total)}</strong>
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="panel-btn panel-btn--ghost" onClick={onCancel}>Cancelar</button>
+        <button type="button" className="panel-btn" disabled={busy || !selected.size} onClick={() => void generate()}>
+          {busy ? 'Gerando…' : 'Gerar link'}</button>
+      </span>
+    </div>
+  </section>;
+}

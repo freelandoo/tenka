@@ -14,6 +14,7 @@
  *    o MP re-entregar para sempre um aviso que não sabemos ler.
  */
 
+import { applyMpClientLinkPayment } from '../finance/clientLinks';
 import {
   reaisToCents,
   type MercadoPagoApi,
@@ -80,6 +81,9 @@ export async function applyPayment(deps: PaymentDeps, payment: MpPayment): Promi
   if (!charge) {
     if (String(payment.external_reference ?? '').startsWith('finance-project:')) {
       return applyMpProjectPayment(payment);
+    }
+    if (String(payment.external_reference ?? '').startsWith('finance-client-link:')) {
+      return applyMpClientLinkPayment(payment);
     }
     // O webhook da conta MP também recebe pagamentos de outros produtos.
     // Só consultamos o Financeiro quando a referência identifica a mensalidade.

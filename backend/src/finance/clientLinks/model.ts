@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+export type { Db } from '../externalPayments/model';
+
+/** Recusa de regra do link de cobrança; a mensagem é o código devolvido à tela. */
+export class ClientLinkError extends Error {}
+
+/**
+ * Chave de uma cobrança selecionável:
+ *   pp:<id>              etapa de projeto em aberto;
+ *   sp:<id>              mensalidade/serviço já lançado e em aberto;
+ *   sub:<id>:<AAAA-MM>   mensalidade só acompanhada, ainda sem lançamento no mês;
+ *   svc:<id>:<AAAA-MM>   serviço só acompanhado, ainda sem lançamento no período.
+ */
+export const itemKey = z.string().regex(/^(pp|sp):[0-9a-f-]{36}$|^(sub|svc):[0-9a-f-]{36}:\d{4}-\d{2}$/);
+
+export const createLinkBody = z.object({
+  clientId: z.string().uuid(),
+  items: z.array(itemKey).min(1).max(30),
+});
+
+export interface Candidate {
+  key: string;
+  projectId: string;
+  projectName: string;
+  kind: 'stage' | 'monthly' | 'service';
+  description: string;
+  amountCents: number;
+  dueDate: string | null;
+  /** Ainda não existe lançamento: é criado em aberto quando o link é gerado. */
+  toCreate: boolean;
+}
+
+export const PAID_SUBSCRIPTION = ['confirmed', 'received', 'legacy_paid'];

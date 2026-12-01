@@ -1,0 +1,101 @@
+import { listCandidates } from './candidates';
+import { ClientLinkError, type Db, PAID_SUBSCRIPTION } from './model';
+
+export async function logEvent(db: Db, linkId: string, kind: string, detail: Record<string, unknown> = {}) {
+  await db.query('insert into public.finance_client_link_events (link_id, kind, detail) values ($1, $2, $3::jsonb)',
+    [linkId, kind, JSON.stringify(detail)]);
+}
+
+/** Lança em aberto a mensalidade/serviço "só acompanhamento" que entrou no link. */
+async function createPendingRow(db: Db, key: string): Promise<string> {
+  const [type, id, competence] = key.split(':') as ['sub' | 'svc', string, string];
+  if (type === 'sub') {
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.subscription_payments (project_id, subscription_id, competence, amount_cents, due_date, status, source)
+       select ps.project_id, ps.id, $2::date, ps.amount_cents,
+              ($2::date + (least(ps.due_day, extract(day from ($2::date + interval '1 month - 1 day'))::int) - 1)
+                * interval '1 day')::date, 'pending', 'manual'
+         from public.project_subscriptions ps where ps.id = $1 returning id`, [id, `${competence}-01`]);
+    return rows[0]!.id;
+  }
+  const { rows } = await db.query<{ id: string }>(
+    `insert into public.subscription_payments (project_id, client_service_id, competence, amount_cents, due_date, status, source)
+     select cs.project_id, cs.id, date_trunc('month', cs.next_due_date)::date, cs.amount_cents, cs.next_due_date, 'pending', 'service'
+       from public.client_services cs where cs.id = $1 returning id`, [id]);
+  // O período foi lançado: o próximo vencimento do serviço avança um ciclo.
+  await db.query(`update public.client_services set next_due_date = (next_due_date + case frequency
+      when 'monthly' then interval '1 month' when 'quarterly' then interval '3 months'
+      when 'semiannual' then interval '6 months' when 'annual' then interval '1 year' else interval '0' end)::date
+    where id = $1`, [id]);
+  return rows[0]!.id;
+}
+
+/**
+ * Gera o link com as cobranças escolhidas de um cliente. Só entra o que está
+ * disponível agora (nenhum provedor cobrando, fora de outro link aberto).
+ */
+export async function createClientLink(db: Db, clientId: string, keys: string[], userId: string | null) {
+  // Serializa a criação por cliente: duas abas não colocam o mesmo item em dois links.
+  const client = await db.query('select id from public.clients where id = $1 and archived_at is null for update', [clientId]);
+  if (!client.rows[0]) throw new ClientLinkError('cliente-inexistente');
+  const available = new Map((await listCandidates(db, clientId)).map((c) => [c.key, c]));
+  const chosen = [...new Set(keys)].map((key) => available.get(key));
+  if (chosen.some((c) => !c)) throw new ClientLinkError('itens-indisponiveis');
+  const total = chosen.reduce((sum, c) => sum + c!.amountCents, 0);
+  const { rows } = await db.query<{ id: string; token: string }>(
+    `insert into public.finance_client_links (client_id, total_cents, created_by) values ($1, $2, $3) returning id, token`,
+    [clientId, total, userId]);
+  const link = rows[0]!;
+  for (const item of chosen) {
+    const c = item!;
+    const [type, id] = c.key.split(':');
+    const projectPaymentId = type === 'pp' ? id : null;
+    const subscriptionPaymentId = type === 'sp' ? id : type === 'pp' ? null : await createPendingRow(db, c.key);
+    await db.query(
+      `insert into public.finance_client_link_items (link_id, project_id, project_payment_id, subscription_payment_id, description, amount_cents)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [link.id, c.projectId, projectPaymentId, subscriptionPaymentId, `${c.projectName} · ${c.description}`, c.amountCents]);
+  }
+  await logEvent(db, link.id, 'created', { items: chosen.length, totalCents: total });
+  return link;
+}
+
+/** Revoga o link; Pix já gerado no Asaas não pode ser desfeito daqui. */
+export async function revokeClientLink(db: Db, linkId: string, userId: string | null) {
+  const { rows } = await db.query<{ status: string; method: string | null; billing_batch_id: string | null }>(
+    'select status, method, billing_batch_id from public.finance_client_links where id = $1 for update', [linkId]);
+  const link = rows[0];
+  if (!link) throw new ClientLinkError('link-inexistente');
+  if (link.status !== 'open') throw new ClientLinkError('link-encerrado');
+  if (link.method === 'pix' && link.billing_batch_id) throw new ClientLinkError('pix-ja-gerado');
+  await db.query(`update public.finance_client_links set status = 'revoked', revoked_at = now() where id = $1`, [linkId]);
+  await logEvent(db, linkId, 'revoked', { by: userId });
+}
+
+/**
+ * Atualiza a situação do link a partir dos itens: todos pagos → pago. Também
+ * registra quando o Pix ficou pronto. Chamado ao listar e ao abrir o link.
+ */
+export async function refreshClientLink(db: Db, linkId: string) {
+  const { rows } = await db.query<{ status: string; method: string | null; unpaid: number; pix_ready: boolean; has_pix_event: boolean }>(
+    `select l.status, l.method,
+            (select count(*)::int from public.finance_client_link_items i
+               left join public.project_payments pp on pp.id = i.project_payment_id
+               left join public.subscription_payments sp on sp.id = i.subscription_payment_id
+              where i.link_id = l.id and not coalesce(case when i.project_payment_id is not null
+                then pp.status = 'paid' else sp.status = any($2::text[]) end, false)) as unpaid,
+            coalesce((select b.payment_url <> '' or b.pix_payload <> '' from public.client_billing_batches b
+               where b.id = l.billing_batch_id), false) as pix_ready,
+            exists (select 1 from public.finance_client_link_events e where e.link_id = l.id and e.kind = 'pix_ready') as has_pix_event
+       from public.finance_client_links l where l.id = $1`, [linkId, PAID_SUBSCRIPTION]);
+  const link = rows[0];
+  if (!link || link.status !== 'open') return;
+  if (link.method === 'pix' && link.pix_ready && !link.has_pix_event) {
+    await db.query(`update public.finance_client_links set checkout_state = 'ready' where id = $1`, [linkId]);
+    await logEvent(db, linkId, 'pix_ready');
+  }
+  if (link.method && link.unpaid === 0) {
+    await db.query(`update public.finance_client_links set status = 'paid', paid_at = now() where id = $1 and status = 'open'`, [linkId]);
+    await logEvent(db, linkId, 'paid', { method: link.method });
+  }
+}

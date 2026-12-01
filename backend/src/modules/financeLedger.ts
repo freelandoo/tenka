@@ -30,10 +30,10 @@ export const FINANCE_FACTS = `with facts as (
               when pp.status = 'overdue' then 'overdue'
               when pp.status in ('pending', 'awaiting_risk_analysis') then 'pending'
               else 'other' end as status,
-         case when pp.mp_payment_id is not null then 'mercadopago'
+         case when pp.mp_payment_id is not null or pp.provider_status = 'MP_CLIENT_LINK' then 'mercadopago'
               when pp.asaas_payment_id is not null then 'asaas'
               else null end as provider,
-         case when pp.mp_payment_id is not null or pp.asaas_payment_id is not null
+         case when pp.mp_payment_id is not null or pp.asaas_payment_id is not null or pp.provider_status = 'MP_CLIENT_LINK'
               then nullif(pp.billing_type, 'UNDEFINED') else null end as method, p.archived_at,
          pp.mp_payment_id as provider_payment_id
     from public.project_payments pp
