@@ -130,7 +130,7 @@ describe('relatórios', () => {
       '1 site em produção sem mensagem nossa há 1+ dia útil',
       '2 clientes entregues para contatar (1 há 14+ dias)',
     ]);
-    expect(followupLink('https://tenka.com.br/')).toBe('https://tenka.com.br/painel/projetos?aba=acompanhamento');
+    expect(followupLink('https://tenka.com.br/')).toBe('https://tenka.com.br/painel/atendimento?aba=acompanhamento');
     expect(followupLink('')).toBeNull();
   });
 

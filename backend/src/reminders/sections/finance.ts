@@ -1,6 +1,6 @@
 import { competencePredicate } from '../../modules/costs';
 import { receiptTotals } from '../receipts';
-import { addDays, money, pick } from './format';
+import { addDays, moneyShort, pick } from './format';
 import type { SectionModule } from './types';
 
 const nextMonth = (date: string) => {
@@ -56,7 +56,7 @@ export const receivables: SectionModule = {
       const overdue = pick(items, 'overdue_cents');
       const today = pick(items, 'due_today_cents');
       if (overdue === null || today === null) return ['💰 A receber: indisponível'];
-      return [`💰 Vencido: ${money(overdue)} · vence hoje: ${money(today)}`];
+      return [`💰 A receber: ${moneyShort(overdue)} em atraso${today ? ` · ${moneyShort(today)} vence hoje` : ''}`];
     },
   },
 };
@@ -84,6 +84,11 @@ const recurringPart: SectionModule['daily'] = {
                 where cs.status = 'active' and cs.frequency <> 'once' and cs.amount_cents > 0
                   and p.archived_at is null) r`);
     return { values: rows[0]! };
+  },
+  compact(items) {
+    const mrr = pick(items, 'recurring_mrr_cents');
+    if (mrr === null) return ['🔁 Recorrência: indisponível'];
+    return [`🔁 Recorrência: ${moneyShort(mrr)}/mês (${pick(items, 'recurring_clients')} clientes)`];
   },
 };
 export const recurring: SectionModule = {

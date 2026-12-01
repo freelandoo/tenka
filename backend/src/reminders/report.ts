@@ -1,7 +1,8 @@
 import type { Pool } from 'pg';
 import type { ReminderCadence, ReminderSection } from './contracts';
-import { collectReminderSnapshot, renderReminderPreview, renderSectionBlocks } from './preview';
-import { closedWeeks, collectWeeklySnapshot, renderWeeklyPreview } from './weekly';
+import { collectReminderSnapshot, compactLines, renderReminderPreview } from './preview';
+import { moneyShort } from './sections/format';
+import { closedWeeks, collectWeeklySnapshot } from './weekly';
 
 const day = (date: string) => date.split('-').reverse().join('/');
 
@@ -25,10 +26,14 @@ export async function buildReminderReport(
     sections.includes('weekly_growth') ? collectWeeklySnapshot(db, date, timeZone, now) : null,
     collectReminderSnapshot(db, date, timeZone, others, now, 'weekly'),
   ]);
-  const blocks = renderSectionBlocks(rest);
   const { currentWeek } = closedWeeks(date);
-  const text = growth ? renderWeeklyPreview(growth, blocks)
-    : [`*Resumo semanal Tenka*\nSemana encerrada: ${day(currentWeek.from)} a ${day(currentWeek.end)}`, ...blocks].join('\n\n');
+  const received = growth?.metrics.find((metric) => metric.key === 'receipts');
+  const text = [
+    `*Tenka · semana ${day(currentWeek.from).slice(0, 5)} a ${day(currentWeek.end).slice(0, 5)}*`,
+    ...(received ? [received.current === null || received.previous === null ? '💵 Recebido: indisponível'
+      : `💵 Recebido: ${moneyShort(received.current)} (semana anterior: ${moneyShort(received.previous)})`] : []),
+    ...compactLines(rest),
+  ].join('\n');
   return {
     snapshot: { growth, sections: rest }, text,
     valuesAvailable: Boolean(growth?.metrics.some((item) => item.current !== null && item.previous !== null))

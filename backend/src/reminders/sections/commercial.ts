@@ -1,6 +1,6 @@
 import { env } from '../../env';
 import { formatPhone } from '../../whatsapp/phone';
-import { addDays } from './format';
+import { addDays, moneyShort, pick, plural } from './format';
 import type { Db, SectionModule } from './types';
 
 /** Ligações capturadas no período; null se o número da instância ainda não é conhecido. */
@@ -64,6 +64,11 @@ export const sales: SectionModule = {
         first_contacts_today: contactRows?.length ?? null,
       }, lines };
     },
+    // O resumo de vendas das 17h mantém os telefones (são contatos novos, não clientes).
+    compact(items, lines) {
+      if (items.some((item) => item.value === null)) return ['📞 Vendas: indisponível', ...lines];
+      return [`📞 Vendas: ${pick(items, 'outgoing_calls_today')} ligações · ${pick(items, 'first_contacts_today')} contatos novos`, ...lines];
+    },
   },
   weekly: {
     metrics: [
@@ -94,6 +99,19 @@ export const sales: SectionModule = {
         sales_projects_week: row?.projects ?? null, sales_projects_cents_week: row?.cents ?? null,
         sales_store_orders_week: row?.orders ?? null,
       } };
+    },
+    // Mostra o que a fonte respondeu (ex.: sem número da instância, sem ligações).
+    compact(items) {
+      const calls = pick(items, 'sales_calls_week');
+      const contacts = pick(items, 'sales_first_contacts_week');
+      const sold = pick(items, 'sales_projects_week');
+      const parts = [
+        calls === null ? null : plural(calls, 'ligação', 'ligações'),
+        contacts === null ? null : plural(contacts, 'contato novo', 'contatos novos'),
+        sold === null ? null : plural(sold, 'projeto vendido', 'projetos vendidos')
+          + (sold ? ` (${moneyShort(Number(pick(items, 'sales_projects_cents_week')))})` : ''),
+      ].filter(Boolean);
+      return [`📞 Vendas: ${parts.length ? parts.join(' · ') : 'indisponível'}`];
     },
   },
 };

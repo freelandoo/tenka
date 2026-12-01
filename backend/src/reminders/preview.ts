@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import type { ReminderCadence, ReminderIndicator, ReminderSection } from './contracts';
 import { SECTION_MODULES, type SectionContext } from './sections';
-import { addDays, bulletList, formatValue } from './sections/format';
+import { addDays, formatValue } from './sections/format';
 import { closedWeeks } from './weekly';
 
 export interface ReminderSnapshot {
@@ -53,29 +53,20 @@ export async function collectReminderSnapshot(
   return { date, timeZone, asOf, cadence, indicators, details };
 }
 
-/** Blocos das seções, na ordem do registro. */
-export function renderSectionBlocks(snapshot: ReminderSnapshot): string[] {
-  const cadence = snapshot.cadence ?? 'daily';
-  return SECTION_MODULES.flatMap((module) => {
-    const part = cadence === 'weekly' ? module.weekly : module.daily;
-    if (!part) return [];
-    const keys = part.metrics.map(([key]) => key);
-    const items = snapshot.indicators.filter((indicator) => keys.includes(indicator.key));
-    if (!items.length) return [];
-    const lines = snapshot.details?.[module.key] ?? [];
-    const body = part.render ? part.render(items, lines) : [bulletList(items), ...lines].join('\n');
-    return [`${module.title}\n${body}`];
-  });
-}
-
 /**
  * Diário: curto de propósito (umas 6 linhas), com o que pede ação hoje. Cada
  * seção vira uma ou duas linhas; o detalhe fica no painel e no semanal.
  */
 export function renderReminderPreview(snapshot: ReminderSnapshot): string {
   const header = `*Tenka · ${snapshot.date.split('-').reverse().join('/').slice(0, 5)}*`;
-  const lines = SECTION_MODULES.flatMap((module) => {
-    const part = module.daily;
+  return [header, ...compactLines(snapshot)].join('\n');
+}
+
+/** Uma ou duas linhas por seção, na ordem do registro (diário ou semanal). */
+export function compactLines(snapshot: ReminderSnapshot): string[] {
+  const cadence = snapshot.cadence ?? 'daily';
+  return SECTION_MODULES.flatMap((module) => {
+    const part = cadence === 'weekly' ? module.weekly : module.daily;
     if (!part) return [];
     const keys = part.metrics.map(([key]) => key);
     const items = snapshot.indicators.filter((indicator) => keys.includes(indicator.key));
@@ -84,5 +75,4 @@ export function renderReminderPreview(snapshot: ReminderSnapshot): string {
     return part.compact ? part.compact(items, extra)
       : [`${module.title}: ${items.map((item) => `${item.label.toLowerCase()} ${formatValue(item)}`).join(' · ')}`];
   });
-  return [header, ...lines].join('\n');
 }

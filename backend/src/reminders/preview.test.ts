@@ -68,7 +68,7 @@ describe('prévia diária', () => {
         costs_registered_today_cents: 500, monthly_projected_cents: 1500,
         orders_paid_today: 1,
       });
-      expect(renderReminderPreview(snapshot)).toMatch(/R\$\s130,00/);
+      expect(renderReminderPreview(snapshot)).toMatch(/R\$\s130 vence hoje/);
     } finally {
       await db.close();
     }

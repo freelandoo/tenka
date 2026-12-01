@@ -156,7 +156,7 @@ describe('worker dos lembretes internos', () => {
     expect(await sendTestReminder(rows[0]!.id, instanceId, monday)).toMatchObject({ status: 'sent' });
     const body = vi.mocked(deliver).mock.calls[0]?.[1].body;
     expect(body).toContain('🧪 *TESTE — envio manual*');
-    expect(body).toContain('Semana encerrada: 23/11/2026 a 29/11/2026');
-    expect(body).toContain('Recebimentos cresceram');
+    expect(body).toContain('*Tenka · semana 23/11 a 29/11*');
+    expect(body).toContain('💵 Recebido:');
   });
 });

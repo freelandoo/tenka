@@ -1,4 +1,3 @@
-import { env } from '../../env';
 import type { ReminderIndicator } from '../contracts';
 
 export const money = (cents: number) => new Intl.NumberFormat('pt-BR', {
@@ -14,16 +13,14 @@ export function addDays(date: string, amount: number): string {
 export const formatValue = (item: ReminderIndicator) => item.value === null ? 'indisponível'
   : item.unit === 'cents' ? money(item.value) : item.unit === 'percent' ? `${item.value}%` : String(item.value);
 
-/** Um item por indicador; usado quando a seção não tem texto próprio. */
-export const bulletList = (items: ReminderIndicator[]) =>
-  items.map((item) => `• ${item.label}: ${formatValue(item)}`).join('\n');
+/** Valor redondo para o resumo curto: R$ 1.849 em vez de R$ 1.849,40. */
+export const moneyShort = (cents: number) => new Intl.NumberFormat('pt-BR', {
+  style: 'currency', currency: 'BRL', maximumFractionDigits: 0,
+}).format(cents / 100).replace(/\u00a0/g, ' ');
+
+/** "1 cliente" / "2 clientes". */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Valor de um indicador pela chave (null = indisponível ou ausente). */
 export const pick = (items: ReminderIndicator[], key: string) =>
   items.find((item) => item.key === key)?.value ?? null;
-
-/** Link do painel, só quando a URL pública está configurada. */
-export function panelLink(path: string): string | null {
-  const base = env.panelUrl.replace(/\/+$/, '');
-  return /^https?:\/\//.test(base) ? `${base}${path}` : null;
-}

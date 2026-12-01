@@ -55,7 +55,7 @@ describe('relatório diário: projetos, diárias e leads', () => {
       tasks_done_yesterday: 1, tasks_today: 2, tasks_overdue: 1,
       leads_new_clients_yesterday: 1, leads_site_forms_yesterday: 1, leads_active_clients: 1,
     });
-    expect(snapshot.details?.agenda).toEqual(['Atrasadas: Ana 1', 'Para hoje: Ana 1 · Sem responsável 1']);
+    expect(snapshot.details?.agenda).toEqual(['👥 Ana: 1 hoje, 1 atrasada · Sem responsável: 1 hoje']);
   });
 });
 
@@ -75,9 +75,10 @@ describe('relatório semanal', () => {
       sales_projects_week: 3, sales_projects_cents_week: 300000,
       collections_sent_week: 0, recurring_clients: 0,
     });
-    expect(report.text).toContain('*Resumo semanal Tenka*\nSemana encerrada: 23/11/2026 a 29/11/2026');
-    expect(report.text).toContain('📞 Vendas\n');
-    expect(report.text).toContain('Por pessoa: Ana 1');
+    expect(report.text).toContain('*Tenka · semana 23/11 a 29/11*');
+    expect(report.text).toContain('📞 Vendas: 0 contatos novos · 3 projetos vendidos (R$ 3.000)');
+    expect(report.text).toContain('📁 Projetos: 3 novos · 1 entregue · 1 em andamento');
+    expect(report.text).toContain('👥 Feitas: Ana 1');
     expect(report.valuesAvailable).toBe(true);
   });
 });

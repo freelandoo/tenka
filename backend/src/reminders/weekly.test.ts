@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
-import { closedWeeks, collectWeeklySnapshot, renderWeeklyPreview } from './weekly';
+import { closedWeeks, collectWeeklySnapshot } from './weekly';
 
 type WeeklyDb = Pick<Pool, 'query'>;
 
@@ -87,8 +87,6 @@ describe('resumo semanal', () => {
         { key: 'costs_registered', previous: 5000, current: 8000, delta: 3000, percent: 60 },
         { key: 'projects_finalized', previous: 1, current: 2, delta: 1, percent: 100 },
       ]);
-      expect(renderWeeklyPreview(snapshot)).toContain('📈 Recebimentos cresceram.');
-      expect(renderWeeklyPreview(snapshot)).toContain('🔺 *Custos cadastrados*');
     } finally {
       await db.close();
     }
@@ -125,7 +123,6 @@ describe('resumo semanal', () => {
         '2026-11-30', 'America/Sao_Paulo');
       expect(snapshot.metrics[0]).toMatchObject({ previous: 0, current: 2500,
         delta: 2500, percent: null });
-      expect(renderWeeklyPreview(snapshot)).toContain('sem base para %');
     } finally {
       await db.close();
     }
@@ -135,6 +132,5 @@ describe('resumo semanal', () => {
     const db = { query: async () => { throw new Error('offline'); } } as unknown as WeeklyDb;
     const snapshot = await collectWeeklySnapshot(db, '2026-11-30', 'America/Sao_Paulo');
     expect(snapshot.metrics.every((item) => item.previous === null && item.current === null)).toBe(true);
-    expect(renderWeeklyPreview(snapshot)).toContain('indisponível');
   });
 });

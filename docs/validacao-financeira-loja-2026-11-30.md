@@ -742,3 +742,10 @@ Fase 1 (no ar):
   `compact` (uma ou duas linhas); seções sem ela viram uma linha só. Migração
   0073 deixa o resumo da manhã com `billing_links`, `agenda` e `receivables`;
   projetos, leads, recorrência e vendas ficam no semanal.
+- **Relatórios curtos v2 (01/12):** diário e semanal no mesmo formato — uma
+  linha por seção, valores redondos e sem link. Diário: cobrança urgente,
+  projetos, tarefas (total e por pessoa), a receber e recorrência. Semanal:
+  recebido x semana anterior, cobrança, projetos, diárias por pessoa,
+  recorrência e vendas. Leads/formulários/clientes ativos saíram (migração
+  0074). O formato longo (render por seção e texto antigo do semanal) foi
+  removido; cada seção só tem `compact`.
