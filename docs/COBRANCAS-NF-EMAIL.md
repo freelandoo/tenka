@@ -1,6 +1,6 @@
 # Cobrança com vários itens, nota fiscal e e-mail
 
-Status: passo 1 implementado (histórico por cliente em Cobranças, lido de `collection_contacts`). Passos 2–5 pendentes.
+Status: passos 1–2 implementados (histórico por cliente; "Montar cobrança" reaproveita o link do cliente do Financeiro com os itens escolhidos). Passos 3–5 pendentes.
 
 ## Objetivo
 

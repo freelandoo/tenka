@@ -1,10 +1,12 @@
-import { Copy, Link2, MessageCircle } from 'lucide-react';
+import { Copy, Link2, ListChecks, MessageCircle } from 'lucide-react';
 import { whatsappUrl, type CollectionEntry } from './collectionsService';
 
 export interface CollectionHandlers {
   onOpenWhatsapp(entry: CollectionEntry): void;
   onCopy(entry: CollectionEntry): void;
   onGenerateLink(entry: CollectionEntry): void;
+  /** Escolher os itens da cobrança e gerar um link só com eles. */
+  onCompose(entry: CollectionEntry): void;
   onConfirm(entry: CollectionEntry, sent: boolean): void;
 }
 
@@ -23,6 +25,11 @@ export function CollectionActions({ entry, busy, handlers }: {
       onClick={() => handlers.onGenerateLink(entry)}>
       <Link2 size={15} aria-hidden="true" />
     </button>}
+    <button type="button" className="panel-iconbtn" disabled={busy}
+      aria-label={`Montar cobrança para ${entry.clientName}`} title="Montar cobrança (escolher itens)"
+      onClick={() => handlers.onCompose(entry)}>
+      <ListChecks size={15} aria-hidden="true" />
+    </button>
     <button type="button" className="panel-iconbtn" aria-label={`Copiar mensagem para ${entry.clientName}`}
       title="Copiar mensagem" onClick={() => handlers.onCopy(entry)}>
       <Copy size={15} aria-hidden="true" />

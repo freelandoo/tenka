@@ -12,23 +12,34 @@ const ERRORS: Record<string, string> = {
 /**
  * Montar um link de cobrança: escolhe o cliente, marca as cobranças dele
  * (etapas, mensalidades, serviços) e gera o link para enviar.
+ *
+ * Em Atendimento → Cobranças o cliente vem fixo (`fixedClient`) e já chegam
+ * marcados os itens que vencem até `preselectUntil`.
  */
-export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string): void; onCancel(): void }) {
+export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil }: {
+  onCreated(url: string): void; onCancel(): void;
+  fixedClient?: { id: string; name: string };
+  preselectUntil?: string;
+}) {
   const { toast } = useToast();
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
-  const [clientId, setClientId] = useState('');
+  const [clientId, setClientId] = useState(fixedClient?.id ?? '');
   const [candidates, setCandidates] = useState<finance.ClientLinkCandidate[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [maxInstallments, setMaxInstallments] = useState(6);
 
-  useEffect(() => { fetchClients().then(setClients).catch(() => {}); }, []);
+  useEffect(() => { if (!fixedClient) fetchClients().then(setClients).catch(() => {}); }, [fixedClient]);
   useEffect(() => {
     setSelected(new Set()); setCandidates(null);
     if (!clientId) return;
-    finance.fetchClientLinkCandidates(clientId).then(setCandidates)
-      .catch(() => toast('error', 'Não foi possível carregar as cobranças do cliente.'));
-  }, [clientId, toast]);
+    finance.fetchClientLinkCandidates(clientId).then((items) => {
+      setCandidates(items);
+      if (preselectUntil) {
+        setSelected(new Set(items.filter((c) => c.dueDate && c.dueDate <= preselectUntil).map((c) => c.key)));
+      }
+    }).catch(() => toast('error', 'Não foi possível carregar as cobranças do cliente.'));
+  }, [clientId, preselectUntil, toast]);
 
   const byProject = useMemo(() => {
     const groups = new Map<string, finance.ClientLinkCandidate[]>();
@@ -54,13 +65,16 @@ export function NewClientLink({ onCreated, onCancel }: { onCreated(url: string):
   };
 
   return <section style={{ display: 'grid', gap: 16 }}>
-    <h2 id="new-client-link-title" className="cart-panel__title">Novo link de cobrança</h2>
-    <p className="cart-panel__hint">Escolha o cliente e marque as cobranças: etapas, mensalidades e serviços de todos os projetos dele.</p>
-    <label className="panel-field">Cliente
+    <h2 id="new-client-link-title" className="cart-panel__title">
+      {fixedClient ? `Montar cobrança · ${fixedClient.name}` : 'Novo link de cobrança'}</h2>
+    <p className="cart-panel__hint">{fixedClient
+      ? 'Marque o que entra nesta cobrança. Já vêm marcados os itens que vencem em até 7 dias; tudo vira um link só.'
+      : 'Escolha o cliente e marque as cobranças: etapas, mensalidades e serviços de todos os projetos dele.'}</p>
+    {!fixedClient && <label className="panel-field">Cliente
       <select className="panel-select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
         <option value="">Escolher…</option>
         {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select></label>
+      </select></label>}
 
     {clientId && !candidates && <p className="cart-panel__hint">Carregando cobranças…</p>}
     {candidates && !candidates.length && <p className="cart-panel__hint">

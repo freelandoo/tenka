@@ -5,8 +5,13 @@ import type { CollectionHandlers } from './CollectionActions';
 import { CollectionRow } from './CollectionRow';
 import { MessagePreview } from './MessagePreview';
 import { HistoryDrawer } from './HistoryDrawer';
+import { PanelOverlay } from '../panel/PanelOverlay';
+import { NewClientLink } from '../finance/clientLinks/NewClientLink';
 import * as service from './collectionsService';
 import type { Bucket, CollectionEntry } from './collectionsService';
+
+const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 const SECTIONS: Array<[Bucket, string]> = [
   ['atrasado', 'Atrasados'], ['hoje', 'Vence hoje'], ['amanha', 'Vence amanhã'], ['semana', 'Próximos 7 dias'],
@@ -23,6 +28,7 @@ export function CollectionsView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [historyOf, setHistoryOf] = useState<CollectionEntry | null>(null);
+  const [composing, setComposing] = useState<CollectionEntry | null>(null);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
   const load = useCallback(async () => {
@@ -46,6 +52,7 @@ export function CollectionsView() {
     onCopy: (entry) => void navigator.clipboard.writeText(entry.message)
       .then(() => toast('success', 'Mensagem copiada.')).catch(() => toast('error', 'Não foi possível copiar.')),
     onGenerateLink: (entry) => void run(entry, () => service.generateLink(entry), 'Link gerado; a mensagem já está com ele.'),
+    onCompose: (entry) => setComposing(entry),
     onConfirm: (entry, sent) => void run(entry, () => (sent ? service.markSent(entry) : service.markOpened(entry, false)),
       sent ? 'Envio confirmado.' : undefined),
   }), [run, toast]);
@@ -80,6 +87,12 @@ export function CollectionsView() {
       </details>}
       {previewing && <MessagePreview entry={previewing} busy={busy === previewing.clientId} handlers={handlers}
         onClose={() => setPreview(null)} />}
+      {composing && <PanelOverlay variant="modal" size="fluid" labelledBy="new-client-link-title"
+        onClose={() => setComposing(null)}>
+        <NewClientLink fixedClient={{ id: composing.clientId, name: composing.clientName }}
+          preselectUntil={addDays(today, 7)} onCancel={() => setComposing(null)}
+          onCreated={() => { setComposing(null); toast('success', 'Cobrança montada; a mensagem já está com o link.'); void load(); }} />
+      </PanelOverlay>}
       {historyOf && <HistoryDrawer clientId={historyOf.clientId} clientName={historyOf.clientName}
         onClose={() => setHistoryOf(null)} />}
     </section>
