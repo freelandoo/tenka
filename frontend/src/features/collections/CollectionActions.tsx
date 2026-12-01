@@ -1,4 +1,4 @@
-import { Copy, FileCheck2, FileText, Link2, ListChecks, MessageCircle } from 'lucide-react';
+import { Copy, FileCheck2, FileText, Link2, ListChecks, Mail, MessageCircle } from 'lucide-react';
 import { whatsappUrl, type CollectionEntry } from './collectionsService';
 
 export interface CollectionHandlers {
@@ -9,6 +9,10 @@ export interface CollectionHandlers {
   onCompose(entry: CollectionEntry): void;
   /** Anexar a nota fiscal enviada junto desta cobrança. */
   onInvoice(entry: CollectionEntry): void;
+  /** Abre o e-mail semi-automático (copiar assunto e corpo). */
+  onEmail(entry: CollectionEntry): void;
+  /** "Enviei por e-mail": registra a etapa como enviada por e-mail. */
+  onEmailSent(entry: CollectionEntry): void;
   onConfirm(entry: CollectionEntry, sent: boolean): void;
 }
 
@@ -39,6 +43,11 @@ export function CollectionActions({ entry, busy, handlers }: {
       title={entry.invoiceCount ? 'Nota fiscal anexada' : entry.requiresInvoice
         ? 'Cliente exige nota fiscal: anexar' : 'Anexar nota fiscal'}>
       {entry.invoiceCount ? <FileCheck2 size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
+    </button>
+    <button type="button" className="panel-iconbtn" aria-label={`Cobrar ${entry.clientName} por e-mail`}
+      title={entry.email ? 'E-mail (copiar assunto e corpo)' : 'E-mail (cliente sem e-mail no cadastro)'}
+      onClick={() => handlers.onEmail(entry)}>
+      <Mail size={15} aria-hidden="true" />
     </button>
     <button type="button" className="panel-iconbtn" aria-label={`Copiar mensagem para ${entry.clientName}`}
       title="Copiar mensagem" onClick={() => handlers.onCopy(entry)}>

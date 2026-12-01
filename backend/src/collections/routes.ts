@@ -17,7 +17,7 @@ const INVOICE_BODY_LIMIT = 8 * 1024 * 1024;
 const sentBody = z.object({
   clientId: z.string().uuid(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  stage: z.string().regex(/^(d7|d1|d0|late\d+)$/),
+  stage: z.string().regex(/^(early|d7|d1|d0|late\d+)$/),
 });
 
 /** Atendimento → Cobranças: lista da régua, marcar enviado e gerar link. */
@@ -77,13 +77,14 @@ export async function collectionRoutes(app: FastifyInstance): Promise<void> {
 
   /** Confirmação da equipe: enviou (sem confirmação do Evolution). */
   app.post('/admin/collections/sent', adminOnly, async (req, reply) => {
-    const body = sentBody.safeParse(req.body);
+    // `via: 'email'`: a equipe copiou assunto e corpo e mandou pelo próprio e-mail.
+    const body = sentBody.extend({ via: z.enum(['manual', 'email']).default('manual') }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'dados-invalidos' });
     await getPool().query(
       `insert into public.collection_contacts (client_id, due_date, stage, sent_by, sent_at, sent_via)
-       values ($1, $2, $3, $4, now(), 'manual')
-       on conflict (client_id, due_date, stage) do update set sent_at = now(), sent_via = 'manual', sent_by = excluded.sent_by`,
-      [body.data.clientId, body.data.dueDate, body.data.stage, req.userId ?? null]);
+       values ($1, $2, $3, $4, now(), $5)
+       on conflict (client_id, due_date, stage) do update set sent_at = now(), sent_via = excluded.sent_via, sent_by = excluded.sent_by`,
+      [body.data.clientId, body.data.dueDate, body.data.stage, req.userId ?? null, body.data.via]);
     return { sent: true };
   });
 
@@ -107,7 +108,12 @@ export async function collectionRoutes(app: FastifyInstance): Promise<void> {
   app.post('/admin/collections/:clientId/link', adminOnly, async (req, reply) => {
     const clientId = z.string().uuid().safeParse((req.params as { clientId: string }).clientId);
     if (!clientId.success) return reply.code(400).send({ error: 'dados-invalidos' });
-    const limit = new Date(Date.parse(await today()) + 7 * 86_400_000).toISOString().slice(0, 10);
+    // Mesma janela da lista: próximos 7 dias ou o mês corrente inteiro.
+    const now = await today();
+    const week = new Date(Date.parse(now) + 7 * 86_400_000).toISOString().slice(0, 10);
+    const [year, month] = now.split('-').map(Number);
+    const monthEnd = new Date(Date.UTC(year!, month!, 0)).toISOString().slice(0, 10);
+    const limit = week > monthEnd ? week : monthEnd;
     const link = await withActor(req.userId!, async (db) => {
       const due = (await listCandidates(db, clientId.data)).filter((c) => c.dueDate && c.dueDate <= limit);
       if (!due.length) return null;

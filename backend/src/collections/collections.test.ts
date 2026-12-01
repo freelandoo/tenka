@@ -16,13 +16,27 @@ vi.mock('../db/pool', () => {
 vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
 
 import { collectionRoutes } from './routes';
-import { groupByMonth, messageFor, stageOf, whatsappNumber } from './messages';
+import { bucketOf, emailFor, groupByMonth, messageFor, stageOf, whatsappNumber } from './messages';
 import { notificationChanges } from '../finance/asaasNotifications';
 
 describe('régua de cobrança', () => {
   it('etapas: 7 dias antes, véspera, dia, 1 dia de atraso e depois uma por semana', () => {
     expect([7, 3, 1, 0, -1, -6, -7, -13, -14].map(stageOf))
       .toEqual(['d7', 'd7', 'd1', 'd0', 'late1', 'late1', 'late7', 'late7', 'late14']);
+  });
+
+  it('mais de 7 dias: aparece no mês como aviso antecipado, sem gastar o lembrete de 7 dias', () => {
+    expect([8, 25].map(stageOf)).toEqual(['early', 'early']);
+    expect([8, 7, -1].map(bucketOf)).toEqual(['mes', 'semana', 'atrasado']);
+  });
+
+  it('e-mail: assunto com mês e total; corpo igual ao WhatsApp sem negrito e com assinatura', () => {
+    const items = [{ description: 'Mensalidade · Site', amountCents: 30000, dueDate: '2026-12-20', period: '2026-12', url: 'https://t/pagar/a' }];
+    const mail = emailFor('Ana Souza', items, '2026-12-02');
+    expect(mail.subject).toBe('Lembrete de pagamento · Dezembro/2026 · R$ 300,00');
+    expect(mail.body).not.toContain('*');
+    expect(mail.body).toContain('Para pagar: https://t/pagar/a');
+    expect(mail.body.endsWith('Atenciosamente,\nEquipe Tenka')).toBe(true);
   });
 
   it('texto fixo por etapa, agrupado por mês, com um link só no fim quando todos usam o mesmo', () => {
@@ -88,9 +102,9 @@ describe('Atendimento → Cobranças', () => {
     clientId = client.rows[0]!.id;
     const project = await state.db.query<{ id: string }>(
       `insert into projects(name,due_date,client_id,value_cents) values ('Loja','2099-01-01',$1,1000) returning id`, [clientId]);
-    // Etapa vencida há 1 dia sem link; outra que vence em 20 dias fica fora.
+    // Etapa vencida há 1 dia sem link; outra que vence em 40 dias (fora do mês) fica fora.
     await state.db.query(`insert into project_payments (project_id, name, amount_cents, due_date, status, position)
-      values ($1, 'Entrada', 50000, $2::date - 1, 'pending', 0), ($1, 'Final', 50000, $2::date + 20, 'pending', 1)`,
+      values ($1, 'Entrada', 50000, $2::date - 1, 'pending', 0), ($1, 'Final', 50000, $2::date + 40, 'pending', 1)`,
     [project.rows[0]!.id, today]);
   }, 60_000);
 
@@ -207,5 +221,28 @@ describe('Atendimento → Cobranças', () => {
     const download = (await app.inject({ method: 'GET', url: `/admin/collections/invoices/${due.invoices[0].id}` })).json();
     expect(download.fileName).toBe('nf-123.pdf');
     expect(Buffer.from(download.contentBase64, 'base64').toString()).toBe(pdf.toString());
+  });
+
+  it('mês inteiro na lista e cobrança marcada como enviada por e-mail', async () => {
+    const other = await state.db.query<{ id: string }>(
+      `insert into clients(name, cpf_cnpj, phone, email) values ('Carlos Dias', '11144477735', '11977776666', 'carlos@example.com') returning id`);
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('App','2099-01-01',$1,1000) returning id`, [other.rows[0]!.id]);
+    // Último dia do mês corrente: sempre entra (pelos 7 dias ou pelo mês).
+    await state.db.query(`insert into project_payments (project_id, name, amount_cents, due_date, status, position)
+      values ($1, 'Parcela', 40000, (date_trunc('month', $2::date) + interval '1 month - 1 day')::date, 'pending', 0)`,
+    [project.rows[0]!.id, today]);
+    const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items
+      .find((e: { clientName: string }) => e.clientName === 'Carlos Dias');
+    expect(entry).toMatchObject({ email: 'carlos@example.com', totalCents: 40000 });
+    expect(entry.emailSubject).toContain('R$ 400,00');
+    expect(entry.emailBody).toContain('Olá, Carlos!');
+
+    const sent = await app.inject({ method: 'POST', url: '/admin/collections/sent',
+      payload: { clientId: entry.clientId, dueDate: entry.dueDate, stage: entry.stage, via: 'email' } });
+    expect(sent.statusCode, sent.body).toBe(200);
+    const history = (await app.inject({ method: 'GET', url: `/admin/collections/${entry.clientId}/history` })).json();
+    expect(history.summary).toMatchObject({ sent: 1, email: 1 });
+    expect(history.dues[0].sends[0].via).toBe('email');
   });
 });

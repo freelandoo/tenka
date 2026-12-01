@@ -2,7 +2,8 @@
  * Régua de cobrança (envio manual): em que etapa o cliente está e o texto fixo
  * de cada etapa. A equipe abre no WhatsApp e ajusta lá se quiser.
  */
-export type Bucket = 'atrasado' | 'hoje' | 'amanha' | 'semana';
+/** `mes`: vence ainda este mês, depois dos próximos 7 dias (aparece para planejar). */
+export type Bucket = 'atrasado' | 'hoje' | 'amanha' | 'semana' | 'mes';
 
 export interface CollectionItem {
   description: string;
@@ -26,7 +27,7 @@ export const daysUntil = (dueDate: string, today: string) =>
   Math.round((Date.parse(dueDate) - Date.parse(today)) / 86_400_000);
 
 export function bucketOf(days: number): Bucket {
-  return days < 0 ? 'atrasado' : days === 0 ? 'hoje' : days === 1 ? 'amanha' : 'semana';
+  return days < 0 ? 'atrasado' : days === 0 ? 'hoje' : days === 1 ? 'amanha' : days <= 7 ? 'semana' : 'mes';
 }
 
 /**
@@ -35,6 +36,8 @@ export function bucketOf(days: number): Bucket {
  * à lista na etapa seguinte.
  */
 export function stageOf(days: number): string {
+  // Antes da janela de 7 dias: aviso antecipado, que não consome o lembrete d7.
+  if (days > 7) return 'early';
   if (days >= 2) return 'd7';
   if (days === 1) return 'd1';
   if (days === 0) return 'd0';
@@ -88,6 +91,21 @@ export function messageFor(clientName: string, items: CollectionItem[], today: s
     ...(urls.length === 1 ? [`Para pagar: ${urls[0]}`] : []),
     ...(days < 0 ? ['Se já pagou, pode desconsiderar esta mensagem.'] : []),
   ].join('\n');
+}
+
+/**
+ * E-mail semi-automático: assunto e corpo para copiar no seu e-mail. Mesmo
+ * conteúdo da mensagem do WhatsApp, sem a marcação de negrito.
+ */
+export function emailFor(clientName: string, items: CollectionItem[], today: string): { subject: string; body: string } {
+  const months = groupByMonth(items);
+  const total = items.reduce((sum, item) => sum + item.amountCents, 0);
+  const days = daysUntil(months[0]!.dueDate, today);
+  const what = days < 0 ? 'Pagamento em atraso' : 'Lembrete de pagamento';
+  return {
+    subject: `${what} · ${months.map((m) => m.label).join(', ')} · ${money(total)}`,
+    body: `${messageFor(clientName, items, today).replace(/\*/g, '')}\n\nAtenciosamente,\nEquipe Tenka`,
+  };
 }
 
 /** Número para o wa.me: só dígitos, com 55 quando vier sem o país. */

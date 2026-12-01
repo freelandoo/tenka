@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, FileText, MessageCircle, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Mail, MessageCircle, UserCheck, X } from 'lucide-react';
 import { PanelOverlay } from '../panel/PanelOverlay';
 import { formatCurrencyFromCents, formatDateTime } from '../panel/format';
 import { dayMonth, downloadInvoice, fetchHistory, stageLabel, type CollectionHistory } from './collectionsService';
@@ -41,6 +41,7 @@ export function HistoryDrawer({ clientId, clientName, onClose }: {
           <div className="history-summary">
             <div><strong>{s.sent}</strong><span>{s.sent === 1 ? 'cobrança enviada' : 'cobranças enviadas'}</span></div>
             <div><strong>{s.whatsapp}</strong><span>confirmadas pelo WhatsApp</span></div>
+            <div><strong>{s.email}</strong><span>por e-mail</span></div>
             <div><strong>{s.manual}</strong><span>marcadas por você</span></div>
           </div>
           {s.lastSentAt && <p className="conv-drawer__hint">Última: {formatDateTime(s.lastSentAt)}</p>}
@@ -82,6 +83,7 @@ export function HistoryDrawer({ clientId, clientName, onClose }: {
                   <span>
                     {send.via === 'whatsapp' && <><MessageCircle size={12} aria-hidden="true" /> WhatsApp, confirmado</>}
                     {send.via === 'manual' && <><UserCheck size={12} aria-hidden="true" /> Marcado como enviado</>}
+                    {send.via === 'email' && <><Mail size={12} aria-hidden="true" /> E-mail</>}
                     {!send.via && 'Aberto no WhatsApp, sem confirmação'}
                     {' · '}{formatDateTime((send.sentAt ?? send.openedAt)!)}
                   </span>

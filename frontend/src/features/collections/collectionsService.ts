@@ -1,7 +1,7 @@
 import { apiRequest } from '../../lib/api/client';
 
 /** Espelha backend/src/collections (list.ts e messages.ts). */
-export type Bucket = 'atrasado' | 'hoje' | 'amanha' | 'semana';
+export type Bucket = 'atrasado' | 'hoje' | 'amanha' | 'semana' | 'mes';
 
 export interface CollectionItem {
   kind: 'project' | 'monthly' | 'service' | 'batch';
@@ -24,7 +24,7 @@ export interface CollectionEntry {
   stage: string;
   openedAt: string | null;
   sentAt: string | null;
-  sentVia: 'whatsapp' | 'manual' | null;
+  sentVia: 'whatsapp' | 'manual' | 'email' | null;
   totalCents: number;
   items: CollectionItem[];
   months: CollectionMonth[];
@@ -34,6 +34,10 @@ export interface CollectionEntry {
   /** Notas anexadas a esta cobrança (vencimento + etapa atuais). */
   invoiceCount: number;
   message: string;
+  /** E-mail do cadastro (vazio = sem e-mail) e o texto pronto para copiar. */
+  email: string;
+  emailSubject: string;
+  emailBody: string;
 }
 
 const key = (entry: CollectionEntry) => ({ clientId: entry.clientId, dueDate: entry.dueDate, stage: entry.stage });
@@ -44,8 +48,8 @@ export const fetchCollections = () =>
 export const markOpened = (entry: CollectionEntry, open = true) =>
   apiRequest('/admin/collections/opened', { method: 'POST', body: { ...key(entry), open } });
 /** Confirmação da equipe, quando o Evolution não confirmou. */
-export const markSent = (entry: CollectionEntry) =>
-  apiRequest('/admin/collections/sent', { method: 'POST', body: key(entry) });
+export const markSent = (entry: CollectionEntry, via: 'manual' | 'email' = 'manual') =>
+  apiRequest('/admin/collections/sent', { method: 'POST', body: { ...key(entry), via } });
 export const generateLink = (entry: CollectionEntry) =>
   apiRequest<{ url: string }>(`/admin/collections/${entry.clientId}/link`, { method: 'POST' });
 
@@ -63,11 +67,11 @@ export function whenLabel(entry: CollectionEntry): string {
 /** Espelha backend/src/collections/history.ts. */
 export interface CollectionHistory {
   clientName: string;
-  summary: { sent: number; whatsapp: number; manual: number; awaiting: number; lastSentAt: string | null };
+  summary: { sent: number; whatsapp: number; manual: number; email: number; awaiting: number; lastSentAt: string | null };
   dues: Array<{
     dueDate: string; totalCents: number; paidCents: number; paid: boolean;
     items: Array<{ description: string; amountCents: number; paid: boolean }>;
-    sends: Array<{ order: number; stage: string; via: 'whatsapp' | 'manual' | null; sentAt: string | null; openedAt: string | null }>;
+    sends: Array<{ order: number; stage: string; via: 'whatsapp' | 'manual' | 'email' | null; sentAt: string | null; openedAt: string | null }>;
     invoices: Array<{ id: string; stage: string; number: string; fileName: string; createdAt: string }>;
   }>;
 }
@@ -77,6 +81,7 @@ export const fetchHistory = (clientId: string) =>
 
 /** Etapa da régua em português (d7, d1, d0, late1, late7…). */
 export function stageLabel(stage: string): string {
+  if (stage === 'early') return 'Aviso antecipado';
   if (stage === 'd7') return 'Até 7 dias antes';
   if (stage === 'd1') return 'Véspera';
   if (stage === 'd0') return 'No dia';

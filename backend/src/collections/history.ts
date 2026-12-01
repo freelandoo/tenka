@@ -12,7 +12,7 @@ import { confirmCollectionsSent } from './confirmation';
 export interface HistorySend {
   order: number;
   stage: string;
-  via: 'whatsapp' | 'manual' | null;
+  via: 'whatsapp' | 'manual' | 'email' | null;
   sentAt: string | null;
   /** Clicou em "Abrir no WhatsApp" e o envio ainda não foi confirmado. */
   openedAt: string | null;
@@ -32,7 +32,7 @@ export interface HistoryDue {
 
 export interface CollectionHistory {
   clientName: string;
-  summary: { sent: number; whatsapp: number; manual: number; awaiting: number; lastSentAt: string | null };
+  summary: { sent: number; whatsapp: number; manual: number; email: number; awaiting: number; lastSentAt: string | null };
   dues: HistoryDue[];
 }
 
@@ -44,7 +44,7 @@ export async function collectionHistory(db: Db, clientId: string): Promise<Colle
   await confirmCollectionsSent(db, [clientId]);
 
   const [contacts, items, invoices] = await Promise.all([
-    db.query<{ due_date: string; stage: string; sent_via: 'whatsapp' | 'manual'; sent_at: string | null; opened_at: string | null }>(
+    db.query<{ due_date: string; stage: string; sent_via: 'whatsapp' | 'manual' | 'email'; sent_at: string | null; opened_at: string | null }>(
       `select due_date::text as due_date, stage, sent_via, sent_at::text as sent_at, opened_at::text as opened_at
          from public.collection_contacts
         where client_id = $1 and (sent_at is not null or opened_at is not null)
@@ -103,6 +103,7 @@ export async function collectionHistory(db: Db, clientId: string): Promise<Colle
       sent: sends.length,
       whatsapp: sends.filter((row) => row.sent_via === 'whatsapp').length,
       manual: sends.filter((row) => row.sent_via === 'manual').length,
+      email: sends.filter((row) => row.sent_via === 'email').length,
       awaiting: contacts.rows.length - sends.length,
       lastSentAt: sends.map((row) => row.sent_at!).sort().at(-1) ?? null,
     },

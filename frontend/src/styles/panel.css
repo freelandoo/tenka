@@ -4108,7 +4108,7 @@ a.fees__billing-icon { text-decoration: none; }
 }
 .collection-client:hover { text-decoration: underline; }
 .collection-client:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 3px; border-radius: 4px; }
-.history-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.history-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
 .history-summary div {
   display: grid;
   gap: 2px;
@@ -4144,7 +4144,6 @@ a.fees__billing-icon { text-decoration: none; }
 .history-sends strong { display: block; font-size: 14px; }
 .history-sends div > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12.5px; color: var(--panel-text-dim); }
 .history-due__paid { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--panel-ok); }
-@media (max-width: 520px) { .history-summary { grid-template-columns: 1fr; } }
 
 /* Nota fiscal na cobrança */
 .collection-invoice--due { color: #f5c451; background: rgba(245, 196, 81, 0.12); }
@@ -4157,3 +4156,14 @@ a.fees__billing-icon { text-decoration: none; }
   font-size: 13px;
   color: var(--panel-text-dim);
 }
+
+/* E-mail semi-automático da cobrança */
+.email-field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.email-field > span { font-size: 12px; color: var(--panel-text-faint); }
+.email-field > strong { font-weight: 600; overflow-wrap: anywhere; }

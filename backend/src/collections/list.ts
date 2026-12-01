@@ -1,7 +1,7 @@
 import type { Db } from '../finance/clientLinks/model';
 import { SITE_URL } from '../store/checkout';
 import { confirmCollectionsSent } from './confirmation';
-import { bucketOf, daysUntil, groupByMonth, messageFor, stageOf, whatsappNumber,
+import { bucketOf, daysUntil, emailFor, groupByMonth, messageFor, stageOf, whatsappNumber,
   type Bucket, type CollectionItem, type CollectionMonth } from './messages';
 
 export interface CollectionEntry {
@@ -16,7 +16,7 @@ export interface CollectionEntry {
   openedAt: string | null;
   sentAt: string | null;
   /** Confirmado pelo Evolution (mensagem saiu para o cliente) ou pela equipe. */
-  sentVia: 'whatsapp' | 'manual' | null;
+  sentVia: 'whatsapp' | 'manual' | 'email' | null;
   totalCents: number;
   items: Array<CollectionItem & { kind: 'project' | 'monthly' | 'service' | 'batch' }>;
   /** Os mesmos itens por mês de referência e vencimento. */
@@ -28,9 +28,13 @@ export interface CollectionEntry {
   /** Notas anexadas a esta cobrança (vencimento + etapa atuais). */
   invoiceCount: number;
   message: string;
+  /** E-mail do cadastro (vazio = sem e-mail) e o texto pronto para copiar. */
+  email: string;
+  emailSubject: string;
+  emailBody: string;
 }
 
-const BUCKET_ORDER: Record<Bucket, number> = { atrasado: 0, hoje: 1, amanha: 2, semana: 3 };
+const BUCKET_ORDER: Record<Bucket, number> = { atrasado: 0, hoje: 1, amanha: 2, semana: 3, mes: 4 };
 
 /** Link aberto do cliente que inclui a cobrança (o link do mês, por exemplo). */
 const openLinkUrl = (column: 'project_payment_id' | 'subscription_payment_id', ref: string) =>
@@ -50,7 +54,7 @@ const notInBatch = (column: 'project_payment_id' | 'subscription_payment_id', re
 export async function listCollections(db: Db, today: string): Promise<CollectionEntry[]> {
   const { rows } = await db.query<{ client_id: string; client_name: string; phone: string | null;
     kind: CollectionEntry['items'][number]['kind']; description: string; amount_cents: number; due_date: string;
-    period: string; url: string | null; requires_invoice: boolean }>(
+    period: string; url: string | null; requires_invoice: boolean; email: string }>(
     `with items as (
        select b.client_id, 'batch' as kind, 'Cobrança consolidada' as description, b.amount_cents, b.due_date,
               to_char(b.due_date, 'YYYY-MM') as period,
@@ -76,10 +80,13 @@ export async function listCollections(db: Db, today: string): Promise<Collection
         where sp.status in ('pending','overdue','dunning') and sp.due_date is not null and p.archived_at is null
           and ${notInBatch('subscription_payment_id', 'sp.id')}
      )
-     select i.client_id, c.name as client_name, c.phone, c.requires_invoice, i.kind, i.description, i.amount_cents,
+     select i.client_id, c.name as client_name, c.phone, c.email, c.requires_invoice, i.kind, i.description, i.amount_cents,
             i.due_date::text as due_date, i.period, i.url
        from items i join public.clients c on c.id = i.client_id
-      where c.archived_at is null and i.due_date <= $1::date + 7
+      -- Próximos 7 dias ou o mês corrente inteiro, o que for mais longe: o mês
+      -- aparece todo para planejar, ordenado do mais urgente ao menos.
+      where c.archived_at is null
+        and i.due_date <= greatest($1::date + 7, (date_trunc('month', $1::date) + interval '1 month - 1 day')::date)
         and not (coalesce(i.auto_card, false) and i.due_date >= $1::date)
       order by i.due_date, i.description`, [today, SITE_URL]);
 
@@ -88,7 +95,7 @@ export async function listCollections(db: Db, today: string): Promise<Collection
   const clientIds = [...byClient.keys()];
   await confirmCollectionsSent(db, clientIds);
   const contacts = await db.query<{ client_id: string; due_date: string; stage: string; sent_at: string | null;
-    opened_at: string | null; sent_via: 'whatsapp' | 'manual' }>(
+    opened_at: string | null; sent_via: 'whatsapp' | 'manual' | 'email' }>(
     `select client_id, due_date::text as due_date, stage, sent_at::text as sent_at, opened_at::text as opened_at, sent_via
        from public.collection_contacts where client_id = any($1::uuid[])`, [clientIds]);
 
@@ -114,6 +121,9 @@ export async function listCollections(db: Db, today: string): Promise<Collection
       totalCents: items.reduce((sum, item) => sum + item.amountCents, 0),
       items, months: groupByMonth(items), needsLink: items.some((item) => !item.url),
       message: messageFor(group[0]!.client_name, items, today),
+      email: group[0]!.email ?? '',
+      ...(() => { const mail = emailFor(group[0]!.client_name, items, today);
+        return { emailSubject: mail.subject, emailBody: mail.body }; })(),
     };
   });
   return entries.sort((a, b) => BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] || a.days - b.days

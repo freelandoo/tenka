@@ -20,7 +20,8 @@ export const collections: SectionModule = {
       ['collections_to_notify', 'Para avisar hoje', 'count'],
     ],
     async load({ db, date }) {
-      const entries = await listCollections(db, date);
+      // A lista mostra o mês inteiro para planejar; o relatório conta só a régua (até 7 dias).
+      const entries = (await listCollections(db, date)).filter((entry) => entry.bucket !== 'mes');
       const count = (test: (days: number) => boolean) => entries.filter((entry) => test(entry.days)).length;
       return { values: {
         collections_late_30: count((d) => d < -30),

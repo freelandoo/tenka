@@ -14,8 +14,11 @@ import type { Bucket, CollectionEntry } from './collectionsService';
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-const SECTIONS: Array<[Bucket, string]> = [
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto',
+  'setembro', 'outubro', 'novembro', 'dezembro'];
+const sections = (today: string): Array<[Bucket, string]> => [
   ['atrasado', 'Atrasados'], ['hoje', 'Vence hoje'], ['amanha', 'Vence amanhã'], ['semana', 'Próximos 7 dias'],
+  ['mes', `Ainda em ${MONTHS[Number(today.slice(5, 7)) - 1]}`],
 ];
 
 /**
@@ -27,7 +30,7 @@ export function CollectionsView() {
   const { toast } = useToast();
   const [items, setItems] = useState<CollectionEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ clientId: string; channel: 'whatsapp' | 'email' } | null>(null);
   const [historyOf, setHistoryOf] = useState<CollectionEntry | null>(null);
   const [composing, setComposing] = useState<CollectionEntry | null>(null);
   const [invoiceFor, setInvoiceFor] = useState<CollectionEntry | null>(null);
@@ -56,27 +59,33 @@ export function CollectionsView() {
     onGenerateLink: (entry) => void run(entry, () => service.generateLink(entry), 'Link gerado; a mensagem já está com ele.'),
     onCompose: (entry) => setComposing(entry),
     onInvoice: (entry) => setInvoiceFor(entry),
+    onEmail: (entry) => setPreview({ clientId: entry.clientId, channel: 'email' }),
+    onEmailSent: (entry) => void run(entry, () => service.markSent(entry, 'email'), 'Registrado como enviado por e-mail.'),
     onConfirm: (entry, sent) => void run(entry, () => (sent ? service.markSent(entry) : service.markOpened(entry, false)),
       sent ? 'Envio confirmado.' : undefined),
   }), [run, toast]);
 
   const pending = (items ?? []).filter((entry) => !entry.sentAt);
   const done = (items ?? []).filter((entry) => entry.sentAt);
-  const previewing = items?.find((entry) => entry.clientId === preview) ?? null;
+  // "Ainda este mês" aparece para planejar, mas não conta como aviso de hoje.
+  const urgent = pending.filter((entry) => entry.bucket !== 'mes');
+  const later = pending.length - urgent.length;
+  const previewing = items?.find((entry) => entry.clientId === preview?.clientId) ?? null;
   const row = (entry: CollectionEntry) => <CollectionRow key={entry.clientId} entry={entry} today={today}
-    busy={busy === entry.clientId} handlers={handlers} onPreview={() => setPreview(entry.clientId)}
+    busy={busy === entry.clientId} handlers={handlers} onPreview={() => setPreview({ clientId: entry.clientId, channel: 'whatsapp' })}
     onHistory={() => setHistoryOf(entry)} />;
 
   return (
     <section className="leads followup" aria-label="Cobranças de clientes">
       <div className="leads__head">
         <p className="followup__summary">
-          {items === null ? 'Carregando…' : pending.length
-            ? `${pending.length} ${pending.length === 1 ? 'cliente para avisar' : 'clientes para avisar'} hoje`
+          {items === null ? 'Carregando…' : urgent.length
+            ? `${urgent.length} ${urgent.length === 1 ? 'cliente para avisar' : 'clientes para avisar'} hoje`
             : 'Nenhuma cobrança para enviar hoje.'}
+          {later > 0 && ` · ${later} ${later === 1 ? 'vence' : 'vencem'} mais adiante no mês`}
         </p>
       </div>
-      {SECTIONS.map(([bucket, title]) => {
+      {sections(today).map(([bucket, title]) => {
         const group = pending.filter((entry) => entry.bucket === bucket);
         if (!group.length) return null;
         return <div key={bucket} style={{ marginBottom: 18 }}>
@@ -88,7 +97,8 @@ export function CollectionsView() {
         <summary className="followup__summary">Já avisados nesta etapa ({done.length})</summary>
         <ul className="followup__rows" style={{ marginTop: 8 }}>{done.map(row)}</ul>
       </details>}
-      {previewing && <MessagePreview entry={previewing} busy={busy === previewing.clientId} handlers={handlers}
+      {previewing && <MessagePreview key={`${previewing.clientId}-${preview?.channel}`} entry={previewing}
+        busy={busy === previewing.clientId} handlers={handlers} initialChannel={preview?.channel}
         onClose={() => setPreview(null)} />}
       {composing && <PanelOverlay variant="modal" size="fluid" labelledBy="new-client-link-title"
         onClose={() => setComposing(null)}>

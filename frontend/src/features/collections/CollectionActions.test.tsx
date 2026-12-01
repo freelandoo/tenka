@@ -6,9 +6,10 @@ import type { CollectionEntry } from './collectionsService';
 const entry = (over: Partial<CollectionEntry> = {}): CollectionEntry => ({
   clientId: 'c1', clientName: 'Bruna', whatsapp: '5511988887777', bucket: 'hoje', days: 0, dueDate: '2026-12-01',
   stage: 'd0', openedAt: null, sentAt: null, sentVia: null, totalCents: 10000, items: [], months: [],
-  needsLink: false, requiresInvoice: false, invoiceCount: 0, message: 'Olá, Bruna!', ...over,
+  needsLink: false, requiresInvoice: false, invoiceCount: 0, message: 'Olá, Bruna!',
+  email: 'bruna@example.com', emailSubject: 'Lembrete', emailBody: 'Olá', ...over,
 });
-const handlers = () => ({ onOpenWhatsapp: vi.fn(), onCopy: vi.fn(), onGenerateLink: vi.fn(), onConfirm: vi.fn(), onCompose: vi.fn(), onInvoice: vi.fn() });
+const handlers = () => ({ onOpenWhatsapp: vi.fn(), onCopy: vi.fn(), onGenerateLink: vi.fn(), onConfirm: vi.fn(), onCompose: vi.fn(), onInvoice: vi.fn(), onEmail: vi.fn(), onEmailSent: vi.fn() });
 
 describe('ações da cobrança', () => {
   it('principal é Abrir no WhatsApp com o texto; copiar é ícone e gerar link só aparece se faltar link', () => {
@@ -24,6 +25,8 @@ describe('ações da cobrança', () => {
     expect(h.onCompose).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'c1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nota fiscal da cobrança de Bruna' }));
     expect(h.onInvoice).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cobrar Bruna por e-mail' }));
+    expect(h.onEmail).toHaveBeenCalled();
   });
 
   it('cliente que exige nota sem nota anexada fica em destaque', () => {

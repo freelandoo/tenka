@@ -4,7 +4,7 @@ import { CollectionActions, type CollectionHandlers } from './CollectionActions'
 import { dayMonth, whenLabel, type Bucket, type CollectionEntry } from './collectionsService';
 
 /** Mesmas cores da lista de Acompanhamento. */
-const BAND: Record<Bucket, string> = { atrasado: 'critico', hoje: 'agora', amanha: 'urgente', semana: 'chegando' };
+const BAND: Record<Bucket, string> = { atrasado: 'critico', hoje: 'agora', amanha: 'urgente', semana: 'chegando', mes: 'em_dia' };
 
 /**
  * Um cliente na lista: as cobranças separadas por mês de referência e
@@ -29,7 +29,8 @@ export function CollectionRow({ entry, today, busy, handlers, onPreview, onHisto
       {entry.invoiceCount > 0 && <span className="followup__when">Nota fiscal anexada</span>}
       {entry.requiresInvoice && !entry.invoiceCount && <span className="followup__waiting">Exige nota fiscal</span>}
       {entry.sentAt && <span className="followup__when">
-        {entry.sentVia === 'whatsapp' ? 'Envio confirmado pelo WhatsApp' : 'Envio confirmado por você'}</span>}
+        {entry.sentVia === 'whatsapp' ? 'Envio confirmado pelo WhatsApp'
+          : entry.sentVia === 'email' ? 'Enviado por e-mail' : 'Envio confirmado por você'}</span>}
     </div>
     <span className="followup__actions">
       <button type="button" className="panel-iconbtn" aria-label={`Ver mensagem para ${entry.clientName}`}
