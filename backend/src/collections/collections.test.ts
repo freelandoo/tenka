@@ -138,6 +138,22 @@ describe('Atendimento → Cobranças', () => {
     expect(after.sentAt).not.toBeNull();
   });
 
+  it('mensagem nossa no grupo vinculado ao projeto do cliente também confirma o envio', async () => {
+    const project = await state.db.query<{ id: string }>('select id from projects where client_id = $1', [clientId]);
+    await state.db.query(`insert into project_payments (project_id, name, amount_cents, due_date, status, position)
+      values ($1, 'Saldo', 20000, $2::date - 2, 'pending', 3)`, [project.rows[0]!.id, today]);
+    const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    await app.inject({ method: 'POST', url: '/admin/collections/opened',
+      payload: { clientId, dueDate: entry.dueDate, stage: entry.stage } });
+    const instance = await state.db.query<{ id: string }>('select id from wa_instances limit 1');
+    const group = await state.db.query<{ id: string }>(`insert into wa_conversations (instance_id, remote_jid, is_group, push_name, project_id)
+      values ($1, '120363000000000001@g.us', true, 'Bruna x Tenka', $2) returning id`, [instance.rows[0]!.id, project.rows[0]!.id]);
+    await state.db.query(`insert into wa_messages (conversation_id, direction, author, body, sent_at)
+      values ($1, 'out', 'agent', 'Olá, Bruna!', now() + interval '1 second')`, [group.rows[0]!.id]);
+    const after = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(after).toMatchObject({ dueDate: entry.dueDate, sentVia: 'whatsapp', openedAt: null });
+  });
+
   it('gera o link para os itens sem link e a mensagem passa a levá-lo', async () => {
     const res = await app.inject({ method: 'POST', url: `/admin/collections/${clientId}/link` });
     expect(res.statusCode, res.body).toBe(200);

@@ -1,5 +1,6 @@
 import type { Db } from '../finance/clientLinks/model';
 import { SITE_URL } from '../store/checkout';
+import { confirmCollectionsSent } from './confirmation';
 import { bucketOf, daysUntil, groupByMonth, messageFor, stageOf, whatsappNumber,
   type Bucket, type CollectionItem, type CollectionMonth } from './messages';
 
@@ -81,7 +82,7 @@ export async function listCollections(db: Db, today: string): Promise<Collection
   const byClient = new Map<string, typeof rows>();
   for (const row of rows) byClient.set(row.client_id, [...(byClient.get(row.client_id) ?? []), row]);
   const clientIds = [...byClient.keys()];
-  await confirmByWhatsapp(db, clientIds);
+  await confirmCollectionsSent(db, clientIds);
   const contacts = await db.query<{ client_id: string; due_date: string; stage: string; sent_at: string | null;
     opened_at: string | null; sent_via: 'whatsapp' | 'manual' }>(
     `select client_id, due_date::text as due_date, stage, sent_at::text as sent_at, opened_at::text as opened_at, sent_via
@@ -107,29 +108,4 @@ export async function listCollections(db: Db, today: string): Promise<Collection
   });
   return entries.sort((a, b) => BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] || a.days - b.days
     || a.clientName.localeCompare(b.clientName));
-}
-
-/**
- * Depois do clique em "Abrir no WhatsApp", a mensagem que sai para o telefone
- * do cliente (enviada pelo celular e recebida pelo Evolution) confirma o
- * envio. Telefone casado pelos últimos 8 dígitos, como no Acompanhamento.
- * Sem Evolution ou sem a mensagem, a equipe confirma na mão.
- */
-async function confirmByWhatsapp(db: Db, clientIds: string[]): Promise<void> {
-  if (!clientIds.length) return;
-  const pending = await db.query(`select 1 from public.collection_contacts
-    where client_id = any($1::uuid[]) and sent_at is null and opened_at is not null limit 1`, [clientIds]);
-  if (!pending.rows.length) return;
-  await db.query(
-    `update public.collection_contacts cc set sent_at = m.sent_at, sent_via = 'whatsapp'
-       from (select cc2.client_id, cc2.due_date, cc2.stage, min(wm.sent_at) as sent_at
-               from public.collection_contacts cc2
-               join public.clients c on c.id = cc2.client_id
-               join public.wa_conversations w on not w.is_group and length(right(w.phone, 8)) = 8
-                and right(w.phone, 8) = right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8)
-               join public.wa_messages wm on wm.conversation_id = w.id and wm.direction = 'out'
-                and wm.error is null and wm.sent_at >= cc2.opened_at
-              where cc2.client_id = any($1::uuid[]) and cc2.sent_at is null and cc2.opened_at is not null
-              group by 1, 2, 3) m
-      where cc.client_id = m.client_id and cc.due_date = m.due_date and cc.stage = m.stage`, [clientIds]);
 }
