@@ -146,7 +146,7 @@ export function CarteiraView({ projects, profiles, isAdmin, onProjectsChanged, o
       return;
     }
     try {
-      const nextServices = await fetchActiveClientServices({ includeDrafts: true });
+      const nextServices = await fetchActiveClientServices({ includeDrafts: true, includePaused: true });
       if (requestId !== servicesRequestRef.current) return;
       setServices(nextServices);
       setServicesStatus('ready');

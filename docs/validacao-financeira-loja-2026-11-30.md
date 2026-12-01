@@ -569,3 +569,17 @@ Organização:
   mensalidade inativa com pagamento registrado) e nomeia cada cobrança
   (mensalidade ou serviço). Serviço anual só aparece na competência em que
   vence.
+
+## Mensalidades item a item (etapa 1 do link de cobrança)
+
+- Projeto com vários itens recorrentes mostra "N de M ativos"; ao abrir a seta,
+  cada item (mensalidade, serviços) tem a situação no mês (pago, a receber,
+  pausado, "não vence neste mês · próximo em <mês>") e o próprio Ativar/Pausar.
+  Itens que não vencem no mês aparecem em cinza e não somam.
+- Ativar pela lista é **só acompanhamento** (`tracking_only`, migração 0066):
+  o item aparece a receber todo mês, mas o agendador não gera cobrança no
+  provedor. Mensalidade já cobrada pelo provedor (assinatura Asaas, link com
+  método escolhido, Loja) abre a gestão própria. Serviços criados pela
+  conciliação de Pix (ex.: domínio anual) também são só acompanhamento; antes
+  disso o agendador os cobraria sozinho no vencimento.
+- Serviço pausado não entra em nenhuma previsão (`serviceCountsInCompetence`).

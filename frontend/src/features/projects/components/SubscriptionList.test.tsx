@@ -394,7 +394,11 @@ describe('SubscriptionList', () => {
 
     const november = screen.getByRole('button', { name: 'Enzo Cortes' }).closest('li')!;
     expect(november.textContent?.replace(/ /g, ' ')).toContain('R$ 50,00');
-    expect(screen.queryByRole('button', { name: 'Ver composição — Enzo Cortes' })).toBeNull();
+    // O domínio anual aparece na composição, mas não soma num mês em que não vence.
+    fireEvent.click(screen.getByRole('button', { name: 'Ver composição — Enzo Cortes' }));
+    expect(within(screen.getByRole('list', { name: 'Composição de Enzo Cortes em Novembro de 2026' }))
+      .getByText('Domínio')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar composição — Enzo Cortes' }));
 
     rerender(<SubscriptionList projects={[project]} services={services} isAdmin
       competence="2026-12" competenceLabel="Dezembro de 2026" onChanged={vi.fn()} />);

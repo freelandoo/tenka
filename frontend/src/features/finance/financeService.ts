@@ -416,7 +416,10 @@ export interface ClientServiceLite {
   amount_cents: number;
   frequency: ServiceFrequency;
   first_due_date: string;
-  status?: Extract<ClientServiceStatus, 'draft' | 'active'>;
+  status?: Extract<ClientServiceStatus, 'draft' | 'active' | 'paused'>;
+  /** Só acompanhamento: aparece a receber, sem cobrança automática no provedor. */
+  tracking_only?: boolean;
+  next_due_date?: string;
 }
 
 const SERVICE_INTERVAL_MONTHS: Record<ServiceFrequency, number> = {
@@ -424,6 +427,8 @@ const SERVICE_INTERVAL_MONTHS: Record<ServiceFrequency, number> = {
 };
 
 export function serviceCountsInCompetence(service: ClientServiceLite, competence: string): boolean {
+  // Serviço pausado não entra em previsão nenhuma.
+  if (service.status === 'paused') return false;
   const firstMonth = service.first_due_date.slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(firstMonth) || firstMonth > competence) return false;
   const [year, month] = competence.split('-').map(Number);
@@ -503,10 +508,15 @@ export interface ClientServiceInput {
 }
 
 /** Serviços dos projetos vivos usados na receita realizada ou prevista. */
-export const fetchActiveClientServices = (options: { includeDrafts?: boolean } = {}) =>
-  apiRequest<{ services: ClientServiceLite[] }>(
-    `/admin/finance/client-services${options.includeDrafts ? '?includeDrafts=true' : ''}`,
-  ).then((d) => d.services);
+export const fetchActiveClientServices = (options: { includeDrafts?: boolean; includePaused?: boolean } = {}) =>
+  apiRequest<{ services: ClientServiceLite[] }>('/admin/finance/client-services', { query: {
+    ...(options.includeDrafts ? { includeDrafts: 'true' } : {}),
+    ...(options.includePaused ? { includePaused: 'true' } : {}),
+  } }).then((d) => d.services);
+
+/** Ativa/pausa a mensalidade em modo só acompanhamento (sem cobrança automática). */
+export const setSubscriptionTracking = (projectId: string, active: boolean) =>
+  apiRequest<{ active: boolean }>(`/projects/${projectId}/subscription/tracking`, { method: 'POST', body: { active } });
 
 export const fetchProjectServices = (projectId: string) =>
   apiRequest<{

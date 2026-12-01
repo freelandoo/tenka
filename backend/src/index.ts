@@ -23,6 +23,7 @@ import { subscriptionMethodChangeRoutes } from './modules/subscriptionMethodChan
 import { financeExternalPaymentRoutes } from './modules/financeExternalPayments';
 import { clientContactSuggestionRoutes } from './modules/clientContactSuggestions';
 import { projectPlanAdjustmentRoutes } from './modules/projectPlanAdjustments';
+import { recurringItemRoutes } from './modules/recurringItems';
 import { financePaymentLinkRoutes } from './modules/financePaymentLinks';
 import { financeSubscriptionLinkRoutes } from './modules/financeSubscriptionLinks';
 import { cardAuthorizationRoutes } from './modules/cardAuthorizations';
@@ -70,6 +71,7 @@ async function main(): Promise<void> {
   await app.register(financeExternalPaymentRoutes);
   await app.register(clientContactSuggestionRoutes);
   await app.register(projectPlanAdjustmentRoutes);
+  await app.register(recurringItemRoutes);
   await app.register(financePaymentLinkRoutes);
   await app.register(financeSubscriptionLinkRoutes);
   // Link publico de autorizacao financeira; rotas administrativas continuam

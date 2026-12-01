@@ -2411,17 +2411,20 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
   // pela Carteira; os demais indicadores continuam usando somente os ativos.
   app.get('/admin/finance/client-services', adminOnly, async (req, reply) => {
     const includeDrafts = (req.query as { includeDrafts?: string }).includeDrafts === 'true';
+    // Pausados vêm só para a lista de Mensalidades poder reativá-los; não contam no previsto.
+    const includePaused = (req.query as { includePaused?: string }).includePaused === 'true';
     const { rows } = await getPool().query(
-      `select cs.id, cs.project_id, cs.name, cs.amount_cents, cs.frequency, cs.status,
+      `select cs.id, cs.project_id, cs.name, cs.amount_cents, cs.frequency, cs.status, cs.tracking_only,
+              cs.next_due_date::text as next_due_date,
               coalesce((
                 select min(sp.due_date) from public.subscription_payments sp
                  where sp.client_service_id = cs.id
               ), cs.next_due_date)::text as first_due_date
          from public.client_services cs
          join public.projects p on p.id = cs.project_id
-        where (cs.status = 'active' or ($1::boolean and cs.status = 'draft'))
+        where (cs.status = 'active' or ($1::boolean and cs.status = 'draft') or ($2::boolean and cs.status = 'paused'))
           and p.archived_at is null`,
-      [includeDrafts],
+      [includeDrafts, includePaused],
     );
     return reply.send({ services: rows });
   });

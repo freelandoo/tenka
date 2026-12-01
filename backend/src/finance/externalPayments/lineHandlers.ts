@@ -165,12 +165,13 @@ const newService: LineHandler = async (ctx, line) => {
   if (!line.serviceName || !line.frequency) throw new ReconcileError('servico-invalido');
   const service = await ctx.db.query<{ id: string }>(
     `insert into public.client_services (project_id, name, amount_cents, frequency, billing_type, due_day,
-       next_due_date, status, started_at, ended_at, created_by)
+       next_due_date, status, started_at, ended_at, created_by, tracking_only)
      values ($1, $2, $3, $4, 'PIX', extract(day from $5::date)::int,
        ($5::date + case $4 when 'monthly' then interval '1 month' when 'quarterly' then interval '3 months'
          when 'semiannual' then interval '6 months' when 'annual' then interval '1 year' else interval '0' end)::date,
        case when $4 = 'once' then 'ended' else 'active' end, now(),
-       case when $4 = 'once' then now() end, $6) returning id`,
+       case when $4 = 'once' then now() end, $6, true) returning id`,
+    // Só acompanhamento: o próximo período aparece a receber, sem cobrança automática.
     [projectId, line.serviceName, line.amountCents, line.frequency, ctx.paidOn, ctx.userId]);
   const paid = await ctx.db.query<{ id: string }>(
     `insert into public.subscription_payments

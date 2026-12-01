@@ -1,4 +1,5 @@
-import { monthComposition, monthStatus, monthTotal } from './monthComposition';
+import { monthComposition, monthStatus, monthTotal, type MonthItem } from './monthComposition';
+import { RecurringItemsBreakdown } from './RecurringItemsBreakdown';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, ChevronDown, Copy, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -18,11 +19,9 @@ import { SubscriptionMethodChange } from '../../finance/SubscriptionMethodChange
 import { ConfirmDialog } from '../../panel/ConfirmDialog';
 import * as financeService from '../../finance/financeService';
 import {
-  serviceCountsInCompetence,
   type CardAuthorizationSummary,
   type ClientServiceLite,
   type ProjectFinance,
-  type ServiceFrequency,
 } from '../../finance/financeService';
 
 interface SubscriptionListProps {
@@ -39,10 +38,6 @@ interface SubscriptionListProps {
   onOpenProject?(project: BoardProject): void;
   onEditSubscription?(project: BoardProject): void;
 }
-
-const SERVICE_FREQUENCY: Record<ServiceFrequency, string> = {
-  once: 'Único', monthly: 'Mensal', quarterly: 'Trimestral', semiannual: 'Semestral', annual: 'Anual',
-};
 
 const PAYMENT_STATUS: Record<SubscriptionPaymentRow['status'], string> = {
   pending: 'Pendente',
@@ -203,8 +198,8 @@ export function SubscriptionList({
 
   const servicesByProject = useMemo(() => {
     const grouped = new Map<string, ClientServiceLite[]>();
+    // Todos os serviços do projeto: o que não vence no mês aparece na composição sem somar.
     for (const service of services) {
-      if (!serviceCountsInCompetence(service, competence)) continue;
       const current = grouped.get(service.project_id) ?? [];
       current.push(service);
       grouped.set(service.project_id, current);
@@ -214,6 +209,7 @@ export function SubscriptionList({
 
   /** O que o projeto tem nesta competência: lançado vale mais que o previsto. */
   const compositionFor = (project: BoardProject) => monthComposition({
+    competence,
     monthlyFeeCents: cents(project.monthly_fee_cents),
     monthlyActive: activeInCompetence(project),
     monthlyName: 'Hospedagem mensal',
@@ -398,6 +394,29 @@ export function SubscriptionList({
       await loadPayments();
     } catch (error) {
       toast('error', error instanceof Error ? error.message : 'Falha ao cancelar a cobrança mensal.');
+    } finally { setBusyPaymentId(null); }
+  };
+
+  /**
+   * Ativar/pausar um item da composição sem mexer nos outros. Mensalidade entra
+   * em "só acompanhamento"; se já é cobrada pelo provedor, abre a gestão dela.
+   */
+  const toggleRecurringItem = async (project: BoardProject, item: MonthItem) => {
+    setBusyPaymentId(project.id);
+    try {
+      if (item.kind === 'service' && item.serviceId) {
+        await financeService.transitionProjectService(item.serviceId, item.active ? 'pause' : 'reactivate');
+        toast('success', `${item.name} ${item.active ? 'pausado' : 'reativado'}.`);
+      } else {
+        await financeService.setSubscriptionTracking(project.id, !item.active);
+        toast('success', item.active ? 'Mensalidade pausada.' : 'Mensalidade ativa (só acompanhamento, sem cobrança automática).');
+      }
+      onChanged();
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'mensalidade-gerenciada') void openSubscriptionManagement(project);
+      else if (code === 'descricao-obrigatoria') onEditSubscription?.(project);
+      else toast('error', 'Não foi possível alterar este item.');
     } finally { setBusyPaymentId(null); }
   };
 
@@ -603,7 +622,14 @@ export function SubscriptionList({
                   </button>
                 )}
               </span>
-              {isAdmin ? (
+              {items.length > 1 ? (
+                // Vários itens: cada um tem o próprio Ativar/Pausar na composição (seta).
+                <button type="button" className={`costs__toggle fees__status-button${items.some((i) => i.active) ? ' is-on' : ''}`}
+                  aria-label={`Ver itens de ${p.name}`}
+                  onClick={() => setExpandedProjects((current) => new Set(current).add(p.id))}>
+                  {items.filter((i) => i.active).length} de {items.length} ativos
+                </button>
+              ) : isAdmin ? (
                 <button
                   type="button"
                   className={`costs__toggle fees__status-button${activeForMonth ? ' is-on' : ''}`}
@@ -619,19 +645,9 @@ export function SubscriptionList({
                 </span>
               )}
               {items.length > 1 && expanded && (
-                <ul className="fees__breakdown" aria-label={`Composição de ${p.name} em ${competenceLabel}`}>
-                  {items.map((item) => (
-                    <li key={item.key}>
-                      <span>
-                        <strong>{item.name}</strong>
-                        <small>{item.frequency ? SERVICE_FREQUENCY[item.frequency as ServiceFrequency] ?? item.frequency : 'Mensal'}
-                          {item.payment ? ` · ${PAYMENT_STATUS[item.payment.status]}` : item.draft ? ' · Aguardando autorização' : ''}
-                          {!item.frequency && item.payment && !activeForMonth ? ' · mensalidade inativa: ative para as próximas cobranças' : ''}</small>
-                      </span>
-                      <strong>{formatCurrencyFromCents(item.amountCents)}</strong>
-                    </li>
-                  ))}
-                </ul>
+                <RecurringItemsBreakdown label={`Composição de ${p.name} em ${competenceLabel}`} items={items}
+                  paymentStatus={PAYMENT_STATUS} isAdmin={isAdmin} busy={busyPaymentId === p.id}
+                  onToggle={(item) => void toggleRecurringItem(p, item)} />
               )}
             </li>
           );

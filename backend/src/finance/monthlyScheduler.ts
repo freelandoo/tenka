@@ -34,7 +34,7 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
            left join public.client_recurring_billing_settings bs on bs.client_id = p.client_id
              and not exists (select 1 from public.finance_subscription_links l
                where l.subscription_id = ps.id and l.method = 'pix' and l.revoked_at is null)
-          where ps.app_managed and ps.status = 'active' and p.subscription_active
+          where ps.app_managed and ps.status = 'active' and p.subscription_active and not ps.tracking_only
             and ps.asaas_subscription_id is null and p.archived_at is null
             and p.archive_requested_at is null and p.client_id is not null
             and (bs.client_id is null or (ps.due_day = bs.due_day and ps.billing_type = bs.billing_type))
@@ -53,7 +53,7 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
            from public.projects p
            join public.client_services cs on cs.project_id = p.id
            left join public.client_recurring_billing_settings bs on bs.client_id = p.client_id
-          where cs.status = 'active' and p.archived_at is null
+          where cs.status = 'active' and not cs.tracking_only and p.archived_at is null
             and p.archive_requested_at is null and p.client_id is not null
             and (bs.client_id is null or (cs.due_day = bs.due_day and cs.billing_type = bs.billing_type))
             and cs.next_due_date <= case
@@ -95,7 +95,7 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
         where p.client_id = $1 and ps.next_due_date = $2::date
           and coalesce(bs.billing_type, ps.billing_type) = $3
           and (bs.client_id is null or (ps.due_day = bs.due_day and ps.billing_type = bs.billing_type))
-          and ps.app_managed and ps.status = 'active' and p.subscription_active
+          and ps.app_managed and ps.status = 'active' and p.subscription_active and not ps.tracking_only
           and ps.asaas_subscription_id is null and p.archived_at is null
           and p.archive_requested_at is null
         order by ps.id
@@ -164,7 +164,7 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
         where p.client_id = $1 and cs.next_due_date = $2::date
           and coalesce(bs.billing_type, cs.billing_type) = $3
           and (bs.client_id is null or (cs.due_day = bs.due_day and cs.billing_type = bs.billing_type))
-          and cs.status = 'active' and p.archived_at is null and p.archive_requested_at is null
+          and cs.status = 'active' and not cs.tracking_only and p.archived_at is null and p.archive_requested_at is null
         order by cs.id
         for update of cs`,
       [picked.client_id, dueDate, billingType],
