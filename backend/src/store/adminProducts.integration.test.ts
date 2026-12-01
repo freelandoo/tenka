@@ -23,7 +23,7 @@ import { checkout } from './checkout';
 import { toPublicProduct, type ProductRow } from './catalog';
 import { loadProducts, type Queryable } from './orders';
 
-const MIGRATIONS = ['0045_products.sql', '0046_store_orders.sql', '0048_products_admin.sql'];
+const MIGRATIONS = ['0045_products.sql', '0046_store_orders.sql', '0048_products_admin.sql', '0064_store_retired_product_slugs.sql'];
 let pg: PGlite;
 let db: Queryable;
 
@@ -162,6 +162,9 @@ describe('produtos do painel', () => {
     const [sold, fresh] = await listCustomProducts(db);
     expect(await deleteCustomProduct(db, sold!.id)).toBe('has-orders');
     expect(await deleteCustomProduct(db, fresh!.id)).toBe('deleted');
+    expect(await createCustomProduct(db, {
+      name: fresh!.name, description: '', priceCents: 15000, recurring: false, intervalMonths: 1, active: true,
+    })).toMatchObject({ slug: 'gestao-de-trafego-3' });
     const off = await updateCustomProduct(db, sold!.id, { active: false });
     expect(off?.active).toBe(false);
     expect(await readThumbnail(db, sold!.slug)).toBeNull();

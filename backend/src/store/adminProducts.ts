@@ -128,7 +128,9 @@ export class ProductError extends Error {
 
 async function freeSlug(db: Queryable, base: string): Promise<string> {
   const { rows } = await db.query<{ slug: string }>(
-    `select slug from public.products where slug = $1 or slug like $2`,
+    `select slug from public.products where slug = $1 or slug like $2
+     union
+     select slug from public.store_retired_product_slugs where slug = $1 or slug like $2`,
     [base, `${base}-%`],
   );
   const taken = new Set(rows.map((r) => r.slug));
@@ -216,8 +218,20 @@ export async function deleteCustomProduct(db: Queryable, id: string): Promise<'d
     JSON.stringify([{ slug }]),
   ]);
   if (used.rows.length > 0) return 'has-orders';
-  await db.query(`delete from public.products where id = $1 and custom`, [id]);
-  return 'deleted';
+  const { rows: deleted } = await db.query(
+    `with retired as (
+       insert into public.store_retired_product_slugs (slug) values ($2)
+       on conflict do nothing returning slug
+     )
+     delete from public.products
+      where id = $1 and custom
+        and (exists (select 1 from retired)
+          or exists (select 1 from public.store_retired_product_slugs where slug = $2))
+        and not exists (select 1 from public.store_orders where items @> $3::jsonb)
+      returning id`,
+    [id, slug, JSON.stringify([{ slug }])],
+  );
+  return deleted.length > 0 ? 'deleted' : 'has-orders';
 }
 
 export async function readThumbnail(db: Queryable, slug: string): Promise<{ bytes: Buffer; type: string } | null> {
