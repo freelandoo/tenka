@@ -206,7 +206,22 @@ export interface GroupSummary {
  * Serve a dois usos: renomear as conversas de grupo na inbox e alimentar o
  * seletor de "Comunicação Interna" nas configurações.
  */
+/**
+ * A lista de grupos é consultada por várias telas e pelos lembretes, e o
+ * WhatsApp limita essa consulta. Guarda a última lista boa por 1 minuto.
+ */
+const groupsCache = new Map<string, { at: number; groups: GroupSummary[] }>();
+const GROUPS_TTL_MS = 60_000;
+
 export async function listGroups(cfg: EvolutionConfig, name: string): Promise<GroupSummary[]> {
+  const cached = groupsCache.get(name);
+  if (cached && Date.now() - cached.at < GROUPS_TTL_MS) return cached.groups;
+  const groups = await fetchGroupList(cfg, name);
+  if (groups.length) groupsCache.set(name, { at: Date.now(), groups });
+  return groups;
+}
+
+async function fetchGroupList(cfg: EvolutionConfig, name: string): Promise<GroupSummary[]> {
   const groups: GroupSummary[] = [];
   try {
     const instance = encodeURIComponent(validInstanceName(name));

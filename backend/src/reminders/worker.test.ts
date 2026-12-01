@@ -148,17 +148,26 @@ describe('worker dos lembretes internos', () => {
     expect((await db.query('select id from public.internal_reminder_deliveries')).rows).toHaveLength(2);
   });
 
-  it('lista de grupos vazia por um instante: tenta de novo e envia', async () => {
+  it('lista de grupos recusada (vazia): envia para o grupo salvo, sem repetir a consulta', async () => {
     const { listGroups } = await import('../whatsapp/evolution');
-    const { groupRetry } = await import('./worker');
-    groupRetry.delayMs = 0;
+    vi.mocked(listGroups).mockClear();
     vi.mocked(listGroups).mockResolvedValueOnce([]);
     const { rows } = await db.query<{ id: string }>(`insert into public.internal_reminders
       (name, cadence, weekdays, local_time, section_keys, target_conversation_id)
       values ('Vendas', 'daily', array[1,2,3,4,5]::smallint[], '17:00',
         array['agenda'], $1) returning id`, [conversationId]);
     expect(await sendTestReminder(rows[0]!.id, instanceId, monday)).toMatchObject({ status: 'sent' });
-    expect(vi.mocked(listGroups)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(listGroups)).toHaveBeenCalledTimes(1);
+  });
+
+  it('lista veio e o grupo não está nela: a Tenka saiu do grupo, não envia', async () => {
+    const { listGroups } = await import('../whatsapp/evolution');
+    vi.mocked(listGroups).mockResolvedValueOnce([{ jid: 'outro@g.us', subject: 'Outro' }]);
+    const { rows } = await db.query<{ id: string }>(`insert into public.internal_reminders
+      (name, cadence, weekdays, local_time, section_keys, target_conversation_id)
+      values ('Manhã', 'daily', array[1,2,3,4,5]::smallint[], '08:00',
+        array['agenda'], $1) returning id`, [conversationId]);
+    expect(await sendTestReminder(rows[0]!.id, instanceId, monday)).toMatchObject({ status: 'failed' });
   });
 
   it('usa o resumo de semanas encerradas no teste de um lembrete semanal', async () => {

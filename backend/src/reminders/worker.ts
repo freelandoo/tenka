@@ -77,23 +77,6 @@ async function claim(reminderId: string, now: Date): Promise<Claimed | null> {
   });
 }
 
-/** Pausa entre tentativas de achar o grupo; os testes zeram. */
-export const groupRetry = { attempts: 3, delayMs: 3_000 };
-
-/**
- * A lista de grupos do Evolution falha de vez em quando (ex.: logo depois de
- * um deploy, enquanto roda a consulta pesada de participantes) e volta vazia.
- * Tenta de novo antes de dizer que o grupo sumiu.
- */
-async function findGroup(cfg: Parameters<typeof listGroups>[0], instanceName: string, jid: string) {
-  for (let attempt = 1; attempt <= groupRetry.attempts; attempt += 1) {
-    const group = (await listGroups(cfg, instanceName)).find((item) => item.jid === jid);
-    if (group || attempt === groupRetry.attempts) return group ?? null;
-    await new Promise((resolve) => setTimeout(resolve, groupRetry.delayMs));
-  }
-  return null;
-}
-
 export async function sendTestReminder(reminderId: string, actorId: string, now = new Date()) {
   const claimed = await withActor(actorId, async (db) => {
     const { rows } = await db.query<DueReminder>(
@@ -146,7 +129,12 @@ async function send(claimed: Claimed, now: Date): Promise<'sent' | 'failed' | 'u
       await finish(id, 'failed', 'grupo-de-outra-instancia');
       return 'failed';
     }
-    const group = await findGroup(cfg, instance.evolution_instance, reminder.group_jid);
+    // O WhatsApp limita a consulta da lista de grupos; recusada, ela volta
+    // vazia. A conversa acima já confirma grupo, instância e endereço, então
+    // segue com o grupo salvo. Falha só se a lista veio e o grupo não está nela.
+    const groups = await listGroups(cfg, instance.evolution_instance);
+    const group = groups.length ? groups.find((item) => item.jid === reminder.group_jid)
+      : { jid: reminder.group_jid, subject: conversation.push_name || 'Grupo' };
     if (!group) {
       await finish(id, 'failed', 'grupo-indisponivel');
       return 'failed';
