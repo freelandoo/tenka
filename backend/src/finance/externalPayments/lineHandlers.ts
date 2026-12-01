@@ -1,4 +1,5 @@
 import { splitStageForPartialPayment } from '../planAdjustments';
+import { IN_OPEN_CLIENT_LINK } from '../clientLinks/availability';
 import { type Db, type LineOutcome, type ReconcileLine, ReconcileError } from './model';
 
 /** O que todo tratador de linha precisa saber sobre a conciliação em curso. */
@@ -19,6 +20,12 @@ async function ownProject(ctx: LineContext, projectId: string | null | undefined
   const ok = await ctx.db.query('select 1 from public.projects where id = $1 and client_id = $2', [projectId, ctx.clientId]);
   if (!ok.rows[0]) throw new ReconcileError('projeto-de-outro-cliente');
   return projectId;
+}
+
+/** Cobrança num link do cliente aberto: o cliente pode pagar por lá; revogue o link antes. */
+async function refuseIfInClientLink(ctx: LineContext, column: 'project_payment_id' | 'subscription_payment_id', id: string) {
+  const { rows } = await ctx.db.query(`select 1 where ${IN_OPEN_CLIENT_LINK(column, '$1')}`, [id]);
+  if (rows[0]) throw new ReconcileError('cobranca-em-link-do-cliente');
 }
 
 function sameAmount(expected: number, line: ReconcileLine) {
@@ -74,6 +81,7 @@ const projectPayment: LineHandler = async (ctx, line) => {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     // Cobrança emitida no provedor recebe baixa no fluxo próprio, senão ele segue cobrando.
     if (target.provider || target.chosen) throw new ReconcileError('cobranca-emitida');
+    await refuseIfInClientLink(ctx, 'project_payment_id', line.projectPaymentId!);
     // Pago em parte: a diferença segue a escolha do operador (aberta, paga antes ou dispensada).
     undo = { ...undo, ...await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId, remainder) };
     await ctx.db.query(`update public.project_payments set status = 'paid', paid_at = $2::date::timestamptz,
@@ -106,6 +114,7 @@ const subscriptionPayment: LineHandler = async (ctx, line) => {
   } else {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     if (target.provider || target.linked) throw new ReconcileError('cobranca-emitida');
+    await refuseIfInClientLink(ctx, 'subscription_payment_id', line.subscriptionPaymentId!);
     await ctx.db.query(`update public.subscription_payments set status = 'legacy_paid',
         source = case when client_service_id is null then 'manual' else source end,
         paid_at = $2::date::timestamptz, received_at = $2::date::timestamptz, paid_by = $3,

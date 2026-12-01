@@ -136,4 +136,28 @@ describe('link de cobrança do cliente', () => {
     expect(revoke.statusCode, revoke.body).toBe(200);
     expect((await create([`pp:${stageId}`])).statusCode).toBe(201);
   });
+
+  it('pagamento no cartão de link revogado ou com item já cobrado vira revisão, sem baixa', async () => {
+    const created = await create([`pp:${stageId}`]);
+    const token = tokenOf(created.json().url);
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    await state.db.query(`update finance_client_links set status = 'revoked' where id = $1`, [created.json().id]);
+    const late = await applyMpClientLinkPayment({ id: 'mp-late', status: 'approved', transaction_amount: 270,
+      external_reference: `finance-client-link:${created.json().id}` } as never);
+    expect(late).toEqual({ ignored: true, reason: 'link-encerrado' });
+
+    const second = await create([`pp:${stageId}`]);
+    const token2 = tokenOf(second.json().url);
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token2}/choose`, payload: { method: 'card' } });
+    await state.db.query(`update project_payments set asaas_payment_id = 'pay_outro_' || gen_random_uuid() where id = $1`, [stageId]);
+    const blocked = await applyMpClientLinkPayment({ id: 'mp-x', status: 'approved', transaction_amount: 270,
+      external_reference: `finance-client-link:${second.json().id}` } as never);
+    expect(blocked).toEqual({ ignored: true, reason: 'itens-indisponiveis' });
+    const stage = await state.db.query<{ status: string }>('select status from project_payments where id = $1', [stageId]);
+    expect(stage.rows[0]!.status).toBe('pending');
+    const reviews = await state.db.query<{ total: number }>(
+      `select count(*)::int as total from finance_client_link_events where kind = 'review' and link_id in ($1, $2)`,
+      [created.json().id, second.json().id]);
+    expect(reviews.rows[0]!.total).toBe(2);
+  });
 });

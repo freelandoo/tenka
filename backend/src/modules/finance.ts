@@ -325,10 +325,12 @@ async function consolidatedChargeCandidates(paymentId: string, dueDate: string) 
               sp.amount_cents, sp.due_date, sp.status, sp.source,
               sp.asaas_payment_id, coalesce(sp.payment_url, '') as payment_url,
               coalesce(sp.billing_type, 'UNDEFINED') as billing_type,
-              exists (
+              -- Em cobrança consolidada ou em link do cliente aberto: não entra de novo.
+              (exists (
                 select 1 from public.client_billing_batch_items bi
                  where bi.subscription_payment_id = sp.id and bi.status = 'active'
-              ) as already_in_batch,
+              ) or exists (select 1 from public.finance_client_link_items li join public.finance_client_links cl on cl.id = li.link_id
+                 where li.subscription_payment_id = sp.id and cl.status = 'open')) as already_in_batch,
               false as is_target
          from public.subscription_payments sp
          join public.projects p on p.id = sp.project_id
@@ -350,10 +352,11 @@ async function consolidatedChargeCandidates(paymentId: string, dueDate: string) 
               coalesce(pp.due_date, tc.due_date) as due_date,
               pp.status, pp.sync_status as source, pp.asaas_payment_id,
               pp.payment_url, pp.billing_type,
-              exists (
+              (exists (
                 select 1 from public.client_billing_batch_items bi
                  where bi.project_payment_id = pp.id and bi.status = 'active'
-              ) as already_in_batch,
+              ) or exists (select 1 from public.finance_client_link_items li join public.finance_client_links cl on cl.id = li.link_id
+                 where li.project_payment_id = pp.id and cl.status = 'open')) as already_in_batch,
               pp.id = tc.payment_id as is_target
          from public.project_payments pp
          join public.projects p on p.id = pp.project_id

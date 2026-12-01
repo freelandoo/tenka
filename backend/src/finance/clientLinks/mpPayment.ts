@@ -1,5 +1,6 @@
 import { getPool, withActor } from '../../db/pool';
 import { reaisToCents, type MercadoPagoApi, type MpPayment } from '../../payments/mercadopago';
+import { monthAvailable, stageAvailable } from './availability';
 import { logEvent } from './lifecycle';
 
 const REFERENCE = /^finance-client-link:([0-9a-f-]{36})$/i;
@@ -24,6 +25,7 @@ export async function applyMpClientLinkPayment(payment: MpPayment): Promise<
       'select method, status, total_cents, mp_payment_id from public.finance_client_links where id = $1 for update', [linkId]);
     const link = found.rows[0];
     if (!link || link.method !== 'card') return { ignored: true, reason: 'link-nao-encontrado' };
+    if (link.mp_payment_id === paymentId && status === 'approved') return { ok: true, detail: 'pagamento-ja-confirmado' };
     if (link.mp_payment_id && link.mp_payment_id !== paymentId) {
       await logEvent(db, linkId, 'review', { reason: 'outro-pagamento-mp', paymentId });
       return { ignored: true, reason: 'outro-pagamento-ja-vinculado' };
@@ -36,11 +38,26 @@ export async function applyMpClientLinkPayment(payment: MpPayment): Promise<
       await logEvent(db, linkId, 'card_status', { status, paymentId });
       return { ignored: true, reason: `status-${status}` };
     }
-    if (link.mp_payment_id === paymentId) return { ok: true, detail: 'pagamento-ja-confirmado' };
+    // Link revogado: os itens podem estar em outra cobrança. Dinheiro recebido vai para revisão, sem baixa.
+    if (link.status !== 'open') {
+      await logEvent(db, linkId, 'review', { reason: 'pagamento-em-link-encerrado', paymentId, amountCents });
+      return { ignored: true, reason: 'link-encerrado' };
+    }
     // Juros do parcelamento são do cliente: o valor aprovado pode passar do total, nunca ficar abaixo.
     if (amountCents + 1 < Number(link.total_cents)) {
       await logEvent(db, linkId, 'review', { reason: 'valor-menor', paymentId, amountCents });
       return { ignored: true, reason: 'valor-divergente' };
+    }
+    // Todos os itens precisam estar livres; senão nada é baixado (evita receita em dobro).
+    const blocked = await db.query(
+      `select 1 from public.finance_client_link_items i
+         left join public.project_payments pp on pp.id = i.project_payment_id
+         left join public.subscription_payments sp on sp.id = i.subscription_payment_id
+        where i.link_id = $1 and not coalesce(case when i.project_payment_id is not null
+          then ${stageAvailable('$1', 'null')} else ${monthAvailable('$1', 'null')} end, false) limit 1`, [linkId]);
+    if (blocked.rows[0]) {
+      await logEvent(db, linkId, 'review', { reason: 'itens-ja-cobrados-por-outro-caminho', paymentId, amountCents });
+      return { ignored: true, reason: 'itens-indisponiveis' };
     }
     await db.query(
       `update public.project_payments pp set status = 'paid', billing_type = 'CREDIT_CARD',

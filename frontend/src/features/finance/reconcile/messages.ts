@@ -10,6 +10,7 @@ export const RECONCILE_ERRORS: Record<string, string> = {
   'projeto-ja-tem-pagamentos': 'Este projeto já tem etapas; concilie marcando a etapa paga.',
   'projeto-sem-cliente': 'O projeto precisa ter um cliente.',
   'ja-conciliado': 'Este pagamento já foi conciliado.',
+  'cobranca-em-link-do-cliente': 'Esta cobrança está num link de cobrança aberto. Revogue o link antes de conciliar por aqui.',
   'valor-maior-que-a-etapa': 'O valor pago não pode passar do valor da etapa.',
   'data-do-pagamento-anterior': 'Informe a data em que a diferença foi paga.',
   'saldo-ja-movimentado': 'O saldo criado nesta conciliação já foi cobrado ou conciliado com outro pagamento. Desfaça primeiro esse outro pagamento.',

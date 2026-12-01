@@ -122,7 +122,10 @@ export async function financePaymentLinkRoutes(app: FastifyInstance): Promise<vo
          union all
          select 1 from public.asaas_operations ao
           where ao.project_payment_id = $1 and ao.kind in ('create_project_charge','create_project_checkout')
-            and ao.status in ('pending','processing','uncertain') limit 1`, [row.id]);
+            and ao.status in ('pending','processing','uncertain')
+         union all
+         select 1 from public.finance_client_link_items li join public.finance_client_links cl on cl.id = li.link_id
+          where li.project_payment_id = $1 and cl.status = 'open' limit 1`, [row.id]);
       if (other.rows[0]) return 'already-issued' as const;
       const inserted = await client.query<{ id: string; token: string }>(
         `insert into public.finance_project_payment_links(project_payment_id, created_by)

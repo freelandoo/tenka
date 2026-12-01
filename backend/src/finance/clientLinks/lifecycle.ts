@@ -55,6 +55,9 @@ export async function createClientLink(db: Db, clientId: string, keys: string[],
       `insert into public.finance_client_link_items (link_id, project_id, project_payment_id, subscription_payment_id, description, amount_cents)
        values ($1, $2, $3, $4, $5, $6)`,
       [link.id, c.projectId, projectPaymentId, subscriptionPaymentId, `${c.projectName} · ${c.description}`, c.amountCents]);
+    // Link Tenka da etapa ainda sem escolha deixa de valer: só este link cobra o item.
+    if (projectPaymentId) await db.query(`update public.finance_project_payment_links set revoked_at = now()
+      where project_payment_id = $1 and revoked_at is null and method is null`, [projectPaymentId]);
   }
   await logEvent(db, link.id, 'created', { items: chosen.length, totalCents: total });
   return link;

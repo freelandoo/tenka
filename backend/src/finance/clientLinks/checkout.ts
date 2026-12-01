@@ -4,6 +4,7 @@ import { centsToReais, createPreference } from '../../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../../store/checkout';
 import { applyLinkContact, type contactInput } from '../clientContact';
 import { queueClientBillingBatchOperation } from '../queue';
+import { monthAvailable, stageAvailable } from './availability';
 import { logEvent, refreshClientLink } from './lifecycle';
 import { ClientLinkError, type Db, PAID_SUBSCRIPTION } from './model';
 import type { z } from 'zod';
@@ -28,10 +29,11 @@ async function linkItems(db: Db, linkId: string) {
     `select i.id, i.project_id, i.project_payment_id, i.subscription_payment_id, i.description, i.amount_cents,
             coalesce(case when i.project_payment_id is not null then pp.status = 'paid'
               else sp.status = any($2::text[]) end, false) as paid,
-            coalesce(case when i.project_payment_id is not null
-              then pp.status in ('pending','overdue') and pp.mp_payment_id is null
-              else sp.status in ('pending','overdue') and sp.mp_payment_id is null end, false) as payable
+            -- Mesma regra da lista: nada que outro caminho já esteja cobrando.
+            coalesce(case when i.project_payment_id is not null then ${stageAvailable('$1', 'l.billing_batch_id')}
+              else ${monthAvailable('$1', 'l.billing_batch_id')} end, false) as payable
        from public.finance_client_link_items i
+       join public.finance_client_links l on l.id = i.link_id
        left join public.project_payments pp on pp.id = i.project_payment_id
        left join public.subscription_payments sp on sp.id = i.subscription_payment_id
       where i.link_id = $1 order by i.description`, [linkId, PAID_SUBSCRIPTION]);
