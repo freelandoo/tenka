@@ -5,6 +5,7 @@ import {
   LayoutPanelLeft,
   LifeBuoy,
   MessageSquare,
+  UserRound,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -46,7 +47,7 @@ export function panelNavFor(role: PanelRole | null): PanelNavGroup[] {
           { to: '/painel/meus-projetos', label: 'Meus projetos', icon: FolderKanban },
           { to: '/painel/pedidos', label: 'Pedidos e assinaturas', icon: ShoppingBag },
           { to: '/painel/suporte', label: 'Suporte', icon: LifeBuoy },
-          { to: '/painel/configuracoes', label: 'Configurações', icon: Settings },
+          { to: '/painel/configuracoes', label: 'Meu perfil', icon: UserRound },
         ],
       },
     ];
@@ -59,7 +60,7 @@ export function panelNavFor(role: PanelRole | null): PanelNavGroup[] {
       ...(role === 'admin'
         ? [{ to: '/painel/atendimento', label: 'Atendimento', icon: MessageSquare }]
         : []),
-      { to: '/painel/configuracoes', label: 'Configurações', icon: Settings },
+      { to: '/painel/configuracoes', label: 'Meu perfil', icon: UserRound },
     ],
   };
 

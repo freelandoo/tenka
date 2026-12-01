@@ -152,6 +152,8 @@ export async function collectReminderSnapshot(
            join public.wa_instances i on i.id = c.instance_id
            where i.evolution_instance = $4 and not c.is_group and c.phone <> ''
              and m.wa_message_id is not null and m.error is null
+             and not exists (select 1 from public.personal_report_settings prs
+               where prs.phone = c.phone)
          ) select phone from first_messages
          where ordinal = 1 and direction = 'out' and media_type in ('text','audio')
            and (sent_at at time zone $2)::date = $1::date and sent_at <= $3::timestamptz

@@ -80,6 +80,7 @@ describe('prévia diária', () => {
         create table wa_messages (id int, conversation_id int, wa_message_id text,
           direction text, media_type text, sent_at timestamptz, created_at timestamptz, error text);
         create table wa_sales_calls (instance_id int, call_id text, phone text, started_at timestamptz);
+        create table personal_report_settings (phone text);
         insert into wa_instances values (1, 'tenka', '5511999999999');
         insert into wa_conversations values
           (1,1,'5511999990001',false),(2,1,'5511999990002',false),
@@ -104,6 +105,10 @@ describe('prévia diária', () => {
         .toEqual({ outgoing_calls_today: 2, first_contacts_today: 2 });
       expect(snapshot.sales?.calls).toEqual(['(11) 99999-0001 (2×)']);
       expect(snapshot.sales?.contacts).toEqual(['(11) 99999-0001', '(11) 99999-0003']);
+      await db.exec("insert into personal_report_settings values ('5511999990003')");
+      const withoutTeamNumber = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
+        '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
+      expect(withoutTeamNumber.sales?.contacts).toEqual(['(11) 99999-0001']);
     } finally {
       await db.close();
     }

@@ -33,6 +33,8 @@ import { reconciliationJob } from './finance/reconciliationJob';
 import { realtimeBus } from './realtime/bus';
 import { reminderRoutes } from './reminders/routes';
 import { reminderWorker } from './reminders/worker';
+import { personalReportRoutes } from './personalReports/routes';
+import { personalReportWorker } from './personalReports/worker';
 
 const app = Fastify({
   logger: { level: env.nodeEnv === 'production' ? 'info' : 'debug' },
@@ -60,6 +62,7 @@ async function main(): Promise<void> {
   await app.register(eventRoutes);
   await app.register(whatsappRoutes);
   await app.register(reminderRoutes);
+  await app.register(personalReportRoutes);
   await app.register(meetingRoutes);
   await app.register(financeRoutes);
   await app.register(financeLedgerRoutes);
@@ -107,6 +110,7 @@ async function main(): Promise<void> {
   const startBackgroundJobs = () => {
     financeWorker.start();
     reminderWorker.start((err) => app.log.error({ err }, 'Falha no worker de lembretes internos'));
+    personalReportWorker.start((err) => app.log.error({ err }, 'Falha no worker de resumos pessoais'));
     // Loja (Mercado Pago): independente do Asaas; só liga com o MP configurado.
     storeReconcileJob.start(app);
     reconciliationJob.start((err) => {
@@ -145,6 +149,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     await realtimeBus.stop().catch(() => {});
     financeWorker.stop();
     reminderWorker.stop();
+    personalReportWorker.stop();
     reconciliationJob.stop();
     storeReconcileJob.stop();
     await app.close().catch(() => {});

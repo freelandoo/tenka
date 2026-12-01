@@ -7,6 +7,7 @@ import { useToast } from '../../features/panel/ToastContext';
 import { changePassword } from '../../features/auth/authService';
 import { updateMyProfile } from '../../features/users/usersService';
 import { initials } from '../../features/panel/format';
+import { PersonalReportSettings } from '../../features/users/PersonalReportSettings';
 
 const nameSchema = z.object({
   name: z.string().trim().min(2, 'O nome precisa de pelo menos 2 caracteres.'),
@@ -24,10 +25,11 @@ const passwordSchema = z
   });
 type PasswordForm = z.infer<typeof passwordSchema>;
 
-/** Configurações da conta: nome de exibição e troca de senha. */
+/** Perfil próprio e preferências pessoais. */
 export default function SettingsPage() {
-  const { profile, session, refreshProfile } = useAuth();
+  const { profile, session, refreshProfile, isStaff } = useAuth();
   const { toast } = useToast();
+  const [tab, setTab] = useState<'profile' | 'reminders'>('profile');
   const [savingName, setSavingName] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
@@ -74,8 +76,17 @@ export default function SettingsPage() {
         <p className="panel-eyebrow" style={{ marginBottom: 10 }}>
           Conta
         </p>
-        <h1 style={{ fontSize: 24, fontWeight: 700 }}>Configurações</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 700 }}>Meu perfil</h1>
       </header>
+
+      {isStaff && <div className="view-tabs" role="tablist" aria-label="Meu perfil" style={{ marginBottom: 20 }}>
+        <button type="button" role="tab" id="personal-tab-profile" aria-controls="personal-panel-profile"
+          className="view-tab" aria-selected={tab === 'profile'} onClick={() => setTab('profile')}>Perfil</button>
+        <button type="button" role="tab" id="personal-tab-reminders" aria-controls="personal-panel-reminders"
+          className="view-tab" aria-selected={tab === 'reminders'} onClick={() => setTab('reminders')}>Lembretes</button>
+      </div>}
+
+      {(!isStaff || tab === 'profile') && <div id="personal-panel-profile" role={isStaff ? 'tabpanel' : undefined} aria-labelledby={isStaff ? 'personal-tab-profile' : undefined}>
 
       <section
         aria-labelledby="settings-profile"
@@ -171,6 +182,11 @@ export default function SettingsPage() {
           </div>
         </form>
       </section>
+      </div>}
+
+      {isStaff && tab === 'reminders' && <div id="personal-panel-reminders" role="tabpanel" aria-labelledby="personal-tab-reminders">
+        <PersonalReportSettings />
+      </div>}
     </div>
   );
 }

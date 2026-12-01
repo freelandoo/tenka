@@ -1,12 +1,13 @@
 /**
  * Saída de mensagem — o ÚNICO caminho do backend que fala com o WhatsApp.
  *
- * Dois consumidores compartilham este módulo:
+ * Consumidores compartilham este módulo:
  *   - a inbox de Atendimento (responder uma conversa aberta);
  *   - os botões da observação do post-it (Comunicação Interna / Aprovação /
  *     Reunião), que resolvem o destino a partir do projeto.
+ *   - resumos pessoais, com registro de envio próprio e fora da inbox.
  *
- * Toda saída passa por `deliver`, que grava a mensagem no histórico **mesmo
+ * Saídas da inbox e dos post-its passam por `deliver`, que grava a mensagem no histórico **mesmo
  * quando o envio falha** (com `error` preenchido). É a escolha do Coliseu e
  * vale aqui pelo mesmo motivo: perder o texto que a pessoa escreveu é pior que
  * mostrar uma bolha marcada como não entregue.
@@ -67,6 +68,12 @@ export async function requireConnectedInstance(): Promise<{
     throw new WhatsappUnavailable('WhatsApp desconectado — reconecte o número no painel.');
   }
   return { cfg, instance };
+}
+
+/** Avisos pessoais ficam no histórico próprio, fora da inbox de clientes. */
+export async function sendPersonalText(phone: string, body: string): Promise<void> {
+  const { cfg, instance } = await requireConnectedInstance();
+  await sendText(cfg, instance.evolution_instance, phone, body);
 }
 
 export interface DeliverInput {

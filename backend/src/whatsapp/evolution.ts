@@ -275,7 +275,7 @@ export async function logout(cfg: EvolutionConfig, name: string): Promise<void> 
 
 /**
  * Envia texto. Único ponto de saída de mensagem do sistema — sempre acionado
- * por um clique no painel, nunca pelo webhook.
+ * por uma ação no painel ou pelo agendador, nunca pelo webhook.
  *
  * `to` é o telefone da pessoa ou o JID do grupo (`120363…@g.us`) — a Evolution
  * aceita os dois no campo `number`, mas o JID de grupo tem que ir inteiro:

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, MoreVertical, Settings, X } from 'lucide-react';
+import { LogOut, Menu, MoreVertical, UserRound, X } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
 import { NotificationsProvider } from '../features/notifications/NotificationsContext';
 import { NotificationBell } from '../features/notifications/NotificationBell';
@@ -87,8 +87,8 @@ function AccountMenu() {
             className="panel-menu__item"
             onClick={() => setOpen(false)}
           >
-            <Settings size={16} aria-hidden="true" />
-            Configurações da conta
+            <UserRound size={16} aria-hidden="true" />
+            Meu perfil
           </Link>
           <button
             type="button"
