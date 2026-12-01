@@ -623,7 +623,9 @@ export interface ReconcileContext {
   projects: Array<{ id: string; name: string; archived: boolean; value_cents: number; without_stages: boolean;
     paid_cents: number; open_cents: number }>;
   openStages: Array<{ id: string; project_id: string; project_name: string; name: string;
-    amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
+    amount_cents: number; due_date: string | null; status: string; issued: boolean;
+    /** Etapa cancelada com outro Pix de mesmo valor nas pendências. */
+    matching_pix_date?: string | null }>;
   openMonths: Array<{ id: string; project_id: string; project_name: string; competence: string; item_name: string;
     amount_cents: number; due_date: string | null; status: string; issued: boolean }>;
   paidStages: Array<{ id: string; project_id: string; project_name: string; name: string;
@@ -652,3 +654,7 @@ export const fetchReconcileContext = (id: string, clientId: string) =>
   apiRequest<ReconcileContext>(`/finance/external-payments/${encodeURIComponent(id)}/context`, { query: { clientId } });
 export const reconcileExternalPayment = (id: string, clientId: string, lines: ReconcileLine[]) =>
   apiRequest(`/finance/external-payments/${encodeURIComponent(id)}/reconcile`, { method: 'POST', body: { clientId, lines } });
+
+/** Novo valor total do projeto sem mexer no que já foi pago ou emitido. */
+export const adjustProjectValue = (projectId: string, valueCents: number) =>
+  apiRequest<{ valueCents: number }>(`/projects/${projectId}/adjust-value`, { method: 'POST', body: { valueCents } });

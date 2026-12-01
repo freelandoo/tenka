@@ -1,3 +1,4 @@
+import { splitStageForPartialPayment } from '../planAdjustments';
 import { type Db, type LineOutcome, type ReconcileLine, ReconcileError } from './model';
 
 /** O que todo tratador de linha precisa saber sobre a conciliação em curso. */
@@ -44,11 +45,14 @@ const projectPayment: LineHandler = async (ctx, line) => {
   const target = found.rows[0];
   if (!target) throw new ReconcileError('cobranca-inexistente');
   const projectId = await ownProject(ctx, target.project_id);
-  sameAmount(target.amount_cents, line);
+  // Baixa existente comprova o valor inteiro; quitar pode ser parcial.
+  if (line.kind === 'existing') sameAmount(target.amount_cents, line);
+  else if (line.amountCents > Number(target.amount_cents)) throw new ReconcileError('valor-maior-que-a-etapa');
 
   if (line.kind === 'existing') {
     if (target.status !== 'paid' || target.provider) throw new ReconcileError('baixa-invalida');
   } else if (target.status === 'cancelled') {
+    await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId);
     // Cancelada no provedor e paga por fora: mesma baixa local do "marcar como
     // paga" de cobrança cancelada, com o Pix como comprovante.
     await ctx.db.query(`update public.project_payments
@@ -63,6 +67,8 @@ const projectPayment: LineHandler = async (ctx, line) => {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     // Cobrança emitida no provedor recebe baixa no fluxo próprio, senão ele segue cobrando.
     if (target.provider || target.chosen) throw new ReconcileError('cobranca-emitida');
+    // Pago em parte: a etapa fica com o valor pago e o saldo vira etapa nova em aberto.
+    await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId);
     await ctx.db.query(`update public.project_payments set status = 'paid', paid_at = $2::date::timestamptz,
         payment_date = $2::date, billing_type = 'PIX', external_receipt_pending_at = null where id = $1`,
     [line.projectPaymentId, ctx.paidOn]);

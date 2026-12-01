@@ -25,12 +25,17 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
          case when pp.status = 'cancelled' then false else
          (pp.asaas_payment_id is not null or pp.mp_payment_id is not null or exists (
            select 1 from public.finance_project_payment_links l where l.project_payment_id = pp.id
-              and l.revoked_at is null and l.method is not null)) end as issued
+              and l.revoked_at is null and l.method is not null)) end as issued,
+         -- Etapa cancelada com outro Pix de mesmo valor nas pendências: provavelmente é dele.
+         case when pp.status = 'cancelled' then (select min(coalesce(e.payment_date, e.due_date))::text
+           from public.asaas_external_payments e where e.kind = 'pix_direct' and e.resolution = 'pending'
+            and e.asaas_payment_id <> $3 and e.value_cents = pp.amount_cents
+            and abs(coalesce(e.payment_date, e.due_date) - coalesce(pp.due_date, e.payment_date)) <= 60) end as matching_pix_date
        from public.project_payments pp join public.projects p on p.id = pp.project_id
       where p.client_id = $1 and (pp.status in ('pending','overdue')
         or (pp.status = 'cancelled' and p.archived_at is null
             and ($2::date is null or coalesce(pp.due_date, pp.updated_at::date) >= $2::date - 180)))
-      order by pp.due_date nulls last`, [clientId, date]),
+      order by pp.due_date nulls last`, [clientId, date, paymentId]),
     db.query(`select sp.id, sp.project_id, p.name as project_name, sp.competence::text as competence,
          sp.amount_cents, sp.due_date::text as due_date, sp.status,
          coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') as item_name,

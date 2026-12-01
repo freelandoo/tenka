@@ -22,6 +22,10 @@ export interface Candidate {
   date: string | null;
   /** Motivo de não poder ser quitada aqui (cobrança emitida no provedor). */
   blocked?: string;
+  /** Etapa a quitar que aceita pagamento parcial (o saldo vira etapa nova). */
+  partialAllowed?: boolean;
+  /** Provavelmente paga por outro pagamento: não entra na sugestão automática. */
+  avoidSuggest?: boolean;
   line: ReconcileLine;
 }
 
@@ -38,8 +42,11 @@ export function buildCandidates(context: ReconcileContext): Candidate[] {
   const manual = (on: string | null) => `baixa manual em ${on ? formatDate(on) : '—'}`;
   return [
     ...context.openStages.map((r) => ({ key: `os:${r.id}`, projectId: r.project_id, kind: 'settled' as const, label: `${r.project_name} · ${r.name}`,
-      detail: r.status === 'cancelled' ? 'cancelada no Asaas: marcar como paga com este pagamento' : open(r.due_date),
+      detail: r.status !== 'cancelled' ? open(r.due_date) : r.matching_pix_date
+        ? `cancelada no Asaas · há um Pix de ${formatCurrencyFromCents(r.amount_cents)} em ${formatDate(r.matching_pix_date)} nas Pendências: provavelmente é dele`
+        : 'cancelada no Asaas: marcar como paga com este pagamento',
       amount: r.amount_cents, date: r.due_date, blocked: r.issued ? ISSUED : undefined,
+      partialAllowed: !r.issued, avoidSuggest: Boolean(r.matching_pix_date),
       line: { kind: 'settled' as const, projectPaymentId: r.id, amountCents: r.amount_cents } })),
     ...context.openMonths.map((r) => ({ key: `om:${r.id}`, projectId: r.project_id, kind: 'settled' as const,
       label: `${r.project_name} · ${r.item_name} ${r.competence.slice(0, 7)}`, detail: open(r.due_date),
@@ -72,7 +79,8 @@ export function suggest(candidates: Pick<Candidate, 'key' | 'amount' | 'blocked'
 
 /** Sugestão considera o que está em aberto e baixas manuais até 7 dias do pagamento. */
 export function suggestFor(candidates: Candidate[], paidOn: string | null, total: number): string[] {
-  return suggest(candidates.filter((c) => c.kind === 'settled' || daysApart(c.date, paidOn) <= 7), total);
+  return suggest(candidates.filter((c) => !c.avoidSuggest
+    && (c.kind === 'settled' || daysApart(c.date, paidOn) <= 7)), total);
 }
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto',

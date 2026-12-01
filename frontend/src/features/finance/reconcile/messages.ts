@@ -10,6 +10,7 @@ export const RECONCILE_ERRORS: Record<string, string> = {
   'projeto-ja-tem-pagamentos': 'Este projeto já tem etapas; concilie marcando a etapa paga.',
   'projeto-sem-cliente': 'O projeto precisa ter um cliente.',
   'ja-conciliado': 'Este pagamento já foi conciliado.',
+  'valor-maior-que-a-etapa': 'O valor pago não pode passar do valor da etapa.',
 };
 
 export const reconcileMessage = (error: unknown, fallback: string) =>

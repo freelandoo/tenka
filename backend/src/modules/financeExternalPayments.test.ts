@@ -28,6 +28,7 @@ vi.mock('../finance/asaas', () => ({
 
 import { financeExternalPaymentRoutes } from './financeExternalPayments';
 import { clientContactSuggestionRoutes } from './clientContactSuggestions';
+import { projectPlanAdjustmentRoutes } from './projectPlanAdjustments';
 import { recordExternalAsaasPayment } from '../finance/externalPayments';
 import { receiptTotals } from '../finance/receipts';
 import { closeResolvedOperations, upcomingDueDate } from '../finance/worker';
@@ -50,6 +51,7 @@ beforeAll(async () => {
   app.addHook('preHandler', async (req: FastifyRequest) => { req.userId = admin.rows[0]!.id; });
   await app.register(financeExternalPaymentRoutes);
   await app.register(clientContactSuggestionRoutes);
+  await app.register(projectPlanAdjustmentRoutes);
 }, 60_000);
 
 afterAll(async () => { await app.close(); await state.db.close(); });
@@ -292,5 +294,32 @@ describe('projeto criado com outro cliente (pessoa pagou, projeto é da empresa)
     expect(started.json()).toEqual({ paidCents: 6000, remainingCents: 34000 });
     const item = await state.db.query<{ client_id: string; resolution: string }>('select client_id, resolution from asaas_external_payments');
     expect(item.rows[0]).toEqual({ client_id: company.rows[0]!.id, resolution: 'linked' });
+  });
+});
+
+describe('pagamento parcial de etapa e ajuste do valor do projeto', () => {
+  it('quita parte da etapa, cria o saldo em aberto e depois ajusta o total sem tocar no pago', async () => {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents,financial_plan_status) values ('Site','2099-01-01',$1,30000,'active') returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status,payment_date)
+       values ($1,'Etapa 1',3000,'paid',1,'2026-11-09','local','2026-11-04'), ($1,'Etapa 2',27000,'pending',2,'2026-11-16','local',null)
+       returning id`, [projectId]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 250, paymentDate: '2026-11-18' }), 'RECEIVED');
+    const done = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile', payload: { clientId,
+      lines: [{ kind: 'settled', projectPaymentId: stages.rows[1]!.id, amountCents: 25000 }] } });
+    expect(done.statusCode, done.body).toBe(200);
+    const plan = async () => (await state.db.query<{ name: string; amount_cents: number; status: string }>(
+      `select name, amount_cents, status from project_payments where project_id = $1 order by position`, [projectId])).rows;
+    expect(await plan()).toEqual([{ name: 'Etapa 1', amount_cents: 3000, status: 'paid' },
+      { name: 'Etapa 2', amount_cents: 25000, status: 'paid' },
+      { name: 'Saldo de Etapa 2', amount_cents: 2000, status: 'pending' }]);
+
+    const lower = await app.inject({ method: 'POST', url: `/projects/${projectId}/adjust-value`, payload: { valueCents: 28000 } });
+    expect(lower.statusCode, lower.body).toBe(200);
+    expect((await plan()).map((r) => r.name)).toEqual(['Etapa 1', 'Etapa 2']);
+    const tooLow = await app.inject({ method: 'POST', url: `/projects/${projectId}/adjust-value`, payload: { valueCents: 20000 } });
+    expect(tooLow.json().error).toBe('abaixo-do-pago');
   });
 });

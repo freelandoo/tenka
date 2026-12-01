@@ -1,3 +1,4 @@
+import { AdjustProjectValue } from './AdjustProjectValue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Banknote, Check, ListPlus, Plus, Trash2, X } from 'lucide-react';
 import { PanelOverlay } from '../../panel/PanelOverlay';
@@ -441,6 +442,8 @@ export function ProjectPaymentPlanDrawer({
         <div className="finance-plan__buttons">
           <button type="button" className="panel-btn panel-btn--ghost" onClick={() => setRows((current) => [...current, emptyStage(current.length)])}><Plus size={14} /> Adicionar etapa</button>
           <button type="button" className="panel-btn panel-btn--ghost" disabled={summary.remaining <= 0 || rows.length >= MAX_INSTALLMENTS} onClick={() => setInstallmentOpen((open) => !open)}><ListPlus size={14} /> Parcelar restante ({formatCurrencyFromCents(Math.max(0, summary.remaining))})</button>
+          <AdjustProjectValue projectId={project.id} currentCents={project.value_cents}
+            onDone={() => { onSaved(); onClose(); }} />
         </div>
       </div>
 

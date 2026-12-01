@@ -43,7 +43,7 @@ export function ChargesStep({ r }: { r: ReconcileState }) {
         {project.value_cents > r.value ? ` + ${formatCurrencyFromCents(project.value_cents - r.value)} em aberto` : ''}</button>
     </div>}
     <CandidateSection title="Etapas a quitar com este pagamento" candidates={stages.filter((c) => c.kind === 'settled')}
-      selected={r.selected} onToggle={r.toggle} />
+      selected={r.selected} onToggle={r.toggle} amounts={r.amounts} onAmount={r.setAmount} />
     <CandidateSection title="Etapas já registradas como pagas (este pagamento vira o comprovante)"
       candidates={stages.filter((c) => c.kind === 'existing')} selected={r.selected} onToggle={r.toggle} />
     {!stages.length && !project?.without_stages && <p className="cart-panel__hint">Nenhuma etapa em aberto neste projeto.</p>}
@@ -100,7 +100,8 @@ export function ReviewStep({ r }: { r: ReconcileState }) {
     : e.type === 'service' ? `Serviço novo: ${e.name || 'sem nome'}` : `Avulso${e.note ? `: ${e.note}` : ''}`;
   return <div style={{ display: 'grid', gap: 10 }}>
     <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
-      {chosen.map((c) => <li key={c.key}>{c.label} · <strong>{formatCurrencyFromCents(c.amount)}</strong>
+      {chosen.map((c) => <li key={c.key}>{c.label} · <strong>{formatCurrencyFromCents(r.amounts[c.key] ?? c.amount)}</strong>
+        {r.amounts[c.key] ? <small> (saldo de {formatCurrencyFromCents(c.amount - r.amounts[c.key]!)} fica em aberto)</small> : null}
         <small style={{ color: 'var(--panel-text-dim)' }}> ({c.kind === 'existing' ? 'já registrada' : 'quitar'})</small></li>)}
       {r.extras.filter((e) => e.type !== 'other').map((e) => <li key={e.id}>{describe(e)} · <strong>{e.amount}</strong></li>)}
       {!chosen.length && !r.extras.length && <li>Nada marcado ainda.</li>}

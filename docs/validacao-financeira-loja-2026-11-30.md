@@ -533,3 +533,20 @@ Organização:
 | Orquestração | `.../externalPayments/reconcile.ts`, `startProject.ts` | transação, soma fechada, alocações, encerramento |
 | Rotas | `backend/src/modules/financeExternalPayments.ts`, `clientContactSuggestions.ts` | validação e delegação |
 | Tela | `frontend/src/features/finance/reconcile/` | `model.ts` (regras puras), `useReconcile.ts` (estado), componentes |
+
+## Pagamento parcial de etapa e ajuste do valor do projeto
+
+- Conciliação: ao quitar uma etapa, o operador informa quanto foi pago. Se
+  for menos, a etapa fica com o valor pago e nasce "Saldo de <etapa>" em
+  aberto, sem vencimento. O que já foi pago não muda.
+- "Alterar valor do projeto" (plano de pagamentos): etapas pagas e cobranças
+  emitidas no provedor ficam como estão; a diferença sai ou entra nas etapas
+  em aberto locais, da última para a primeira (zeradas são removidas; aumento
+  sem etapa aberta vira "Saldo"). Recusa valor abaixo do pago ou que exigiria
+  mexer em cobrança emitida. Descarta rascunho salvo do plano.
+  Código: `backend/src/finance/planAdjustments/` (conta pura em `adjustValue.ts`).
+- Etapa cancelada no Asaas com outro Pix de mesmo valor nas Pendências mostra
+  esse Pix e fica fora da sugestão automática, para cada pagamento comprovar
+  a etapa certa.
+- O editor do plano não conta etapa cancelada: entrada paga por fora só entra
+  no "restante a combinar" depois de conciliada.

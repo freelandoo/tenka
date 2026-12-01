@@ -21,6 +21,8 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
   const [step, setStep] = useState<ReconcileStep>('project');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [extras, setExtras] = useState<Extra[]>([]);
+  /** Valor pago informado para etapas quitadas em parte (chave da cobrança → centavos). */
+  const [amounts, setAmounts] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [prefilled, setPrefilled] = useState(false);
@@ -38,7 +40,8 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
   /** Competência do pagamento ("2026-11"): o mês de que estamos falando. */
   const month = (item.payment_date ?? context?.paymentDate ?? '').slice(0, 7);
 
-  const lines = [...candidates.filter((c) => selected.has(c.key)).map((c) => c.line), ...extras.map(extraToLine)];
+  const lines = [...candidates.filter((c) => selected.has(c.key))
+    .map((c) => (amounts[c.key] ? { ...c.line, amountCents: amounts[c.key]! } : c.line)), ...extras.map(extraToLine)];
   const total = lines.reduce((sum, line) => sum + line.amountCents, 0);
   const remaining = item.value_cents - total;
 
@@ -83,6 +86,13 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
       return next;
     }),
     addExtra: add,
+    amounts,
+    /** Quanto desta etapa este pagamento cobriu; o saldo vira etapa nova em aberto. */
+    setAmount: (key: string, cents: number | null) => setAmounts((current) => {
+      const next = { ...current };
+      if (cents) next[key] = cents; else delete next[key];
+      return next;
+    }),
     patchExtra: (id: number, change: Partial<Extra>) =>
       setExtras((current) => current.map((e) => (e.id === id ? { ...e, ...change } as Extra : e))),
     removeExtra: (id: number) => setExtras((current) => current.filter((e) => e.id !== id)),
