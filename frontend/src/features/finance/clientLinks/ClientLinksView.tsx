@@ -18,6 +18,8 @@ function eventLabel(event: finance.ClientLinkEvent): string {
       : `Escolheu ${detail.method === 'pix' ? 'Pix' : 'cartão'}`;
     case 'installment_pix_ready': return `Pix gerado: ${String(detail.description)}`;
     case 'installment_paid': return `Pago: ${String(detail.description)}`;
+    case 'recurring_link': return 'Cliente abriu a escolha da mensalidade dos próximos meses';
+    case 'service_pix': return `Serviço com Pix a cada vencimento: ${String(detail.name)}`;
     case 'pix_ready': return 'Pix gerado no Asaas';
     case 'paid': return `Pago${detail.method === 'card' && detail.installments ? ` no cartão em ${detail.installments}x` : ''}`;
     case 'revoked': return 'Revogado';

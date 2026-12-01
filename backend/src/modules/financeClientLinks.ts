@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
 import { getPool, withActor } from '../db/pool';
 import { hasAsaas } from '../env';
+import { asaas } from '../finance/asaas';
 import { contactInput } from '../finance/clientContact';
 import {
   chooseClientLinkMethod, ClientLinkError, createClientLink, createClientLinkCheckout, createLinkBody,
+  enableServicePixEachDue, startMonthlyRecurrence,
   INSTALLMENT_DAYS, installmentSchedule, todayInSaoPaulo,
   listCandidates, publicClientLink, refreshClientLink, revokeClientLink,
 } from '../finance/clientLinks';
@@ -72,6 +74,35 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
     if (!link) return reply.code(404).send({ error: 'link-invalido' });
     reply.header('Cache-Control', 'no-store');
     return link;
+  });
+
+  /** Próximos meses da mensalidade: abre o link da mensalidade (Pix todo mês ou cartão automático). */
+  app.post('/finance/client-links/:token/recurring', async (req, reply) => {
+    const parsed = token.safeParse((req.params as { token: string }).token);
+    const body = z.object({ subscriptionId: uuid }).safeParse(req.body);
+    if (!parsed.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const project = await getPool().query<{ project_id: string }>(
+      'select project_id from public.project_subscriptions where id = $1', [body.data.subscriptionId]);
+    // Assinatura antiga criada direto no Asaas cobraria em paralelo: a equipe resolve antes.
+    if (hasAsaas && project.rows[0]) {
+      const provider = await asaas.findSubscription(`project-subscription:${project.rows[0].project_id}`).catch(() => undefined);
+      if (provider !== null) return reply.code(409).send({ error: 'mensalidade-revisao' });
+    }
+    try {
+      const url = await withActor(null, (db) => startMonthlyRecurrence(db, parsed.data, body.data.subscriptionId));
+      return { url };
+    } catch (error) { return fail(reply, error); }
+  });
+
+  /** Próximos períodos do serviço recorrente: Pix gerado pelo Asaas a cada vencimento. */
+  app.post('/finance/client-links/:token/service-pix', async (req, reply) => {
+    const parsed = token.safeParse((req.params as { token: string }).token);
+    const body = z.object({ serviceId: uuid }).safeParse(req.body);
+    if (!parsed.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    try {
+      await withActor(null, (db) => enableServicePixEachDue(db, parsed.data, body.data.serviceId));
+      return { enabled: true };
+    } catch (error) { return fail(reply, error); }
   });
 
   /** Prévia do calendário do Pix parcelado (mesma regra usada ao confirmar). */

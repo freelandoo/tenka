@@ -7,6 +7,7 @@ import { asaas, AsaasError } from '../finance/asaas';
 import { followingMonthlyDueDate, nextMonthlyDueDate } from '../finance/dueDate';
 import { centsToReais, createPreapproval, mpConfig } from '../payments/mercadopago';
 import { notificationUrl, SITE_URL } from '../store/checkout';
+import { createMonthlyTenkaLink } from '../finance/monthlyLinks';
 import { applyLinkContact, contactInput } from '../finance/clientContact';
 
 const uuid = z.string().uuid();
@@ -75,71 +76,7 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
         return reply.code(502).send({ error: 'assinatura-asaas-nao-verificada' });
       }
     }
-    const result = await withActor(req.userId!, async (db) => {
-      const found = await db.query<{
-        id: string; service_name: string; amount_cents: number; due_day: number;
-        next_due_date: string; frequency: string;
-        first_due_date: string | null; status: string; asaas_subscription_id: string | null;
-        hosting_status: string; finalized_at: string | null; client_id: string | null;
-        archived_at: string | null; archive_requested_at: string | null;
-      }>(`select ps.id, ps.service_name, ps.amount_cents, ps.due_day, ps.frequency,
-          ps.next_due_date::text, ps.first_due_date::text, ps.status,
-          ps.asaas_subscription_id, ps.hosting_status, p.finalized_at,
-          p.client_id, p.archived_at, p.archive_requested_at
-        from public.projects p join public.project_subscriptions ps on ps.project_id = p.id
-        where p.id = $1 for update of p, ps`, [id.data]);
-      const row = found.rows[0];
-      if (!row) return 'missing' as const;
-      if (!row.client_id) return 'client' as const;
-      if (row.frequency !== 'monthly') return 'frequency' as const;
-      if (!row.service_name.trim()) return 'description' as const;
-      if (!row.finalized_at && row.hosting_status !== 'legacy') return 'delivery' as const;
-      if (row.archived_at || row.archive_requested_at || row.asaas_subscription_id
-        || !['inactive', 'draft'].includes(row.status)) return 'unavailable' as const;
-      const storeContract = await db.query<{ project_id: string | null }>(
-        `select sc.project_id from public.store_charges sc
-           join public.store_orders o on o.id = sc.order_id
-          where sc.kind = 'subscription' and sc.status = 'paid'
-            and coalesce(sc.subscription_status, '') <> 'cancelled'
-            and (sc.project_id = $1 or (sc.project_id is null and
-              coalesce(o.client_id, (select id from public.clients buyer
-                where lower(buyer.email) = lower(o.customer_email)
-                  and buyer.archived_at is null)) = $2))
-          limit 1`, [id.data, row.client_id]);
-      if (storeContract.rows[0]) return storeContract.rows[0].project_id
-        ? 'store-contract' as const : 'store-unlinked' as const;
-      const existing = await db.query<{ token: string }>(
-        'select token from public.finance_subscription_links where subscription_id = $1 and revoked_at is null',
-        [row.id]);
-      if (existing.rows[0]) return existing.rows[0];
-      let due = row.first_due_date ?? row.next_due_date;
-      const today = await db.query<{ today: string }>(
-        "select timezone('America/Sao_Paulo',now())::date::text as today");
-      if (due < today.rows[0]!.today) {
-        due = nextMonthlyDueDate(row.due_day);
-        await db.query(
-          `update public.project_subscriptions set first_due_date = $2::date,
-              next_due_date = $2::date where id = $1`, [row.id, due]);
-      }
-      // Um link não pode se sobrepor a fatura, lote ou Checkout existente.
-      const issued = await db.query(
-        `select 1 from public.subscription_payments sp
-          where sp.project_id = $1 and sp.client_service_id is null
-            and sp.competence = date_trunc('month',$2::date)::date
-            and sp.status <> 'cancelled'
-         union all select 1 from public.asaas_checkout_sessions cs
-          where cs.subscription_id = $3 and cs.status in ('queued','active','uncertain','paid')
-         union all select 1 from public.asaas_operations ao
-          where ao.subscription_id = $3 and ao.status in ('pending','processing','uncertain')
-         limit 1`, [id.data, due, row.id]);
-      if (issued.rows[0]) return 'already-issued' as const;
-      const inserted = await db.query<{ token: string }>(
-        `insert into public.finance_subscription_links
-          (subscription_id, description, amount_cents, first_due_date, created_by)
-         values ($1,$2,$3,$4::date,$5) returning token`,
-        [row.id, row.service_name.trim(), row.amount_cents, due, req.userId]);
-      return inserted.rows[0]!;
-    });
+    const result = await withActor(req.userId!, (db) => createMonthlyTenkaLink(db, id.data, req.userId ?? null));
     if (typeof result === 'string') {
       const errors: Record<string, string> = {
         missing: 'assinatura-inexistente', client: 'cliente-obrigatorio',
@@ -253,7 +190,7 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
             `update public.finance_subscription_links set checkout_state = 'ready', checkout_url = $2 where id = $1`,
             [selected.id, payment.invoiceUrl]);
           await db.query(
-            `update public.project_subscriptions set app_managed = true, status = 'active',
+            `update public.project_subscriptions set app_managed = true, status = 'active', tracking_only = false,
                 billing_type = 'PIX', started_at = coalesce(started_at, now()),
                 first_due_date = $2::date, next_due_date = $3::date,
                 hosting_status = case when hosting_status = 'legacy' then hosting_status else 'active' end
@@ -283,7 +220,7 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
               checkout_url = $2, mp_preapproval_id = $3 where id = $1`,
           [selected.id, pre.init_point, pre.id]);
         await db.query(
-          `update public.project_subscriptions set app_managed = false,
+          `update public.project_subscriptions set app_managed = false, tracking_only = false,
               billing_type = 'CREDIT_CARD',
               status = case when status = 'active' then status else 'pending_activation' end,
               hosting_status = case when hosting_status in ('legacy','authorized','active')

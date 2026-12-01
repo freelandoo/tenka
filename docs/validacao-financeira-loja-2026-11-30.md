@@ -634,3 +634,20 @@ Fase 1 (no ar):
   revogado antes disso, as parcelas continuam no projeto (o acordo vale).
 - Código: `backend/src/finance/clientLinks/installments.ts` (calendário puro
   testado), migração 0068.
+
+## Link de cobrança do cliente — fase 3 (próximos meses)
+
+- Depois que o link é pago, a página do cliente mostra "Próximos meses":
+  - **Mensalidade** "só acompanhamento": botão que abre o link da mensalidade
+    já existente (`/mensalidade/<token>`), onde o cliente escolhe **Pix todo
+    mês** (Asaas, pelo agendador) ou **cartão com cobrança automática**
+    (assinatura no Mercado Pago). O link começa na competência seguinte à
+    última lançada. Ao escolher, a mensalidade deixa de ser só acompanhamento.
+    Se houver assinatura antiga direto no Asaas, pede revisão da equipe.
+  - **Serviço recorrente** (ex.: domínio anual): "Receber o Pix a cada
+    vencimento" liga a cobrança do Asaas no vencimento (sai de só
+    acompanhamento, cobrança Pix). Cartão automático para serviço não existe
+    na Tenka e ficou fora.
+- A criação do link de mensalidade virou função compartilhada
+  (`backend/src/finance/monthlyLinks.ts`), usada pelo projeto e pelo link do
+  cliente. Linha do tempo registra as escolhas.

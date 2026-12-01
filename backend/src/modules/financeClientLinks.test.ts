@@ -19,6 +19,7 @@ vi.mock('../db/pool', () => {
 vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
 vi.mock('../env', () => ({ hasAsaas: true }));
 vi.mock('../finance/worker', () => ({ financeWorker: { kick: vi.fn() } }));
+vi.mock('../finance/asaas', () => ({ asaas: { findSubscription: vi.fn(async () => null) } }));
 vi.mock('../payments/mercadopago', async () => {
   const actual = await vi.importActual<typeof import('../payments/mercadopago')>('../payments/mercadopago');
   return { ...actual, createPreference: state.createPreference, mpConfig: () => ({ accessToken: 'TEST' }) };
@@ -205,5 +206,39 @@ describe('link de cobrança do cliente', () => {
     const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
       payload: { method: 'pix', installments: 2, day: 10 } });
     expect(chosen.json().error).toBe('parcelamento-so-de-etapas-do-mesmo-projeto');
+  });
+
+  it('depois de pago: mensalidade abre o link do mês seguinte e serviço passa a ter Pix a cada vencimento', async () => {
+    await state.db.query(`update projects set finalized_at = now() where id = $1`, [projectId]);
+    const service = await state.db.query<{ id: string }>(
+      `insert into client_services (project_id, name, amount_cents, frequency, billing_type, due_day, next_due_date, status, tracking_only)
+       values ($1, 'Domínio', 8000, 'annual', 'UNDEFINED', 10, current_date, 'active', true) returning id`, [projectId]);
+    const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
+      .map((c: { key: string }) => c.key);
+    const monthKey = keys.find((k) => k.startsWith('sub:'))!;
+    const created = await create([monthKey, keys.find((k) => k.startsWith('svc:'))!]);
+    const token = tokenOf(created.json().url);
+    expect((await app.inject({ method: 'POST', url: `/finance/client-links/${token}/recurring`,
+      payload: { subscriptionId } })).json().error).toBe('opcao-indisponivel');
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    await applyMpClientLinkPayment({ id: `mp-${created.json().id}`, status: 'approved', transaction_amount: 180,
+      external_reference: `finance-client-link:${created.json().id}` } as never);
+    const paid = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    expect(paid.recurring.monthly).toMatchObject([{ subscriptionId, state: 'tracking' }]);
+    expect(paid.recurring.services).toMatchObject([{ serviceId: service.rows[0]!.id, pixEachDue: false }]);
+    const recurring = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/recurring`, payload: { subscriptionId } });
+    expect(recurring.statusCode, recurring.body).toBe(200);
+    expect(recurring.json().url).toMatch(/\/mensalidade\/[0-9a-f]{48}$/);
+    const monthlyLink = await state.db.query<{ first_due_date: string }>(
+      'select first_due_date::text from finance_subscription_links where subscription_id = $1 and revoked_at is null', [subscriptionId]);
+    // Começa no mês seguinte ao que o link pagou.
+    const [year, month] = monthKey.split(':')[2]!.split('-').map(Number) as [number, number];
+    expect(monthlyLink.rows[0]!.first_due_date.slice(0, 7)).toBe(new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7));
+    const pix = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/service-pix`,
+      payload: { serviceId: service.rows[0]!.id } });
+    expect(pix.statusCode, pix.body).toBe(200);
+    const svc = await state.db.query<{ tracking_only: boolean; billing_type: string }>(
+      'select tracking_only, billing_type from client_services where id = $1', [service.rows[0]!.id]);
+    expect(svc.rows[0]).toEqual({ tracking_only: false, billing_type: 'PIX' });
   });
 });

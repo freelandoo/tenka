@@ -43,4 +43,19 @@ describe('página do link de cobrança do cliente', () => {
     expect(screen.getByRole('button', { name: /Copiar código Pix/ })).toBeInTheDocument();
     expect(screen.getByText(/Pix disponível a partir de 03\/01\/2027/)).toBeInTheDocument();
   });
+
+  it('depois de pago oferece os próximos meses e liga o Pix do serviço a cada vencimento', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+      ...link, status: 'paid', method: 'card', recurring: {
+        monthly: [{ subscriptionId: 's1', description: 'Hidrovap · Hospedagem', amountCents: 10000, state: 'tracking', url: null }],
+        services: [{ serviceId: 'd1', name: 'Domínio', frequency: 'annual', amountCents: 8000, nextDue: '2027-11-18', pixEachDue: false }],
+      } })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('Próximos meses')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Escolher Pix todo mês ou cartão automático' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Receber o Pix a cada vencimento' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/finance/client-links/abc/service-pix'),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ serviceId: 'd1' }) })));
+  });
 });

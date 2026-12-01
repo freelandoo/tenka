@@ -28,6 +28,13 @@ interface ClientLink {
   schedule?: Array<{ description: string; dueDate: string | null; amountCents: number; paid: boolean;
     pix: Pix | null; pixFrom: string | null }> | null;
   plan?: { installments: number; day: number } | null;
+  /** Depois de pago: como seguem a mensalidade e os serviços nos próximos meses. */
+  recurring?: {
+    monthly: Array<{ subscriptionId: string; description: string; amountCents: number;
+      state: 'tracking' | 'link' | 'chosen' | 'managed'; url: string | null }>;
+    services: Array<{ serviceId: string; name: string; frequency: string; amountCents: number;
+      nextDue: string; pixEachDue: boolean }>;
+  } | null;
 }
 
 const MESSAGES: Record<string, string> = {
@@ -39,6 +46,8 @@ const MESSAGES: Record<string, string> = {
   'checkout-incerto-revisao-necessaria': 'Estamos conferindo este pagamento. Fale com a equipe TENKA antes de tentar novamente.',
   'metodo-invalido': 'Confira o e-mail e o CPF/CNPJ informados.',
   'parcelas-invalidas': 'Escolha um número de parcelas dentro do limite.',
+  'mensalidade-revisao': 'A equipe TENKA precisa revisar sua mensalidade antes. Fale com a gente.',
+  'opcao-indisponivel': 'Esta opção não está disponível para este link.',
 };
 
 const date = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
@@ -63,6 +72,42 @@ function PixActions({ pix }: { pix: Pix }) {
     }}>{copied ? 'Código Pix copiado' : 'Copiar código Pix (copia e cola)'}</button>}
     {pix.paymentUrl && <a className="tf-btn" href={pix.paymentUrl} target="_blank" rel="noreferrer">Ver QR Code</a>}
   </span>;
+}
+
+const FREQUENCY: Record<string, string> = { monthly: 'mês', quarterly: 'trimestre', semiannual: 'semestre', annual: 'ano' };
+
+/** Depois de pagar: escolher como seguem a mensalidade e os serviços nos próximos meses. */
+function NextMonths({ token, recurring, onChanged, onError }: {
+  token: string; recurring: NonNullable<ClientLink['recurring']>; onChanged(): void; onError(message: string): void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const act = async (path: string, body: Record<string, string>, then?: (data: { url?: string }) => void) => {
+    setBusy(true);
+    try {
+      const data = await call<{ url?: string }>(`${encodeURIComponent(token)}/${path}`, { method: 'POST', body: JSON.stringify(body) });
+      then?.(data);
+      onChanged();
+    } catch (caught) { onError(caught instanceof Error ? caught.message : 'Não foi possível concluir.'); }
+    finally { setBusy(false); }
+  };
+  return <div className="lj-order__charges" style={{ padding: 24, display: 'grid', gap: 14, marginTop: 24 }}>
+    <strong>Próximos meses</strong>
+    {recurring.monthly.map((m) => <div key={m.subscriptionId} style={{ display: 'grid', gap: 8 }}>
+      <span>{m.description} · R$ {formatCents(m.amountCents)} por mês</span>
+      {m.state === 'chosen' || m.state === 'managed' ? <small>Forma de pagamento já definida.</small>
+        : m.url ? <a className="tf-btn" href={m.url}>Escolher Pix todo mês ou cartão automático</a>
+          : <button className="tf-btn" type="button" disabled={busy}
+            onClick={() => void act('recurring', { subscriptionId: m.subscriptionId }, (data) => {
+              if (data.url) window.location.assign(data.url);
+            })}>Escolher Pix todo mês ou cartão automático</button>}
+    </div>)}
+    {recurring.services.map((s) => <div key={s.serviceId} style={{ display: 'grid', gap: 8 }}>
+      <span>{s.name} · R$ {formatCents(s.amountCents)} por {FREQUENCY[s.frequency] ?? s.frequency} · próximo em {date(s.nextDue)}</span>
+      {s.pixEachDue ? <small>Você vai receber o Pix a cada vencimento.</small>
+        : <button className="tf-btn" type="button" disabled={busy}
+          onClick={() => void act('service-pix', { serviceId: s.serviceId })}>Receber o Pix a cada vencimento</button>}
+    </div>)}
+  </div>;
 }
 
 export default function ClientLinkPaymentPage() {
@@ -138,6 +183,9 @@ export default function ClientLinkPaymentPage() {
             <strong>Total</strong><strong>R$ {formatCents(link.totalCents)}</strong>
           </div>
         </div>}
+
+        {link.status === 'paid' && link.recurring && (link.recurring.monthly.length > 0 || link.recurring.services.length > 0)
+          && <NextMonths token={token} recurring={link.recurring} onChanged={() => void refresh()} onError={setError} />}
 
         {link.status === 'paid' ? <p role="status">Recebemos a confirmação do pagamento. Obrigado!</p>
           : link.status === 'revoked' ? <p role="status">Este link não está mais disponível. Fale com a equipe TENKA.</p>

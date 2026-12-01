@@ -7,6 +7,7 @@ import { queueClientBillingBatchOperation } from '../queue';
 import { monthAvailable, stageAvailable } from './availability';
 import { chooseInstallments, INSTALLMENT_DAYS, ISSUE_DAYS_BEFORE } from './installments';
 import { logEvent, refreshClientLink } from './lifecycle';
+import { recurringOptions } from './recurring';
 import { ClientLinkError, type Db, PAID_SUBSCRIPTION } from './model';
 import type { z } from 'zod';
 
@@ -79,6 +80,8 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
       pixFrom: i.due_date ? new Date(Date.parse(i.due_date) - ISSUE_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10) : null,
     })) : null,
     plan: fresh.installments ? { installments: fresh.installments, day: fresh.installment_day } : null,
+    /** Depois de pago: como seguem a mensalidade e os serviços do link nos próximos meses. */
+    recurring: fresh.status === 'paid' ? await recurringOptions(db, fresh.id) : null,
     missing: [...(fresh.client_email?.trim() ? [] : ['email']),
       ...((fresh.cpf_cnpj ?? '').replace(/\D/g, '') ? [] : ['document'])],
   };
