@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { formatCurrencyFromCents, formatDate } from '../../panel/format';
 import { CandidateSection } from './CandidateSection';
 import { ExtraLineEditor } from './ExtraLineEditor';
@@ -58,7 +59,11 @@ export function RecurringStep({ r }: { r: ReconcileState }) {
   const monthExtra = r.extras.find((e) => e.type === 'month' && e.competence === r.month);
   const monthRegistered = months.some((c) => c.label.endsWith(r.month));
   const services = context.services.filter((s) => s.project_id === r.projectId);
-  const editors = (type: 'month' | 'service') => r.extras.filter((e) => e.type === type).map((extra) =>
+  // A mensalidade do mês marcada aparece numa linha só; os campos só abrem
+  // para ajustar valor/mês ou para lançar outro mês.
+  const [editingMonth, setEditingMonth] = useState(false);
+  const editors = (type: 'month' | 'service') => r.extras.filter((e) => e.type === type
+    && !(e.id === monthExtra?.id && !editingMonth)).map((extra) =>
     <ExtraLineEditor key={extra.id} extra={extra} context={context} projects={r.project ? [r.project] : []}
       onChange={(change) => r.patchExtra(extra.id, change)} onRemove={() => r.removeExtra(extra.id)} />);
 
@@ -73,11 +78,16 @@ export function RecurringStep({ r }: { r: ReconcileState }) {
           else if (monthExtra) r.removeExtra(monthExtra.id);
         }} />
         <span>Este pagamento inclui a mensalidade de <strong>{monthLabel(r.month)}</strong>
-          {' '}({formatCurrencyFromCents(subscription.amount_cents)}{subscription.service_name ? ` · ${subscription.service_name}` : ''})</span>
+          {' '}· {monthExtra ? monthExtra.amount : formatCurrencyFromCents(subscription.amount_cents)}
+          {subscription.service_name ? ` · ${subscription.service_name}` : ''}</span>
       </label>
-      <small style={{ color: 'var(--panel-text-dim)' }}>Mudou o valor? Ajuste abaixo e marque para passar a valer daqui pra frente.</small>
+      {monthExtra && !editingMonth && <button type="button" className="panel-link" style={{ justifySelf: 'start' }}
+        onClick={() => setEditingMonth(true)}>ajustar valor ou mês</button>}
     </div>}
     {editors('month')}
+    {subscription && !monthExtra && <div><button type="button" className="panel-link"
+      onClick={() => { setEditingMonth(true); r.addExtra('month', { subscriptionId: subscription.id,
+        amount: formatCurrencyFromCents(subscription.amount_cents) }); }}>lançar mensalidade de outro mês</button></div>}
 
     <fieldset style={{ display: 'grid', gap: 6, border: 0, padding: 0 }}>
       <legend style={{ fontWeight: 600, marginBottom: 4 }}>Serviços recorrentes</legend>

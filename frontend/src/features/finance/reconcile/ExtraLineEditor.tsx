@@ -49,14 +49,14 @@ function MonthFields({ extra, context, onChange, amount }: {
   const subscription = context.subscriptions.find((s) => s.id === extra.subscriptionId);
   const changed = subscription && (parseCurrencyToCents(extra.amount) ?? 0) !== subscription.amount_cents;
   return <>
-    <label className="panel-field">Mensalidade
+    {context.subscriptions.length > 1 && <label className="panel-field">Mensalidade
       <select className="panel-select" value={extra.subscriptionId} onChange={(ev) => {
         const next = context.subscriptions.find((s) => s.id === ev.target.value);
         onChange({ subscriptionId: ev.target.value, projectId: next?.project_id ?? '', description: next?.service_name ?? '' });
       }}>
         {context.subscriptions.map((s) => <option key={s.id} value={s.id}>
           {s.project_name} · {formatCurrencyFromCents(s.amount_cents)}/mês</option>)}
-      </select></label>
+      </select></label>}
     <label className="panel-field">Competência
       <input className="panel-input" type="month" value={extra.competence} onChange={(ev) => onChange({ competence: ev.target.value })} /></label>
     {amount}
