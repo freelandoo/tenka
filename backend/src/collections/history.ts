@@ -26,6 +26,8 @@ export interface HistoryDue {
   paid: boolean;
   items: Array<{ description: string; amountCents: number; paid: boolean }>;
   sends: HistorySend[];
+  /** Notas fiscais enviadas junto, com a etapa da régua em que foram. */
+  invoices: Array<{ id: string; stage: string; number: string; fileName: string; createdAt: string }>;
 }
 
 export interface CollectionHistory {
@@ -41,7 +43,7 @@ export async function collectionHistory(db: Db, clientId: string): Promise<Colle
   if (!client.rows[0]) return null;
   await confirmCollectionsSent(db, [clientId]);
 
-  const [contacts, items] = await Promise.all([
+  const [contacts, items, invoices] = await Promise.all([
     db.query<{ due_date: string; stage: string; sent_via: 'whatsapp' | 'manual'; sent_at: string | null; opened_at: string | null }>(
       `select due_date::text as due_date, stage, sent_via, sent_at::text as sent_at, opened_at::text as opened_at
          from public.collection_contacts
@@ -59,13 +61,16 @@ export async function collectionHistory(db: Db, clientId: string): Promise<Colle
          left join public.client_services cs on cs.id = sp.client_service_id
          left join public.project_subscriptions ps on ps.id = sp.subscription_id
         where p.client_id = $1 and sp.due_date is not null and sp.status <> 'cancelled'`, [clientId]),
+    db.query<{ id: string; due_date: string; stage: string; number: string; file_name: string; created_at: string }>(
+      `select id, due_date::text as due_date, stage, number, file_name, created_at::text as created_at
+         from public.billing_invoices where client_id = $1 order by created_at`, [clientId]),
   ]);
 
   const byDue = new Map<string, HistoryDue>();
   const dueOf = (dueDate: string) => {
     let due = byDue.get(dueDate);
     if (!due) {
-      due = { dueDate, totalCents: 0, paidCents: 0, paid: false, items: [], sends: [] };
+      due = { dueDate, totalCents: 0, paidCents: 0, paid: false, items: [], sends: [], invoices: [] };
       byDue.set(dueDate, due);
     }
     return due;
@@ -74,6 +79,11 @@ export async function collectionHistory(db: Db, clientId: string): Promise<Colle
     const due = dueOf(row.due_date);
     due.sends.push({ order: due.sends.length + 1, stage: row.stage,
       via: row.sent_at ? row.sent_via : null, sentAt: row.sent_at, openedAt: row.sent_at ? null : row.opened_at });
+  }
+  // Nota sem envio registrado também abre o vencimento: foi anexada à cobrança.
+  for (const row of invoices.rows) {
+    dueOf(row.due_date).invoices.push({ id: row.id, stage: row.stage, number: row.number,
+      fileName: row.file_name, createdAt: row.created_at });
   }
   // Só vencimentos que já tiveram cobrança: o histórico é de contatos, não do financeiro inteiro.
   for (const row of items.rows) {

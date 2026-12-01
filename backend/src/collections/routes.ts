@@ -10,6 +10,10 @@ import { collectionHistory } from './history';
 const today = async () =>
   (await getPool().query<{ today: string }>("select timezone('America/Sao_Paulo', now())::date::text as today")).rows[0]!.today;
 
+/** PDF de até 5 MB vira ~6,7 MB em base64. */
+const INVOICE_MAX_BYTES = 5 * 1024 * 1024;
+const INVOICE_BODY_LIMIT = 8 * 1024 * 1024;
+
 const sentBody = z.object({
   clientId: z.string().uuid(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -19,6 +23,48 @@ const sentBody = z.object({
 /** Atendimento → Cobranças: lista da régua, marcar enviado e gerar link. */
 export async function collectionRoutes(app: FastifyInstance): Promise<void> {
   app.get('/admin/collections', adminOnly, async () => ({ items: await listCollections(getPool(), await today()) }));
+
+  /**
+   * Nota fiscal enviada junto da cobrança: só PDF, até 5 MB, em base64 no JSON
+   * (mesmo padrão das miniaturas da loja). Fica no histórico do cliente.
+   */
+  app.post('/admin/collections/invoices', { ...adminOnly, bodyLimit: INVOICE_BODY_LIMIT }, async (req, reply) => {
+    const body = sentBody.extend({
+      number: z.string().trim().max(60).default(''),
+      fileName: z.string().trim().min(1).max(200),
+      contentBase64: z.string().min(1),
+    }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const content = Buffer.from(body.data.contentBase64, 'base64');
+    if (!content.length || content.length > INVOICE_MAX_BYTES) return reply.code(413).send({ error: 'arquivo-grande' });
+    if (content.subarray(0, 5).toString('latin1') !== '%PDF-') return reply.code(400).send({ error: 'nao-e-pdf' });
+    const { rows } = await getPool().query<{ id: string }>(
+      `insert into public.billing_invoices (client_id, due_date, stage, number, file_name, size_bytes, content, created_by)
+       select $1, $2, $3, $4, $5, $6, $7, $8 where exists (select 1 from public.clients where id = $1)
+       returning id`,
+      [body.data.clientId, body.data.dueDate, body.data.stage, body.data.number, body.data.fileName,
+        content.length, content, req.userId ?? null]);
+    if (!rows[0]) return reply.code(404).send({ error: 'cliente-inexistente' });
+    return { id: rows[0].id };
+  });
+
+  app.get('/admin/collections/invoices/:id', adminOnly, async (req, reply) => {
+    const id = z.string().uuid().safeParse((req.params as { id: string }).id);
+    if (!id.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const { rows } = await getPool().query<{ file_name: string; content: Buffer }>(
+      'select file_name, content from public.billing_invoices where id = $1', [id.data]);
+    if (!rows[0]) return reply.code(404).send({ error: 'nota-inexistente' });
+    return { fileName: rows[0].file_name, contentBase64: Buffer.from(rows[0].content).toString('base64') };
+  });
+
+  /** "Este cliente exige nota fiscal": destaca a nota nas cobranças dele. */
+  app.put('/admin/collections/:clientId/requires-invoice', adminOnly, async (req, reply) => {
+    const clientId = z.string().uuid().safeParse((req.params as { clientId: string }).clientId);
+    const body = z.object({ requires: z.boolean() }).safeParse(req.body);
+    if (!clientId.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    await getPool().query('update public.clients set requires_invoice = $2 where id = $1', [clientId.data, body.data.requires]);
+    return { requires: body.data.requires };
+  });
 
   /** Histórico de cobranças do cliente (clique no nome). */
   app.get('/admin/collections/:clientId/history', adminOnly, async (req, reply) => {

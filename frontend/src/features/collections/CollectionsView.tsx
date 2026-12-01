@@ -5,6 +5,7 @@ import type { CollectionHandlers } from './CollectionActions';
 import { CollectionRow } from './CollectionRow';
 import { MessagePreview } from './MessagePreview';
 import { HistoryDrawer } from './HistoryDrawer';
+import { InvoiceModal } from './InvoiceModal';
 import { PanelOverlay } from '../panel/PanelOverlay';
 import { NewClientLink } from '../finance/clientLinks/NewClientLink';
 import * as service from './collectionsService';
@@ -29,6 +30,7 @@ export function CollectionsView() {
   const [preview, setPreview] = useState<string | null>(null);
   const [historyOf, setHistoryOf] = useState<CollectionEntry | null>(null);
   const [composing, setComposing] = useState<CollectionEntry | null>(null);
+  const [invoiceFor, setInvoiceFor] = useState<CollectionEntry | null>(null);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
   const load = useCallback(async () => {
@@ -53,6 +55,7 @@ export function CollectionsView() {
       .then(() => toast('success', 'Mensagem copiada.')).catch(() => toast('error', 'Não foi possível copiar.')),
     onGenerateLink: (entry) => void run(entry, () => service.generateLink(entry), 'Link gerado; a mensagem já está com ele.'),
     onCompose: (entry) => setComposing(entry),
+    onInvoice: (entry) => setInvoiceFor(entry),
     onConfirm: (entry, sent) => void run(entry, () => (sent ? service.markSent(entry) : service.markOpened(entry, false)),
       sent ? 'Envio confirmado.' : undefined),
   }), [run, toast]);
@@ -93,6 +96,8 @@ export function CollectionsView() {
           preselectUntil={addDays(today, 7)} onCancel={() => setComposing(null)}
           onCreated={() => { setComposing(null); toast('success', 'Cobrança montada; a mensagem já está com o link.'); void load(); }} />
       </PanelOverlay>}
+      {invoiceFor && <InvoiceModal entry={invoiceFor} onClose={() => setInvoiceFor(null)}
+        onSaved={() => { setInvoiceFor(null); void load(); }} />}
       {historyOf && <HistoryDrawer clientId={historyOf.clientId} clientName={historyOf.clientName}
         onClose={() => setHistoryOf(null)} />}
     </section>

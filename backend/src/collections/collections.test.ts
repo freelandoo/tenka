@@ -179,4 +179,33 @@ describe('Atendimento → Cobranças', () => {
     const missing = await app.inject({ method: 'GET', url: '/admin/collections/00000000-0000-4000-8000-000000000000/history' });
     expect(missing.statusCode).toBe(404);
   });
+
+  it('nota fiscal: só PDF, fica na cobrança atual, no histórico e baixa de volta', async () => {
+    const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(entry).toMatchObject({ requiresInvoice: false, invoiceCount: 0 });
+    const key = { clientId, dueDate: entry.dueDate, stage: entry.stage };
+
+    const notPdf = await app.inject({ method: 'POST', url: '/admin/collections/invoices',
+      payload: { ...key, fileName: 'nota.png', contentBase64: Buffer.from('PNG...').toString('base64') } });
+    expect(notPdf.statusCode).toBe(400);
+
+    const pdf = Buffer.from('%PDF-1.4 nota fiscal de teste');
+    const saved = await app.inject({ method: 'POST', url: '/admin/collections/invoices',
+      payload: { ...key, number: 'NF 123', fileName: 'nf-123.pdf', contentBase64: pdf.toString('base64') } });
+    expect(saved.statusCode, saved.body).toBe(200);
+
+    const required = await app.inject({ method: 'PUT', url: `/admin/collections/${clientId}/requires-invoice`,
+      payload: { requires: true } });
+    expect(required.statusCode).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
+    expect(after).toMatchObject({ requiresInvoice: true, invoiceCount: 1 });
+
+    const history = (await app.inject({ method: 'GET', url: `/admin/collections/${clientId}/history` })).json();
+    const due = history.dues.find((d: { dueDate: string }) => d.dueDate === entry.dueDate);
+    expect(due.invoices).toEqual([expect.objectContaining({ stage: entry.stage, number: 'NF 123', fileName: 'nf-123.pdf' })]);
+
+    const download = (await app.inject({ method: 'GET', url: `/admin/collections/invoices/${due.invoices[0].id}` })).json();
+    expect(download.fileName).toBe('nf-123.pdf');
+    expect(Buffer.from(download.contentBase64, 'base64').toString()).toBe(pdf.toString());
+  });
 });

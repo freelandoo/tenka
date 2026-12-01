@@ -26,6 +26,8 @@ export function CollectionRow({ entry, today, busy, handlers, onPreview, onHisto
     <div className="followup__status">
       <span className="followup__band">{formatCurrencyFromCents(entry.totalCents)}</span>
       <span className="followup__when">{whenLabel(entry)}</span>
+      {entry.invoiceCount > 0 && <span className="followup__when">Nota fiscal anexada</span>}
+      {entry.requiresInvoice && !entry.invoiceCount && <span className="followup__waiting">Exige nota fiscal</span>}
       {entry.sentAt && <span className="followup__when">
         {entry.sentVia === 'whatsapp' ? 'Envio confirmado pelo WhatsApp' : 'Envio confirmado por você'}</span>}
     </div>

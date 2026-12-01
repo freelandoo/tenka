@@ -1,6 +1,6 @@
 # Cobrança com vários itens, nota fiscal e e-mail
 
-Status: passos 1–2 implementados (histórico por cliente; "Montar cobrança" reaproveita o link do cliente do Financeiro com os itens escolhidos). Passos 3–5 pendentes.
+Status: passos 1–3 implementados (histórico por cliente; "Montar cobrança" com itens escolhidos; nota fiscal em PDF anexada à cobrança e opção "cliente exige nota"). Passos 4–5 pendentes. Decidido: a nota é só PDF.
 
 ## Objetivo
 

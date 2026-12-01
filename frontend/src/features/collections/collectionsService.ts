@@ -29,6 +29,10 @@ export interface CollectionEntry {
   items: CollectionItem[];
   months: CollectionMonth[];
   needsLink: boolean;
+  /** Cliente marcado como "exige nota fiscal". */
+  requiresInvoice: boolean;
+  /** Notas anexadas a esta cobrança (vencimento + etapa atuais). */
+  invoiceCount: number;
   message: string;
 }
 
@@ -64,6 +68,7 @@ export interface CollectionHistory {
     dueDate: string; totalCents: number; paidCents: number; paid: boolean;
     items: Array<{ description: string; amountCents: number; paid: boolean }>;
     sends: Array<{ order: number; stage: string; via: 'whatsapp' | 'manual' | null; sentAt: string | null; openedAt: string | null }>;
+    invoices: Array<{ id: string; stage: string; number: string; fileName: string; createdAt: string }>;
   }>;
 }
 
@@ -77,4 +82,26 @@ export function stageLabel(stage: string): string {
   if (stage === 'd0') return 'No dia';
   const late = Number(stage.replace('late', ''));
   return `${late} ${late === 1 ? 'dia' : 'dias'} de atraso`;
+}
+
+/** Nota fiscal enviada junto: só PDF, até 5 MB. */
+export const INVOICE_MAX_BYTES = 5 * 1024 * 1024;
+
+export const uploadInvoice = (entry: CollectionEntry, file: { fileName: string; contentBase64: string }, number: string) =>
+  apiRequest<{ id: string }>('/admin/collections/invoices', { method: 'POST', body: { ...key(entry), ...file, number } });
+
+export const setRequiresInvoice = (clientId: string, requires: boolean) =>
+  apiRequest(`/admin/collections/${clientId}/requires-invoice`, { method: 'PUT', body: { requires } });
+
+/** Baixa a nota (vem em base64 pela rota autenticada) e salva no computador. */
+export async function downloadInvoice(id: string): Promise<void> {
+  const { fileName, contentBase64 } = await apiRequest<{ fileName: string; contentBase64: string }>(
+    `/admin/collections/invoices/${id}`);
+  const bytes = Uint8Array.from(atob(contentBase64), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

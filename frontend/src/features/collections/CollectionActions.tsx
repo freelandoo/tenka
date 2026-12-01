@@ -1,4 +1,4 @@
-import { Copy, Link2, ListChecks, MessageCircle } from 'lucide-react';
+import { Copy, FileCheck2, FileText, Link2, ListChecks, MessageCircle } from 'lucide-react';
 import { whatsappUrl, type CollectionEntry } from './collectionsService';
 
 export interface CollectionHandlers {
@@ -7,6 +7,8 @@ export interface CollectionHandlers {
   onGenerateLink(entry: CollectionEntry): void;
   /** Escolher os itens da cobrança e gerar um link só com eles. */
   onCompose(entry: CollectionEntry): void;
+  /** Anexar a nota fiscal enviada junto desta cobrança. */
+  onInvoice(entry: CollectionEntry): void;
   onConfirm(entry: CollectionEntry, sent: boolean): void;
 }
 
@@ -29,6 +31,14 @@ export function CollectionActions({ entry, busy, handlers }: {
       aria-label={`Montar cobrança para ${entry.clientName}`} title="Montar cobrança (escolher itens)"
       onClick={() => handlers.onCompose(entry)}>
       <ListChecks size={15} aria-hidden="true" />
+    </button>
+    <button type="button"
+      className={`panel-iconbtn${entry.requiresInvoice && !entry.invoiceCount ? ' collection-invoice--due' : ''}`}
+      disabled={busy} onClick={() => handlers.onInvoice(entry)}
+      aria-label={`Nota fiscal da cobrança de ${entry.clientName}`}
+      title={entry.invoiceCount ? 'Nota fiscal anexada' : entry.requiresInvoice
+        ? 'Cliente exige nota fiscal: anexar' : 'Anexar nota fiscal'}>
+      {entry.invoiceCount ? <FileCheck2 size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}
     </button>
     <button type="button" className="panel-iconbtn" aria-label={`Copiar mensagem para ${entry.clientName}`}
       title="Copiar mensagem" onClick={() => handlers.onCopy(entry)}>

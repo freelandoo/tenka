@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, MessageCircle, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, Download, FileText, MessageCircle, UserCheck, X } from 'lucide-react';
 import { PanelOverlay } from '../panel/PanelOverlay';
 import { formatCurrencyFromCents, formatDateTime } from '../panel/format';
-import { dayMonth, fetchHistory, stageLabel, type CollectionHistory } from './collectionsService';
+import { dayMonth, downloadInvoice, fetchHistory, stageLabel, type CollectionHistory } from './collectionsService';
+import { useToast } from '../panel/ToastContext';
 
 /**
  * Histórico de cobranças do cliente: quantas já foram, por qual canal, e uma
@@ -13,6 +14,7 @@ export function HistoryDrawer({ clientId, clientName, onClose }: {
 }) {
   const [history, setHistory] = useState<CollectionHistory | null>(null);
   const [error, setError] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     fetchHistory(clientId).then(setHistory).catch(() => setError(true));
@@ -87,6 +89,23 @@ export function HistoryDrawer({ clientId, clientName, onClose }: {
               </li>
             ))}
           </ol>
+          {due.invoices.length > 0 && (
+            <ul className="history-invoices" aria-label="Notas fiscais enviadas">
+              {due.invoices.map((invoice) => (
+                <li key={invoice.id}>
+                  <FileText size={14} aria-hidden="true" />
+                  <span>
+                    Nota fiscal{invoice.number ? ` ${invoice.number}` : ''} · {stageLabel(invoice.stage)}
+                    {' · '}{formatDateTime(invoice.createdAt)}
+                  </span>
+                  <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm"
+                    onClick={() => void downloadInvoice(invoice.id).catch(() => toast('error', 'Não foi possível baixar a nota.'))}>
+                    <Download size={13} aria-hidden="true" /> Baixar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {due.paid && <p className="history-due__paid"><CheckCircle2 size={14} aria-hidden="true" /> Vencimento quitado</p>}
         </section>
       ))}

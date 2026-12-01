@@ -23,6 +23,10 @@ export interface CollectionEntry {
   months: CollectionMonth[];
   /** Algum item sem link de pagamento: a equipe gera antes de enviar. */
   needsLink: boolean;
+  /** Cliente marcado como "exige nota fiscal". */
+  requiresInvoice: boolean;
+  /** Notas anexadas a esta cobrança (vencimento + etapa atuais). */
+  invoiceCount: number;
   message: string;
 }
 
@@ -46,7 +50,7 @@ const notInBatch = (column: 'project_payment_id' | 'subscription_payment_id', re
 export async function listCollections(db: Db, today: string): Promise<CollectionEntry[]> {
   const { rows } = await db.query<{ client_id: string; client_name: string; phone: string | null;
     kind: CollectionEntry['items'][number]['kind']; description: string; amount_cents: number; due_date: string;
-    period: string; url: string | null }>(
+    period: string; url: string | null; requires_invoice: boolean }>(
     `with items as (
        select b.client_id, 'batch' as kind, 'Cobrança consolidada' as description, b.amount_cents, b.due_date,
               to_char(b.due_date, 'YYYY-MM') as period,
@@ -72,7 +76,7 @@ export async function listCollections(db: Db, today: string): Promise<Collection
         where sp.status in ('pending','overdue','dunning') and sp.due_date is not null and p.archived_at is null
           and ${notInBatch('subscription_payment_id', 'sp.id')}
      )
-     select i.client_id, c.name as client_name, c.phone, i.kind, i.description, i.amount_cents,
+     select i.client_id, c.name as client_name, c.phone, c.requires_invoice, i.kind, i.description, i.amount_cents,
             i.due_date::text as due_date, i.period, i.url
        from items i join public.clients c on c.id = i.client_id
       where c.archived_at is null and i.due_date <= $1::date + 7
@@ -88,6 +92,10 @@ export async function listCollections(db: Db, today: string): Promise<Collection
     `select client_id, due_date::text as due_date, stage, sent_at::text as sent_at, opened_at::text as opened_at, sent_via
        from public.collection_contacts where client_id = any($1::uuid[])`, [clientIds]);
 
+  const invoices = await db.query<{ client_id: string; due_date: string; stage: string; total: number }>(
+    `select client_id, due_date::text as due_date, stage, count(*)::int as total from public.billing_invoices
+      where client_id = any($1::uuid[]) group by 1, 2, 3`, [clientIds]);
+
   const entries = [...byClient.values()].map((group): CollectionEntry => {
     const items = group.map((row) => ({ kind: row.kind, description: row.description,
       amountCents: Number(row.amount_cents), dueDate: row.due_date, period: row.period, url: row.url }));
@@ -101,6 +109,8 @@ export async function listCollections(db: Db, today: string): Promise<Collection
       bucket: bucketOf(days), days, dueDate, stage,
       openedAt: contact?.sent_at ? null : contact?.opened_at ?? null,
       sentAt: contact?.sent_at ?? null, sentVia: contact?.sent_at ? contact.sent_via : null,
+      requiresInvoice: group[0]!.requires_invoice,
+      invoiceCount: invoices.rows.find((i) => i.client_id === clientId && i.due_date === dueDate && i.stage === stage)?.total ?? 0,
       totalCents: items.reduce((sum, item) => sum + item.amountCents, 0),
       items, months: groupByMonth(items), needsLink: items.some((item) => !item.url),
       message: messageFor(group[0]!.client_name, items, today),
