@@ -51,6 +51,9 @@ export function AtendimentoInbox({ configured }: { configured: boolean }) {
   // `?conversa=<id>` vem do Acompanhamento: abre a conversa na aba certa.
   const [searchParams, setSearchParams] = useSearchParams();
   const [wanted, setWanted] = useState(() => searchParams.get('conversa'));
+  const requested = searchParams.get('conversa');
+  // A página já aberta também recebe pedidos (aba Acompanhamento → Abrir conversa).
+  useEffect(() => { if (requested) setWanted(requested); }, [requested]);
 
   const { people, groups } = useMemo(() => {
     const all = conversations ?? [];

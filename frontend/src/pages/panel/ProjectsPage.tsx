@@ -4,7 +4,6 @@ import {
   CalendarDays,
   FolderKanban,
   GaugeCircle,
-  HeartHandshake,
   Plus,
   RefreshCw,
   Users,
@@ -17,7 +16,6 @@ import type { BoardProject } from '../../features/projects/services/projectsServ
 import { KanbanBoard } from '../../features/projects/components/KanbanBoard';
 import { DiariasView } from '../../features/dailies/components/DiariasView';
 import { CarteiraView } from '../../features/projects/components/CarteiraView';
-import { FollowupView } from '../../features/projects/components/FollowupView';
 import { LeadsView } from '../../features/clients/LeadsView';
 import { HistoryList } from '../../features/projects/components/HistoryList';
 import { ProjectFormModal } from '../../features/projects/components/ProjectFormModal';
@@ -31,13 +29,12 @@ import { TeamView } from '../../features/team/TeamView';
 import { isApiConfigured } from '../../lib/api/client';
 
 type FormState = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
-type Aba = 'kanban' | 'diarias' | 'carteira' | 'acompanhamento' | 'leads' | 'equipe';
+type Aba = 'kanban' | 'diarias' | 'carteira' | 'leads' | 'equipe';
 
 const ABA_TITULOS: Record<Aba, { eyebrow: string; titulo: string }> = {
   kanban: { eyebrow: 'Mural de projetos', titulo: 'Projetos' },
   diarias: { eyebrow: 'Agenda da semana', titulo: 'Diárias' },
   carteira: { eyebrow: 'Visão financeira', titulo: 'Carteira' },
-  acompanhamento: { eyebrow: 'Cadência de contato', titulo: 'Acompanhamento' },
   leads: { eyebrow: 'Base de clientes', titulo: 'Leads' },
   equipe: { eyebrow: 'Carga e indicadores', titulo: 'Equipe' },
 };
@@ -54,19 +51,29 @@ export default function ProjectsPage() {
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [notesId, setNotesId] = useState<string | null>(null);
-  // `?aba=acompanhamento` vem do link dos relatórios no WhatsApp.
-  const [aba, setAba] = useState<Aba>(() =>
-    new URLSearchParams(location.search).get('aba') === 'acompanhamento' ? 'acompanhamento' : 'kanban');
+  const [aba, setAba] = useState<Aba>('kanban');
+  // O Acompanhamento mudou para o Atendimento; links antigos dos relatórios
+  // (`?aba=acompanhamento`) continuam chegando lá.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('aba') === 'acompanhamento') {
+      navigate('/painel/atendimento?aba=acompanhamento', { replace: true });
+    }
+  }, [location.search, navigate]);
 
   // ---- Destaque via notificação -----------------------------------------
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // Estado (não ref): o destaque precisa disparar mesmo quando o board já
   // está carregado — ex.: clicar em "Abrir projeto" já dentro do Kanban.
   const [pendingHighlight, setPendingHighlight] = useState<string | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
 
   useEffect(() => {
-    const state = location.state as { highlightProjectId?: string } | null;
-    if (state?.highlightProjectId) {
+    const state = location.state as { highlightProjectId?: string; openProjectId?: string } | null;
+    if (state?.openProjectId) {
+      // Vem do Acompanhamento: abre os detalhes (vale também para finalizados).
+      setPendingOpen(state.openProjectId);
+      navigate(location.pathname, { replace: true, state: null });
+    } else if (state?.highlightProjectId) {
       setPendingHighlight(state.highlightProjectId);
       // Limpa o route state para o destaque não reiniciar em refresh/back.
       navigate(location.pathname, { replace: true, state: null });
@@ -89,6 +96,7 @@ export default function ProjectsPage() {
   }, [status, projectById, pendingHighlight, toast]);
 
   const clearHighlight = useCallback(() => setHighlightedId(null), []);
+
 
   // ---- Perfis (nomes/avatares para atribuição e exibição) ----------------
   useEffect(() => {
@@ -153,6 +161,13 @@ export default function ProjectsPage() {
       ?? null,
     [projectById, history, archivedProjects],
   );
+  useEffect(() => {
+    if (status !== 'ready' || !pendingOpen) return;
+    setPendingOpen(null);
+    if (findProject(pendingOpen)) setDetailsId(pendingOpen);
+    else toast('info', 'Projeto não está mais disponível (arquivado ou sem acesso).');
+  }, [status, pendingOpen, findProject, toast]);
+
   const detailsProject = detailsId ? findProject(detailsId) : null;
   const notesProject = notesId ? findProject(notesId) : null;
 
@@ -192,7 +207,7 @@ export default function ProjectsPage() {
         <div
           className="view-tabs"
           role="tablist"
-          aria-label="Alternar entre Kanban, Diárias, Carteira, Acompanhamento, Leads e Equipe"
+          aria-label="Alternar entre Kanban, Diárias, Carteira, Leads e Equipe"
         >
           <button
             type="button"
@@ -227,16 +242,6 @@ export default function ProjectsPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={aba === 'acompanhamento'}
-            className="view-tab"
-            onClick={() => setAba('acompanhamento')}
-          >
-            <HeartHandshake size={16} aria-hidden="true" />
-            Acompanhamento
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={aba === 'leads'}
             className="view-tab"
             onClick={() => setAba('leads')}
@@ -259,7 +264,7 @@ export default function ProjectsPage() {
         <div style={{ flex: 1 }} />
         {/* Nas Diárias o post-it nasce dentro da célula (dia + linha), então o
             botão global não se aplica. */}
-        {isAdmin && aba !== 'carteira' && aba !== 'diarias' && aba !== 'acompanhamento' && (
+        {isAdmin && aba !== 'carteira' && aba !== 'diarias' && (
           <button
             type="button"
             className="panel-btn panel-btn--primary"
@@ -344,10 +349,6 @@ export default function ProjectsPage() {
           onOpenProject={(project) => setDetailsId(project.id)}
           onEditSubscription={(project) => setForm({ mode: 'edit', project, focusMonthlyDescription: true })}
         />
-      )}
-
-      {status === 'ready' && aba === 'acompanhamento' && (
-        <FollowupView isAdmin={isAdmin} onOpenProject={setDetailsId} />
       )}
 
       {status === 'ready' && aba === 'leads' && (

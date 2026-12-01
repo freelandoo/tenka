@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BellRing, HandCoins, MessageSquare } from 'lucide-react';
+import { BellRing, HandCoins, HeartHandshake, MessageSquare } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AtendimentoInbox } from '../../features/whatsapp/AtendimentoInbox';
 import { IntegrationBar } from '../../features/whatsapp/IntegrationBar';
 import { fetchStatus, type WhatsappStatus } from '../../features/whatsapp/whatsappService';
 import { subscribeRealtime } from '../../lib/api/events';
 import { RemindersManager } from '../../features/reminders/RemindersManager';
 import { CollectionsView } from '../../features/collections/CollectionsView';
+import { FollowupView } from '../../features/projects/components/FollowupView';
 
 /**
  * Atendimento — a inbox do WhatsApp da TENKA.
@@ -15,10 +17,26 @@ import { CollectionsView } from '../../features/collections/CollectionsView';
  * colaborador. O colaborador atribuído continua conversando pelo seu projeto,
  * nos botões da observação do post-it.
  */
+const TAB_TITLE = {
+  whatsapp: 'WhatsApp', acompanhamento: 'Acompanhamento', cobrancas: 'Cobranças', lembretes: 'Lembretes',
+} as const;
+
 export default function AtendimentoPage() {
-  // O relatório das 8h abre direto a aba de cobranças (?aba=cobrancas).
-  const [tab, setTab] = useState<'whatsapp' | 'cobrancas' | 'lembretes'>(() =>
-    new URLSearchParams(window.location.search).get('aba') === 'cobrancas' ? 'cobrancas' : 'whatsapp');
+  // Os relatórios abrem direto uma aba: ?aba=cobrancas ou ?aba=acompanhamento.
+  type Tab = 'whatsapp' | 'acompanhamento' | 'cobrancas' | 'lembretes';
+  const [tab, setTab] = useState<Tab>(() => {
+    const aba = new URLSearchParams(window.location.search).get('aba');
+    return aba === 'cobrancas' || aba === 'acompanhamento' ? aba : 'whatsapp';
+  });
+  const [, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const openConversation = useCallback((conversationId: string) => {
+    setTab('whatsapp');
+    setSearchParams({ conversa: conversationId });
+  }, [setSearchParams]);
+  const openProject = useCallback((projectId: string) => {
+    navigate('/painel/projetos', { state: { openProjectId: projectId } });
+  }, [navigate]);
   const [status, setStatus] = useState<WhatsappStatus | null>(null);
 
   const load = useCallback(async () => {
@@ -42,10 +60,12 @@ export default function AtendimentoPage() {
       <header style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 20 }}>
         <div style={{ flex: '1 1 340px' }}>
           <p className="panel-eyebrow" style={{ marginBottom: 6 }}>Atendimento</p>
-          <h1 style={{ fontSize: 23, fontWeight: 700 }}>{tab === 'whatsapp' ? 'WhatsApp' : tab === 'cobrancas' ? 'Cobranças' : 'Lembretes'}</h1>
+          <h1 style={{ fontSize: 23, fontWeight: 700 }}>{TAB_TITLE[tab]}</h1>
           <p style={{ fontSize: 13.5, color: 'var(--panel-text-dim)', marginTop: 6 }}>
             {tab === 'whatsapp'
               ? 'Conversas dos clientes e grupos da agência. Toda resposta enviada daqui depende de um clique seu.'
+              : tab === 'acompanhamento'
+                ? 'Quem está há tempo demais sem mensagem nossa: diário em produção, semanal depois da entrega.'
               : tab === 'cobrancas'
                 ? 'Quem avisar hoje sobre pagamento, do mais urgente ao menos. O envio é seu: copie ou abra no WhatsApp.'
                 : 'Configure os resumos, horários e grupos de destino das mensagens internas.'}
@@ -56,6 +76,11 @@ export default function AtendimentoPage() {
             aria-selected={tab === 'whatsapp'} aria-controls="atendimento-panel-whatsapp"
             className="view-tab" onClick={() => setTab('whatsapp')}>
             <MessageSquare size={16} aria-hidden="true" />WhatsApp
+          </button>
+          <button type="button" id="atendimento-tab-acompanhamento" role="tab"
+            aria-selected={tab === 'acompanhamento'} aria-controls="atendimento-panel-acompanhamento"
+            className="view-tab" onClick={() => setTab('acompanhamento')}>
+            <HeartHandshake size={16} aria-hidden="true" />Acompanhamento
           </button>
           <button type="button" id="atendimento-tab-cobrancas" role="tab"
             aria-selected={tab === 'cobrancas'} aria-controls="atendimento-panel-cobrancas"
@@ -74,6 +99,12 @@ export default function AtendimentoPage() {
         hidden={tab !== 'whatsapp'}>
         {status && <IntegrationBar status={status} onChanged={load} />}
         <AtendimentoInbox configured={status?.configured ?? false} />
+      </div>
+      <div id="atendimento-panel-acompanhamento" role="tabpanel" aria-labelledby="atendimento-tab-acompanhamento"
+        hidden={tab !== 'acompanhamento'}>
+        {tab === 'acompanhamento' && (
+          <FollowupView onOpenProject={openProject} onOpenConversation={openConversation} />
+        )}
       </div>
       <div id="atendimento-panel-cobrancas" role="tabpanel" aria-labelledby="atendimento-tab-cobrancas"
         hidden={tab !== 'cobrancas'}>

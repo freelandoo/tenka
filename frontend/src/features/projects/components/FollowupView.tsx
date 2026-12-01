@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ChevronDown, MessageCircle, Pause, PhoneCall, Play } from 'lucide-react';
 import { apiRequest } from '../../../lib/api/client';
 import { subscribeRealtime } from '../../../lib/api/events';
@@ -33,8 +32,9 @@ const BAND_LABEL: Record<FollowupBand, string> = {
 type Filtro = 'todos' | 'producao' | 'entregue';
 
 interface FollowupViewProps {
-  isAdmin: boolean;
   onOpenProject(projectId: string): void;
+  /** Abre a conversa na inbox do Atendimento (mesma página). */
+  onOpenConversation(conversationId: string): void;
 }
 
 function elapsedLabel(item: FollowupItem): string {
@@ -45,7 +45,7 @@ function elapsedLabel(item: FollowupItem): string {
   return `${base} há ${item.elapsed} ${item.elapsed === 1 ? unit : units}`;
 }
 
-export function FollowupView({ isAdmin, onOpenProject }: FollowupViewProps) {
+export function FollowupView({ onOpenProject, onOpenConversation }: FollowupViewProps) {
   const { toast } = useToast();
   const [items, setItems] = useState<FollowupItem[] | null>(null);
   const [erro, setErro] = useState(false);
@@ -110,10 +110,11 @@ export function FollowupView({ isAdmin, onOpenProject }: FollowupViewProps) {
         {item.clientWaiting && <span className="followup__waiting">Cliente aguardando resposta</span>}
       </div>
       <span className="followup__actions">
-        {isAdmin && item.conversationId && (
-          <Link className="panel-btn panel-btn--sm" to={`/painel/atendimento?conversa=${item.conversationId}`}>
+        {item.conversationId && (
+          <button type="button" className="panel-btn panel-btn--sm"
+            onClick={() => onOpenConversation(item.conversationId!)}>
             <MessageCircle size={14} aria-hidden="true" /> Abrir conversa
-          </Link>
+          </button>
         )}
         {!item.paused && (
           <button type="button" className="panel-btn panel-btn--sm" disabled={busy === item.projectId}
