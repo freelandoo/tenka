@@ -9,24 +9,24 @@ const entry = (over: Partial<CollectionEntry> = {}): CollectionEntry => ({
   needsLink: false, requiresInvoice: false, invoiceCount: 0, message: 'Olá, Bruna!',
   email: 'bruna@example.com', emailSubject: 'Lembrete', emailBody: 'Olá', ...over,
 });
-const handlers = () => ({ onOpenWhatsapp: vi.fn(), onCopy: vi.fn(), onGenerateLink: vi.fn(), onConfirm: vi.fn(), onCompose: vi.fn(), onInvoice: vi.fn(), onEmail: vi.fn(), onEmailSent: vi.fn() });
+const handlers = () => ({ onOpenWhatsapp: vi.fn(), onCopy: vi.fn(), onGenerateLink: vi.fn(), onConfirm: vi.fn(), onCompose: vi.fn(), onInvoice: vi.fn(), onEmailSent: vi.fn() });
 
 describe('ações da cobrança', () => {
-  it('principal é Abrir no WhatsApp com o texto; copiar é ícone e gerar link só aparece se faltar link', () => {
+  it('linha mínima: Abrir no WhatsApp com o texto, montar e nota; gerar link só se faltar link', () => {
     const h = handlers();
     render(<CollectionActions entry={entry()} busy={false} handlers={h} />);
     const open = screen.getByRole('link', { name: /Abrir no WhatsApp/ });
     expect(open).toHaveAttribute('href', 'https://wa.me/5511988887777?text=Ol%C3%A1%2C%20Bruna!');
     fireEvent.click(open);
     expect(h.onOpenWhatsapp).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Copiar mensagem para Bruna' })).toBeInTheDocument();
+    // Mensagem, copiar e e-mail ficam no drawer: a linha tem só o necessário.
+    expect(screen.queryByRole('button', { name: /Copiar mensagem/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /por e-mail/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Gerar link/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Montar cobrança para Bruna' }));
     expect(h.onCompose).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'c1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nota fiscal da cobrança de Bruna' }));
     expect(h.onInvoice).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Cobrar Bruna por e-mail' }));
-    expect(h.onEmail).toHaveBeenCalled();
   });
 
   it('cliente que exige nota sem nota anexada fica em destaque', () => {

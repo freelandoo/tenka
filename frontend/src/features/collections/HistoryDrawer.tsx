@@ -2,30 +2,35 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FileText, Mail, MessageCircle, UserCheck, X } from 'lucide-react';
 import { PanelOverlay } from '../panel/PanelOverlay';
 import { formatCurrencyFromCents, formatDateTime } from '../panel/format';
-import { dayMonth, downloadInvoice, fetchHistory, stageLabel, type CollectionHistory } from './collectionsService';
+import { dayMonth, downloadInvoice, fetchHistory, stageLabel, whenLabel, type CollectionEntry, type CollectionHistory } from './collectionsService';
+import type { CollectionHandlers } from './CollectionActions';
+import { MessagePanel } from './MessagePanel';
 import { useToast } from '../panel/ToastContext';
 
 /**
- * Histórico de cobranças do cliente: quantas já foram, por qual canal, e uma
- * linha por envio dentro de cada vencimento ("1ª, 2ª, 3ª cobrança").
+ * Drawer do cliente em Cobranças (clique na linha): a cobrança atual com a
+ * mensagem (WhatsApp e e-mail) e, abaixo, o histórico — quantas já foram, por
+ * qual canal, e uma linha por envio em cada vencimento ("1ª, 2ª, 3ª").
  */
-export function HistoryDrawer({ clientId, clientName, onClose }: {
-  clientId: string; clientName: string; onClose(): void;
+export function HistoryDrawer({ entry, busy, handlers, onClose }: {
+  entry: CollectionEntry; busy: boolean; handlers: CollectionHandlers; onClose(): void;
 }) {
+  const { clientId, clientName } = entry;
   const [history, setHistory] = useState<CollectionHistory | null>(null);
   const [error, setError] = useState(false);
   const { toast } = useToast();
 
+  // Recarrega quando a cobrança muda (enviado, e-mail, nota anexada).
   useEffect(() => {
     fetchHistory(clientId).then(setHistory).catch(() => setError(true));
-  }, [clientId]);
+  }, [clientId, entry.sentAt, entry.sentVia, entry.openedAt, entry.invoiceCount]);
 
   const s = history?.summary;
   return (
     <PanelOverlay variant="drawer" labelledBy="collection-history-title" onClose={onClose}>
       <header style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p className="panel-eyebrow" style={{ marginBottom: 6 }}>Histórico de cobranças</p>
+          <p className="panel-eyebrow" style={{ marginBottom: 6 }}>Cobrança do cliente</p>
           <h2 id="collection-history-title" style={{ overflowWrap: 'anywhere' }}>{clientName}</h2>
         </div>
         <button type="button" className="panel-iconbtn" aria-label="Fechar" onClick={onClose}>
@@ -33,6 +38,15 @@ export function HistoryDrawer({ clientId, clientName, onClose }: {
         </button>
       </header>
 
+      <section className="panel-drawer__section" aria-label="Cobrança atual">
+        <div className="history-due">
+          <h3 className="conv-drawer__heading">Cobrança atual · vence {dayMonth(entry.dueDate)}</h3>
+          <span className="history-due__status">{formatCurrencyFromCents(entry.totalCents)} · {whenLabel(entry)}</span>
+        </div>
+        <MessagePanel entry={entry} busy={busy} handlers={handlers} />
+      </section>
+
+      <h3 className="conv-drawer__heading" style={{ marginTop: 4 }}>Histórico</h3>
       {error && <p className="conv-drawer__hint">Não foi possível carregar o histórico.</p>}
       {!history && !error && <p className="conv-drawer__hint">Carregando…</p>}
 

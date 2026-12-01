@@ -30,16 +30,20 @@ dias), `d7`, `d1` (véspera), `d0` (no dia), `late1`, depois `late7`,
 
 ## Ações em cada cliente
 
-| Ação | O que faz |
+Cada cliente é uma linha compacta (nome, resumo dos itens, valor, prazo).
+Na linha ficam só as ações necessárias:
+
+| Ação na linha | O que faz |
 | --- | --- |
-| Clique no nome | Histórico de cobranças do cliente |
-| Ver mensagem (olho) | Prévia com abas **WhatsApp** e **E-mail** |
 | Gerar link (só quando falta link) | Link com tudo que está na janela da lista |
 | **Montar cobrança** | Escolhe os itens (etapas, mensalidades, serviços de todos os projetos do cliente); já vêm marcados os que vencem em até 7 dias; vira um link só |
 | **Nota fiscal** | Anexa o PDF + número à cobrança atual; "Este cliente sempre exige nota fiscal" |
-| **E-mail** | Abre a prévia na aba E-mail: copiar destinatário, assunto e corpo; "Enviei por e-mail" |
-| Copiar mensagem | Texto do WhatsApp |
 | Abrir no WhatsApp | `wa.me` com o texto; o Evolution confirma quando a mensagem sai |
+
+**Clicar na linha** abre o drawer do cliente: a cobrança atual com abas
+**WhatsApp** (texto, Copiar mensagem, Abrir no WhatsApp) e **E-mail**
+(copiar destinatário, assunto e corpo; "Enviei por e-mail"), e o histórico
+logo abaixo.
 
 Cliente que exige nota fiscal sem nota anexada na cobrança atual: o botão fica
 amarelo e a linha mostra "Exige nota fiscal".

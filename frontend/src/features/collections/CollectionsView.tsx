@@ -3,7 +3,6 @@ import { subscribeRealtime } from '../../lib/api/events';
 import { useToast } from '../panel/ToastContext';
 import type { CollectionHandlers } from './CollectionActions';
 import { CollectionRow } from './CollectionRow';
-import { MessagePreview } from './MessagePreview';
 import { HistoryDrawer } from './HistoryDrawer';
 import { InvoiceModal } from './InvoiceModal';
 import { PanelOverlay } from '../panel/PanelOverlay';
@@ -30,8 +29,7 @@ export function CollectionsView() {
   const { toast } = useToast();
   const [items, setItems] = useState<CollectionEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ clientId: string; channel: 'whatsapp' | 'email' } | null>(null);
-  const [historyOf, setHistoryOf] = useState<CollectionEntry | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [composing, setComposing] = useState<CollectionEntry | null>(null);
   const [invoiceFor, setInvoiceFor] = useState<CollectionEntry | null>(null);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -59,7 +57,6 @@ export function CollectionsView() {
     onGenerateLink: (entry) => void run(entry, () => service.generateLink(entry), 'Link gerado; a mensagem já está com ele.'),
     onCompose: (entry) => setComposing(entry),
     onInvoice: (entry) => setInvoiceFor(entry),
-    onEmail: (entry) => setPreview({ clientId: entry.clientId, channel: 'email' }),
     onEmailSent: (entry) => void run(entry, () => service.markSent(entry, 'email'), 'Registrado como enviado por e-mail.'),
     onConfirm: (entry, sent) => void run(entry, () => (sent ? service.markSent(entry) : service.markOpened(entry, false)),
       sent ? 'Envio confirmado.' : undefined),
@@ -70,10 +67,10 @@ export function CollectionsView() {
   // "Ainda este mês" aparece para planejar, mas não conta como aviso de hoje.
   const urgent = pending.filter((entry) => entry.bucket !== 'mes');
   const later = pending.length - urgent.length;
-  const previewing = items?.find((entry) => entry.clientId === preview?.clientId) ?? null;
+  // Entrada viva: o drawer acompanha a lista depois de cada ação.
+  const opened = items?.find((entry) => entry.clientId === openId) ?? null;
   const row = (entry: CollectionEntry) => <CollectionRow key={entry.clientId} entry={entry} today={today}
-    busy={busy === entry.clientId} handlers={handlers} onPreview={() => setPreview({ clientId: entry.clientId, channel: 'whatsapp' })}
-    onHistory={() => setHistoryOf(entry)} />;
+    busy={busy === entry.clientId} handlers={handlers} onOpen={() => setOpenId(entry.clientId)} />;
 
   return (
     <section className="leads followup" aria-label="Cobranças de clientes">
@@ -97,9 +94,6 @@ export function CollectionsView() {
         <summary className="followup__summary">Já avisados nesta etapa ({done.length})</summary>
         <ul className="followup__rows" style={{ marginTop: 8 }}>{done.map(row)}</ul>
       </details>}
-      {previewing && <MessagePreview key={`${previewing.clientId}-${preview?.channel}`} entry={previewing}
-        busy={busy === previewing.clientId} handlers={handlers} initialChannel={preview?.channel}
-        onClose={() => setPreview(null)} />}
       {composing && <PanelOverlay variant="modal" size="fluid" labelledBy="new-client-link-title"
         onClose={() => setComposing(null)}>
         <NewClientLink fixedClient={{ id: composing.clientId, name: composing.clientName }}
@@ -108,8 +102,8 @@ export function CollectionsView() {
       </PanelOverlay>}
       {invoiceFor && <InvoiceModal entry={invoiceFor} onClose={() => setInvoiceFor(null)}
         onSaved={() => { setInvoiceFor(null); void load(); }} />}
-      {historyOf && <HistoryDrawer clientId={historyOf.clientId} clientName={historyOf.clientName}
-        onClose={() => setHistoryOf(null)} />}
+      {opened && <HistoryDrawer entry={opened} busy={busy === opened.clientId} handlers={handlers}
+        onClose={() => setOpenId(null)} />}
     </section>
   );
 }
