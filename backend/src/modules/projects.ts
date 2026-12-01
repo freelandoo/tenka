@@ -196,8 +196,10 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
               -- Nome do item para a composição do mês (mensalidade ou serviço recorrente).
               coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') as item_name,
               cs.frequency as item_frequency,
-              cl.id as client_link_id, cl.token as client_link_token, cl.status as client_link_status,
-              cl.sent_at as client_link_sent_at, cl.opened as client_link_opened
+              -- Link do cliente (com token) só para admin; equipe não vê.
+              case when $3 then cl.id end as client_link_id, case when $3 then cl.token end as client_link_token,
+              case when $3 then cl.status end as client_link_status,
+              case when $3 then cl.sent_at end as client_link_sent_at, case when $3 then cl.opened end as client_link_opened
          from public.subscription_payments sp
          join public.projects p on p.id = sp.project_id
          left join public.client_services cs on cs.id = sp.client_service_id
