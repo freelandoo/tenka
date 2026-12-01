@@ -1,4 +1,4 @@
-import { monthComposition, monthTotal } from './monthComposition';
+import { monthComposition, monthStatus, monthTotal } from './monthComposition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, ChevronDown, Copy, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -550,7 +550,9 @@ export function SubscriptionList({
                     && ['pending', 'overdue', 'failed'].includes(currentPayment.status),
                   );
                   return <span className="fees__billing-actions" key={currentPayment.id}>
-                    {projectPayments.length > 1 && <small>{currentPayment.item_name || `Cobrança ${index + 1}`}</small>}
+                    {/* Cobrança com ação (aberta no Asaas) precisa ser identificada, ex.: duplicada. */}
+                    {projectPayments.length > 1 && canRegisterOutside && <small>
+                      Cobrança {index + 1}{currentPayment.item_name ? ` · ${currentPayment.item_name}` : ''}</small>}
                     {canRegisterOutside && <button type="button" className="panel-iconbtn fees__billing-icon"
                       aria-label="Registrar pagamento por fora" title="Registrar pagamento por fora"
                       disabled={busyPaymentId === currentPayment.id}
@@ -563,9 +565,11 @@ export function SubscriptionList({
                       onClick={() => setConfirmingCancel({ project: p, payment: currentPayment })}>
                       <Trash2 size={14} />
                     </button>}
-                    <span className={`finance-badge finance-badge--${currentPayment.status}`}>
-                      {PAYMENT_STATUS[currentPayment.status]}
-                    </span>
+                    {/* Várias cobranças no mês: o status de cada uma fica na composição (seta). */}
+                    {(projectPayments.length === 1 || index === 0) && <span
+                      className={`finance-badge finance-badge--${monthStatus(projectPayments).status}`}>
+                      {projectPayments.length === 1 ? PAYMENT_STATUS[currentPayment.status] : monthStatus(projectPayments).label}
+                    </span>}
                   </span>;
                 }) : authorizationLoading ? <span className="finance-badge finance-badge--not-issued">
                   Consultando cartão

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SubscriptionPaymentRow } from '../../../lib/supabase/database.types';
-import { monthComposition, monthTotal } from './monthComposition';
+import { monthComposition, monthStatus, monthTotal } from './monthComposition';
 
 const payment = (over: Partial<SubscriptionPaymentRow>) => ({ id: 'x', project_id: 'p', competence: '2026-11-01',
   amount_cents: 0, status: 'legacy_paid', client_service_id: null, ...over }) as SubscriptionPaymentRow;
@@ -19,5 +19,13 @@ describe('composição do mês na lista de Mensalidades', () => {
     const items = monthComposition({ monthlyFeeCents: 10000, monthlyActive: true, monthlyName: 'Mensalidade', services: [],
       payments: [payment({ amount_cents: 6000, status: 'cancelled' })] });
     expect(items).toMatchObject([{ name: 'Mensalidade', amountCents: 10000, payment: null }]);
+  });
+});
+
+describe('status único da linha com várias cobranças', () => {
+  it('resume em vez de listar cada cobrança', () => {
+    expect(monthStatus([payment({}), payment({ id: 'b' })])).toEqual({ status: 'legacy_paid', label: 'Pago manual' });
+    expect(monthStatus([payment({}), payment({ id: 'b', status: 'pending' })]).label).toBe('1 de 2 pagas');
+    expect(monthStatus([payment({ status: 'overdue' }), payment({ id: 'b', status: 'pending' })]).label).toBe('Em atraso');
   });
 });

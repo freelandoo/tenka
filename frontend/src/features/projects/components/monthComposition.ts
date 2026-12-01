@@ -49,3 +49,22 @@ export function monthComposition(input: {
 }
 
 export const monthTotal = (items: MonthItem[]) => items.reduce((sum, item) => sum + item.amountCents, 0);
+
+const PAID = ['confirmed', 'received', 'legacy_paid'];
+const PAID_LABEL: Record<string, string> = { legacy_paid: 'Pago manual', received: 'Recebido', confirmed: 'Confirmado' };
+
+/**
+ * Status único da linha quando o mês tem várias cobranças (o detalhe de cada
+ * uma fica na composição): todas pagas, quantas pagas ou "em aberto".
+ */
+export function monthStatus(payments: SubscriptionPaymentRow[]): { status: string; label: string } {
+  const live = payments.filter((p) => p.status !== 'cancelled');
+  const paid = live.filter((p) => PAID.includes(p.status));
+  if (live.length && paid.length === live.length) {
+    const same = new Set(paid.map((p) => p.status)).size === 1;
+    return { status: paid[0]!.status, label: same ? PAID_LABEL[paid[0]!.status] ?? 'Pago' : 'Pago' };
+  }
+  if (paid.length) return { status: 'pending', label: `${paid.length} de ${live.length} pagas` };
+  return { status: live.some((p) => p.status === 'overdue') ? 'overdue' : 'pending',
+    label: live.some((p) => p.status === 'overdue') ? 'Em atraso' : 'Em aberto' };
+}
