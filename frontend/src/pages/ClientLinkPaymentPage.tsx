@@ -191,7 +191,7 @@ export default function ClientLinkPaymentPage() {
     finally { setBusy(false); setChoosing(null); }
   };
 
-  /** Clicou em cartão sem querer: volta para escolher (só sem pagamento no cartão). */
+  /** Escolheu sem querer: volta para escolher (sem pagamento no cartão / Pix ainda em aberto). */
   const backToChoice = async () => {
     setResetting(true); setError('');
     try { setLink(await call<ClientLink>(`${encodeURIComponent(token)}/reset-method`, { method: 'POST' })); }
@@ -277,6 +277,10 @@ export default function ClientLinkPaymentPage() {
               : link.method === 'pix' && !link.schedule ? (link.pix ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
                 <p>Pague o total com Pix. A confirmação aparece aqui automaticamente.</p>
                 <PixActions pix={link.pix} />
+                <button className="tf-btn" type="button" disabled={resetting} style={{ opacity: 0.8, justifySelf: 'start' }}
+                  onClick={() => void backToChoice()}>
+                  {resetting ? 'Voltando…' : 'Voltar e escolher outra forma (cartão)'}</button>
+                <small>Ao voltar, este Pix é cancelado. Se já pagou, aguarde a confirmação em vez de voltar.</small>
               </div> : <PreparingBar startedAt={prepStart} label="Gerando seu Pix…" />)
                 : link.method === 'card' ? (link.checkoutUrl
                   ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24, alignItems: 'center' }}>

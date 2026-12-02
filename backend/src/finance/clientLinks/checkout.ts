@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getPool } from '../../db/pool';
+import { asaas, AsaasError } from '../asaas';
 import { centsToReais, createPreference, expirePreference, listPaymentsByExternalReference } from '../../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../../store/checkout';
 import { applyLinkContact, type contactInput } from '../clientContact';
@@ -21,7 +22,7 @@ const LINK_SELECT = `select l.*, c.name as client_name, c.cpf_cnpj,
 interface LinkRow {
   id: string; token: string; client_id: string; status: string; method: 'pix' | 'card' | null;
   checkout_state: string; mp_checkout_url: string | null; mp_preference_id: string | null;
-  mp_payment_id: string | null; total_cents: number;
+  mp_payment_id: string | null; billing_batch_id: string | null; total_cents: number;
   client_name: string; cpf_cnpj: string | null; client_email: string | null;
   pix_url: string | null; pix_payload: string | null;
   max_installments: number; installments: number | null; installment_day: number | null;
@@ -164,13 +165,14 @@ async function checkoutKey(linkId: string): Promise<string> {
 const MP_IN_FLIGHT = ['approved', 'authorized', 'in_process', 'pending', 'in_mediation'];
 
 /**
- * Cliente clicou em cartão sem querer e quer voltar: libera a escolha de novo.
- * Só no cartão e sem pagamento no Mercado Pago (nem em análise). O checkout
- * antigo é expirado; se ainda assim chegar um pagamento por ele, vai para
- * revisão (ver mpPayment.ts) e nada é baixado em dobro.
+ * Cliente escolheu sem querer e quer voltar: libera a escolha de novo.
  *
- * Pix à vista já gerado no Asaas não volta: a cobrança segue valendo lá (mesma
- * regra de revogar o link).
+ * Cartão: sem pagamento no Mercado Pago (nem em análise). O checkout antigo é
+ * expirado; se ainda assim chegar um pagamento por ele, vai para revisão (ver
+ * mpPayment.ts) e nada é baixado em dobro.
+ *
+ * Pix à vista: a cobrança do Asaas é apagada antes (só se estiver em aberto) e
+ * os itens voltam a ficar livres. Pix parcelado não volta por aqui.
  */
 export async function resetClientLinkMethod(db: Db, token: string,
   mp: { listPayments: typeof listPaymentsByExternalReference; expire: typeof expirePreference } =
@@ -178,6 +180,7 @@ export async function resetClientLinkMethod(db: Db, token: string,
   const { rows } = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1 for update of l`, [token]);
   const link = rows[0];
   if (!link || link.status !== 'open') throw new ClientLinkError('link-indisponivel');
+  if (link.method === 'pix') return resetPixChoice(db, link);
   if (link.method !== 'card') throw new ClientLinkError('troca-indisponivel');
   if (link.checkout_state === 'uncertain') throw new ClientLinkError('checkout-incerto-revisao-necessaria');
   // Checkout ainda sendo criado: a preferência nova ficaria viva depois da troca.
@@ -196,6 +199,59 @@ export async function resetClientLinkMethod(db: Db, token: string,
   await db.query(`update public.finance_client_links set method = null, checkout_state = 'open',
     mp_preference_id = null, mp_checkout_url = null, chosen_at = null where id = $1`, [link.id]);
   await logEvent(db, link.id, 'method_reset', { from: 'card', preferenceId: link.mp_preference_id });
+}
+
+/** Situações do Asaas em que a cobrança ainda pode ser apagada sem dinheiro envolvido. */
+const ASAAS_OPEN = ['PENDING', 'OVERDUE'];
+
+/**
+ * Volta do Pix à vista: apaga a cobrança consolidada no Asaas e libera os
+ * itens. Recusa enquanto o Pix ainda está sendo gerado (o worker poderia
+ * criar a cobrança depois de liberada) e se o Asaas já mostra pagamento.
+ * Se o pagamento chegar mesmo assim, o webhook manda para revisão (worker.ts).
+ */
+async function resetPixChoice(db: Db, link: LinkRow, api: Pick<typeof asaas, 'getPayment' | 'findPayment' | 'deletePayment'> = asaas) {
+  if (link.installments || !link.billing_batch_id) throw new ClientLinkError('troca-indisponivel');
+  const { rows } = await db.query<{ status: string; asaas_payment_id: string | null; external_reference: string; in_flight: boolean }>(
+    `select b.status, b.asaas_payment_id, b.external_reference,
+            exists (select 1 from public.asaas_operations o where o.billing_batch_id = b.id
+                     and o.status in ('pending','processing','uncertain')) as in_flight
+       from public.client_billing_batches b where b.id = $1 for update`, [link.billing_batch_id]);
+  const batch = rows[0];
+  if (!batch) throw new ClientLinkError('troca-indisponivel');
+  if (batch.status === 'paid') throw new ClientLinkError('pagamento-em-andamento');
+  if (batch.in_flight) throw new ClientLinkError('troca-tente-novamente');
+  if (batch.status !== 'cancelled') {
+    const payment = await (batch.asaas_payment_id
+      ? api.getPayment(batch.asaas_payment_id)
+      : api.findPayment(batch.external_reference)).catch((error) => {
+      if (error instanceof AsaasError && error.status === 404) return null;
+      throw new ClientLinkError('troca-tente-novamente');
+    });
+    if (payment && !payment.deleted) {
+      if (!ASAAS_OPEN.includes(String(payment.status ?? '').toUpperCase())) throw new ClientLinkError('pagamento-em-andamento');
+      await api.deletePayment(payment.id).catch((error) => {
+        if (!(error instanceof AsaasError && error.status === 404)) throw new ClientLinkError('troca-tente-novamente');
+      });
+    }
+  }
+  await db.query(`update public.client_billing_batches set status = 'cancelled', provider_status = 'DELETED'
+    where id = $1 and status <> 'paid'`, [link.billing_batch_id]);
+  await db.query(`update public.client_billing_batch_items set status = 'cancelled' where batch_id = $1 and status = 'active'`,
+    [link.billing_batch_id]);
+  // Tentativa que falhou e voltaria a rodar não tem mais o que criar: descarta.
+  await db.query(`update public.asaas_operations set status = 'discarded'
+    where billing_batch_id = $1 and status = 'failed'`, [link.billing_batch_id]);
+  // A escolha do Pix marcou as etapas como "em sincronização": voltam a ficar livres.
+  await db.query(`update public.project_payments pp set sync_status = 'local'
+      from public.client_billing_batch_items bi
+     where bi.batch_id = $1 and bi.project_payment_id = pp.id
+       and pp.status in ('pending','overdue') and pp.asaas_payment_id is null and pp.sync_status = 'queued'`,
+  [link.billing_batch_id]);
+  await db.query(`update public.finance_client_links set method = null, billing_batch_id = null, checkout_state = 'open',
+    chosen_at = null where id = $1`, [link.id]);
+  await logEvent(db, link.id, 'method_reset', { from: 'pix', batchId: link.billing_batch_id,
+    asaasPaymentId: batch.asaas_payment_id });
 }
 
 /** Checkout do Mercado Pago com todos os itens; o cliente escolhe as parcelas (juros por conta dele). */

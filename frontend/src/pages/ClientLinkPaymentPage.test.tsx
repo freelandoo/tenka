@@ -81,4 +81,16 @@ describe('página do link de cobrança do cliente', () => {
       expect.objectContaining({ method: 'POST' })));
     expect(await screen.findByRole('button', { name: 'Pix à vista' })).toBeInTheDocument();
   });
+
+  it('Pix pronto: pode voltar para escolher cartão', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      new Response(JSON.stringify(String(url).endsWith('/reset-method') ? link
+        : { ...link, method: 'pix', pix: { paymentUrl: 'https://asaas.test/i/1', pixPayload: '000201' } })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /Voltar e escolher outra forma \(cartão\)/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/reset-method'),
+      expect.objectContaining({ method: 'POST' })));
+    expect(await screen.findByRole('button', { name: 'Cartão de crédito' })).toBeInTheDocument();
+  });
 });

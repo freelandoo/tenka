@@ -1639,8 +1639,8 @@ async function processBillingBatchWebhook(
   batchId: string,
   providerStatus: string,
 ): Promise<void> {
-  const batch = await getPool().query<{ id: string; anchor_project_id: string }>(
-    'select id, anchor_project_id from public.client_billing_batches where id = $1',
+  const batch = await getPool().query<{ id: string; anchor_project_id: string; status: string }>(
+    'select id, anchor_project_id, status from public.client_billing_batches where id = $1',
     [batchId],
   );
   if (!batch.rows[0]) {
@@ -1648,6 +1648,13 @@ async function processBillingBatchWebhook(
   }
   const localStatus = paymentStatus(providerStatus);
   const batchStatus = billingBatchStatus(providerStatus);
+  // Cobrança cancelada por nós (cliente voltou do Pix para outra forma): pagamento
+  // que chegue mesmo assim vai para revisão, nunca vira baixa — os itens podem
+  // já estar em outra cobrança.
+  if (batch.rows[0].status === 'cancelled' && batchStatus === 'paid') {
+    throw new WebhookNeedsReviewError(
+      `Pagamento recebido em cobrança consolidada cancelada: ${batchId}. Conferir e estornar se preciso.`);
+  }
   const facts = providerPaymentFacts(payment, event.event_type);
   let applied = false;
   await withActor(null, async (client) => {

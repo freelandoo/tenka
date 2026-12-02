@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   createPreference: vi.fn(async () => ({ id: 'pref-1', init_point: 'https://mp.test/checkout/1' })),
   listPayments: vi.fn(async (): Promise<Array<{ status: string }>> => []),
   expirePreference: vi.fn(async () => ({})),
+  asaasPayment: vi.fn(async (): Promise<{ id: string; status: string; deleted?: boolean } | null> => null),
+  asaasDelete: vi.fn(async () => ({ deleted: true, id: 'x' })),
 }));
 vi.mock('../db/pool', () => {
   const db = { query: async (sql: string, args?: unknown[]) => {
@@ -21,7 +23,11 @@ vi.mock('../db/pool', () => {
 vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
 vi.mock('../env', () => ({ hasAsaas: true }));
 vi.mock('../finance/worker', () => ({ financeWorker: { kick: vi.fn() } }));
-vi.mock('../finance/asaas', () => ({ asaas: { findSubscription: vi.fn(async () => null) } }));
+vi.mock('../finance/asaas', () => ({
+  AsaasError: class AsaasError extends Error { constructor(m: string, readonly status: number) { super(m); } },
+  asaas: { findSubscription: vi.fn(async () => null), getPayment: state.asaasPayment, findPayment: state.asaasPayment,
+    deletePayment: state.asaasDelete },
+}));
 vi.mock('../payments/mercadopago', async () => {
   const actual = await vi.importActual<typeof import('../payments/mercadopago')>('../payments/mercadopago');
   return { ...actual, createPreference: state.createPreference, mpConfig: () => ({ accessToken: 'TEST' }),
@@ -169,6 +175,45 @@ describe('link de cobrança do cliente', () => {
       `select detail from finance_client_link_events where link_id = $1 and kind = 'review'`, [linkId]);
     expect(review.rows.map((r) => r.detail.reason)).toEqual(['cartao-apos-troca']);
 
+  });
+
+  it('Pix à vista: volta só com o Pix pronto e em aberto; apaga no Asaas e libera os itens', async () => {
+    const created = await create([`pp:${stageId}`]);
+    const linkId = created.json().id;
+    const token = tokenOf(created.json().url);
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'pix' } });
+
+    // Pix ainda sendo gerado (operação na fila): espera.
+    const early = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+    expect(early.json().error).toBe('troca-tente-novamente');
+
+    // Pix gerado no Asaas.
+    await state.db.query(`update asaas_operations set status = 'succeeded'
+      where billing_batch_id = (select billing_batch_id from finance_client_links where id = $1)`, [linkId]);
+    await state.db.query(`update client_billing_batches set status = 'synced', asaas_payment_id = 'pay_pix'
+      where id = (select billing_batch_id from finance_client_links where id = $1)`, [linkId]);
+
+    // Já pago no Asaas: não volta.
+    state.asaasPayment.mockResolvedValueOnce({ id: 'pay_pix', status: 'RECEIVED' });
+    const paid = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+    expect(paid.json().error).toBe('pagamento-em-andamento');
+
+    state.asaasPayment.mockResolvedValueOnce({ id: 'pay_pix', status: 'PENDING' });
+    state.asaasDelete.mockClear();
+    const back = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+    expect(back.statusCode, back.body).toBe(200);
+    expect(back.json()).toMatchObject({ method: null, pix: null });
+    expect(state.asaasDelete).toHaveBeenCalledWith('pay_pix');
+    const batch = await state.db.query<{ status: string; items: string[] }>(
+      `select b.status, array_agg(bi.status) as items from client_billing_batches b
+         join client_billing_batch_items bi on bi.batch_id = b.id where b.asaas_payment_id = 'pay_pix' group by b.status`);
+    expect(batch.rows[0]).toEqual({ status: 'cancelled', items: ['cancelled'] });
+
+    // Itens livres de novo: dá para escolher cartão.
+    state.createPreference.mockClear();
+    const card = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    expect(card.statusCode, card.body).toBe(200);
+    expect(state.createPreference).toHaveBeenCalled();
   });
 
   it('cartão: não volta enquanto o checkout é criado e checkout criado no meio da troca é expirado', async () => {
