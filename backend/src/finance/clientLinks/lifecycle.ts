@@ -31,16 +31,38 @@ async function createPendingRow(db: Db, key: string): Promise<string> {
 }
 
 /**
+ * "Montar cobrança" juntando itens que estavam em outro link aberto: aquele
+ * link é revogado (o cliente ainda não tinha escolhido como pagar). Se nesse
+ * meio-tempo ele escolheu, nada muda e a equipe vê "itens indisponíveis".
+ */
+async function revokeRegroupedLinks(db: Db, clientId: string, keys: string[], userId: string | null): Promise<string[]> {
+  const ids = (prefix: string) => keys.filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+  const { rows } = await db.query<{ id: string; method: string | null }>(
+    `select l.id, l.method from public.finance_client_links l
+      where l.client_id = $1 and l.status = 'open' and exists (select 1 from public.finance_client_link_items i
+        where i.link_id = l.id and (i.project_payment_id = any($2::uuid[]) or i.subscription_payment_id = any($3::uuid[])))
+      for update`, [clientId, ids('pp:'), ids('sp:')]);
+  if (rows.some((r) => r.method)) throw new ClientLinkError('itens-indisponiveis');
+  for (const old of rows) {
+    await db.query(`update public.finance_client_links set status = 'revoked', revoked_at = now() where id = $1`, [old.id]);
+    await logEvent(db, old.id, 'revoked', { by: userId, reason: 'reagrupado' });
+  }
+  return rows.map((r) => r.id);
+}
+
+/**
  * Gera o link com as cobranças escolhidas de um cliente. Só entra o que está
  * disponível agora (nenhum provedor cobrando, fora de outro link aberto).
  */
-export async function createClientLink(db: Db, clientId: string, keys: string[], userId: string | null, maxInstallments = 6) {
+export async function createClientLink(db: Db, clientId: string, keys: string[], userId: string | null, maxInstallments = 6,
+  opts: { regroup?: boolean } = {}) {
   // Serializa a criação por cliente: duas abas não colocam o mesmo item em dois links.
   const client = await db.query('select id from public.clients where id = $1 and archived_at is null for update', [clientId]);
   if (!client.rows[0]) throw new ClientLinkError('cliente-inexistente');
-  const available = new Map((await listCandidates(db, clientId)).map((c) => [c.key, c]));
+  const available = new Map((await listCandidates(db, clientId, opts)).map((c) => [c.key, c]));
   const chosen = [...new Set(keys)].map((key) => available.get(key));
   if (chosen.some((c) => !c)) throw new ClientLinkError('itens-indisponiveis');
+  const regrouped = await revokeRegroupedLinks(db, clientId, chosen.map((c) => c!.key), userId);
   const total = chosen.reduce((sum, c) => sum + c!.amountCents, 0);
   const { rows } = await db.query<{ id: string; token: string }>(
     `insert into public.finance_client_links (client_id, total_cents, created_by, max_installments)
@@ -60,7 +82,8 @@ export async function createClientLink(db: Db, clientId: string, keys: string[],
     if (projectPaymentId) await db.query(`update public.finance_project_payment_links set revoked_at = now()
       where project_payment_id = $1 and revoked_at is null and method is null`, [projectPaymentId]);
   }
-  await logEvent(db, link.id, 'created', { items: chosen.length, totalCents: total });
+  await logEvent(db, link.id, 'created', { items: chosen.length, totalCents: total,
+    ...(regrouped.length ? { replaces: regrouped } : {}) });
   return link;
 }
 

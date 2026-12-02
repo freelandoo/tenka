@@ -678,6 +678,8 @@ export const adjustProjectValue = (projectId: string, valueCents: number) =>
 export interface ClientLinkCandidate {
   key: string; projectId: string; projectName: string; kind: 'stage' | 'monthly' | 'service';
   description: string; amountCents: number; dueDate: string | null; toCreate: boolean;
+  /** Já está num link aberto sem escolha (AAAA-MM-DD): ao gerar este, aquele é revogado. */
+  inOpenLink?: string;
 }
 
 export interface ClientLinkEvent { kind: string; detail: Record<string, unknown>; at: string }

@@ -29,7 +29,7 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
   app.get('/admin/finance/client-links/candidates', adminOnly, async (req, reply) => {
     const clientId = uuid.safeParse((req.query as { clientId?: string }).clientId);
     if (!clientId.success) return reply.code(400).send({ error: 'dados-invalidos' });
-    const [items, excluded] = await Promise.all([listCandidates(getPool(), clientId.data), listExcluded(getPool(), clientId.data)]);
+    const [items, excluded] = await Promise.all([listCandidates(getPool(), clientId.data, { regroup: true }), listExcluded(getPool(), clientId.data)]);
     return { items, excluded, cardFeeBps: await readCardFeeBps() };
   });
 
@@ -38,7 +38,7 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
     if (!body.success) return reply.code(400).send({ error: 'dados-invalidos' });
     try {
       const link = await withActor(req.userId!, (db) => createClientLink(db, body.data.clientId, body.data.items,
-        req.userId ?? null, body.data.maxInstallments));
+        req.userId ?? null, body.data.maxInstallments, { regroup: true }));
       return reply.code(201).send({ id: link.id, url: `${SITE_URL}/pagar/${link.token}` });
     } catch (error) { return fail(reply, error); }
   });

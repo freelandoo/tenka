@@ -96,7 +96,8 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
           {item.description}
           <small style={{ color: 'var(--panel-text-dim)' }}>
             {item.dueDate ? `Vence ${formatDate(item.dueDate)}` : 'Sem vencimento'}
-            {item.toCreate ? ' · será lançada em aberto ao gerar o link' : ''}</small></span>
+            {item.toCreate ? ' · será lançada em aberto ao gerar o link' : ''}
+            {item.inOpenLink ? ` · está no link de ${formatDate(item.inOpenLink)}, que será substituído por este` : ''}</small></span>
         <strong style={{ whiteSpace: 'nowrap' }}>{formatCurrencyFromCents(item.amountCents)}</strong>
       </label>)}
     </fieldset>)}

@@ -7,7 +7,7 @@ vi.mock('../financeService', () => ({
     { key: 'pp:1', projectId: 'p', projectName: 'Site', kind: 'stage', description: 'Parcela 2',
       amountCents: 150000, dueDate: '2026-12-05', toCreate: false },
     { key: 'sp:2', projectId: 'p', projectName: 'Site', kind: 'monthly', description: 'Mensalidade dez',
-      amountCents: 30000, dueDate: '2026-12-20', toCreate: false },
+      amountCents: 30000, dueDate: '2026-12-20', toCreate: false, inOpenLink: '2026-12-01' },
   ], excluded: [{ projectName: 'Site', description: 'Etapa 3', amountCents: 9000, dueDate: '2026-12-10',
     reason: 'Já está em outro link aberto (revogue em Financeiro para reagrupar)' }] }),
   createClientLink: vi.fn(),
@@ -27,6 +27,7 @@ describe('montar cobrança com cliente fixo (Cobranças)', () => {
     expect(parcela).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Mensalidade dez/ })).not.toBeChecked();
     expect(screen.getByText(/1 item\(ns\)/)).toBeInTheDocument();
+    expect(screen.getByText(/está no link de 01\/12\/2026, que será substituído/)).toBeInTheDocument();
     expect(screen.getByText(/Não entram aqui/)).toBeInTheDocument();
     expect(screen.getByText(/Etapa 3/).closest('li')).toHaveTextContent(/outro link aberto/);
     // Prévia do cliente: Pix à vista R$ 1.500,00; cartão com 4,98% na etapa = R$ 1.578,62.

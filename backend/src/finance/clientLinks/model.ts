@@ -31,6 +31,8 @@ export interface Candidate {
   dueDate: string | null;
   /** Ainda não existe lançamento: é criado em aberto quando o link é gerado. */
   toCreate: boolean;
+  /** Já está num link aberto sem escolha (data AAAA-MM-DD): ao gerar o novo, aquele é revogado. */
+  inOpenLink?: string;
 }
 
 export const PAID_SUBSCRIPTION = ['confirmed', 'received', 'legacy_paid'];

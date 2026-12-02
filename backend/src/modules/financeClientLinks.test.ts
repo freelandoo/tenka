@@ -99,8 +99,23 @@ describe('link de cobrança do cliente', () => {
     const pending = await state.db.query<{ status: string; amount_cents: number }>(
       'select status, amount_cents from subscription_payments where project_id = $1', [projectId]);
     expect(pending.rows).toEqual([{ status: 'pending', amount_cents: 10000 }]);
+    // Montar de novo com um item do link ainda sem escolha: junta no novo e revoga o antigo.
+    const relisted = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items;
+    expect(relisted.find((c: { key: string }) => c.key === `pp:${stageId}`).inOpenLink).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const again = await create([`pp:${stageId}`]);
-    expect(again.json().error).toBe('itens-indisponiveis');
+    expect(again.statusCode, again.body).toBe(201);
+    const old = await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [created.json().id]);
+    expect(old.rows[0]!.status).toBe('revoked');
+    const events = await state.db.query<{ detail: { reason?: string } }>(
+      `select detail from finance_client_link_events where link_id = $1 and kind = 'revoked'`, [created.json().id]);
+    expect(events.rows[0]!.detail.reason).toBe('reagrupado');
+
+    // Cliente já escolheu como pagar no link: o item fica preso e aparece em "Não entram aqui".
+    await state.db.query(`update finance_client_links set method = 'card' where id = $1`, [again.json().id]);
+    const blocked = await create([`pp:${stageId}`]);
+    expect(blocked.json().error).toBe('itens-indisponiveis');
+    const after = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json();
+    expect(after.excluded.find((e: { description: string }) => e.description === 'Etapa 2').reason).toMatch(/já escolheu/);
   });
 
   it('cliente abre e escolhe Pix: uma cobrança consolidada no Asaas; a escolha fica travada', async () => {
