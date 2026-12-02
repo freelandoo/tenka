@@ -62,6 +62,8 @@ export async function createClientLink(db: Db, clientId: string, keys: string[],
   const available = new Map((await listCandidates(db, clientId, opts)).map((c) => [c.key, c]));
   const chosen = [...new Set(keys)].map((key) => available.get(key));
   if (chosen.some((c) => !c)) throw new ClientLinkError('itens-indisponiveis');
+  // Parcela de Pix parcelado já escolhido pelo cliente: o link não oferece parcelar de novo.
+  if (chosen.some((c) => c!.planInstallments)) maxInstallments = 1;
   const regrouped = await revokeRegroupedLinks(db, clientId, chosen.map((c) => c!.key), userId);
   const total = chosen.reduce((sum, c) => sum + c!.amountCents, 0);
   const { rows } = await db.query<{ id: string; token: string }>(

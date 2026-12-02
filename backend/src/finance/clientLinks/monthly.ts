@@ -7,8 +7,8 @@ import type { Db } from './model';
 export const MONTHLY_LINK_DAYS_BEFORE = 7;
 
 /**
- * Link do mês de um cliente: junta num link só a mensalidade e os serviços "só
- * acompanhamento" que vencem nos próximos 7 dias (ou já venceram sem
+ * Link do mês de um cliente: junta num link só a mensalidade, os serviços "só
+ * acompanhamento" e a parcela de Pix parcelado que vencem nos próximos 7 dias (ou já venceram sem
  * lançamento). Nada é enviado ao cliente: a equipe copia e manda.
  * Cada cobrança entra em no máximo um link automático; se a equipe revogar,
  * o sistema não gera outro sozinho. `now` (ativar ou ícone na lista) gera na
@@ -17,7 +17,8 @@ export const MONTHLY_LINK_DAYS_BEFORE = 7;
 export async function ensureClientMonthlyLink(db: Db, clientId: string, now = false): Promise<string | null> {
   const today = (await db.query<{ today: string }>("select timezone('America/Sao_Paulo', now())::date::text as today")).rows[0]!.today;
   let limit = new Date(Date.parse(today) + MONTHLY_LINK_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10);
-  const recurring = (await listCandidates(db, clientId)).filter((c) => c.kind !== 'stage' && c.dueDate);
+  // Mensalidade, serviço e a parcela do mês de um Pix parcelado já escolhido: tudo numa cobrança só.
+  const recurring = (await listCandidates(db, clientId)).filter((c) => (c.kind !== 'stage' || c.planInstallments) && c.dueDate);
   // Pedido na hora (ativar ou ícone): vale o próximo vencimento, mesmo a mais de 7 dias.
   if (now && !recurring.some((c) => c.dueDate! <= limit)) {
     limit = recurring.map((c) => c.dueDate!).sort()[0] ?? limit;
@@ -57,7 +58,9 @@ export async function ensureMonthlyClientLinks(force = false): Promise<number> {
         and (exists (select 1 from public.project_subscriptions ps where ps.project_id = p.id
                       and ps.status = 'active' and ps.tracking_only)
           or exists (select 1 from public.client_services cs where cs.project_id = p.id
-                      and cs.status = 'active' and cs.tracking_only))`);
+                      and cs.status = 'active' and cs.tracking_only)
+          or exists (select 1 from public.project_payments pp where pp.project_id = p.id
+                      and pp.installment_link_id is not null and pp.status in ('pending','overdue')))`);
   let created = 0;
   for (const row of clients.rows) {
     try {

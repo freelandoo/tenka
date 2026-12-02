@@ -38,8 +38,8 @@ interface ClientLink {
   schedule?: Array<{ description: string; dueDate: string | null; amountCents: number; paid: boolean;
     pix: Pix | null; pixFrom: string | null }> | null;
   plan?: { installments: number; day: number } | null;
-  /** Pix parcelado com mensalidade/serviço: eles seguem num link próprio. */
-  separate?: { token: string; totalCents: number } | null;
+  /** Pix parcelado escolhido: as próximas parcelas (cada uma vai na cobrança do mês, com a mensalidade). */
+  upcoming?: Array<{ description: string; dueDate: string; amountCents: number; paid: boolean }> | null;
   /** Depois de pago: como seguem a mensalidade e os serviços nos próximos meses. */
   recurring?: {
     monthly: Array<{ subscriptionId: string; description: string; amountCents: number;
@@ -140,15 +140,11 @@ export function monthPlan(link: ClientLink, option: 'pix' | 'split' | 'card', ca
     }
   }
   if (option === 'split' && preview?.length) {
-    const first = [ym(preview[0]!.dueDate), ...extras.map(extraMonth)].sort()[0]!;
-    const last = ym(preview.at(-1)!.dueDate);
-    for (let month = first; month <= last; month = addMonths(month, 1)) {
-      rows.push({ month, parts: [
-        ...preview.filter((p) => ym(p.dueDate) === month)
-          .map((p) => ({ label: `Parcela ${p.number}/${preview.length} no Pix`, cents: p.amountCents })),
-        ...extras.filter((i) => extraMonth(i) === month).map((i) => ({ label: i.label ?? i.description, cents: i.amountCents })),
-        ...monthly(month)] });
-    }
+    preview.forEach((p, index) => {
+      const month = ym(p.dueDate);
+      rows.push({ month, parts: [{ label: `Parcela ${p.number}/${preview.length}`, cents: p.amountCents },
+        ...(index === 0 ? extras.map((i) => ({ label: i.label ?? i.description, cents: i.amountCents })) : monthly(month))] });
+    });
   }
   return { rows, after: next ? recurring : 0, recurringName };
 }
@@ -362,6 +358,7 @@ export default function ClientLinkPaymentPage() {
   const split = splits.find((s) => s.count === count) ?? splits[0]!;
   /** Valor de cada mês no Pix parcelado: a parcela do projeto + a mensalidade. */
   const perMonth = (s: Split) => s.otherCents + after;
+  const extraCents = sum(extras.map((i) => i.amountCents));
 
   return <div className="tf-root pc lj" data-division="tech">
     <TabloidHeader current="/loja" />
@@ -383,10 +380,6 @@ export default function ClientLinkPaymentPage() {
             {s.paid ? <small>Pago</small> : s.pix ? <PixActions pix={s.pix} />
               : <small>Pix disponível a partir de {date(s.pixFrom)}{s === next ? ' · esta página avisa quando estiver pronto' : ''}</small>}
           </div>)}
-          {link.separate && <div style={{ display: 'grid', gap: 6 }}>
-            <span>Mensalidade, fora das parcelas · <strong>{money(link.separate.totalCents)}</strong></span>
-            <a className="tf-btn" href={`/pagar/${link.separate.token}`} style={{ justifySelf: 'start' }}>Pagar a mensalidade</a>
-          </div>}
         </div> : <>
           {link.status === 'open' && !link.method && <HowItWorks link={link} day={link.nextMonths ? chosenDay : null} />}
           <ItemList link={link} />
@@ -420,7 +413,7 @@ export default function ClientLinkPaymentPage() {
                 {splits.length > 0 && <label className="pay-option" data-selected={option === 'split'}>
                   <input type="radio" name="pay" checked={option === 'split'} onChange={() => setOption('split')} />
                   <span><strong>Pix parcelado, sem acréscimo</strong>
-                    <small>O projeto em até {splits.at(-1)!.count}x{after ? `, junto com ${recurringName}. Depois, só ${money(after)} por mês.` : '.'}</small></span>
+                    <small>O projeto em até {splits.at(-1)!.count}x.{after ? ` 1 cobrança por mês: parcela + ${recurringName}. Depois, só ${money(after)} por mês.` : ''}</small></span>
                   <b>{money(perMonth(splits.at(-1)!))}<small>por mês, em {splits.at(-1)!.count}x</small></b>
                 </label>}
                 <label className="pay-option" data-selected={option === 'card'}>
@@ -450,11 +443,11 @@ export default function ClientLinkPaymentPage() {
                   </div>
                 </div>
                 <Now lines={[
-                  [`Por ${count} meses`, after
-                    ? `${money(perMonth(split))} por mês: parcela do projeto ${money(split.otherCents)} + ${recurringName} ${money(after)}.`
-                    : `${money(split.otherCents)} por mês.`],
-                  ...(after ? [['Depois', `Só ${recurringName}: ${money(after)} por mês.`] as Line] : []),
-                  ['Quando', `Vence todo dia ${chosenDay}. O Pix aparece nesta página 7 dias antes.`],
+                  ['Hoje', `1 Pix de ${money(split.firstCents + extraCents)}: parcela 1/${count} ${money(split.firstCents)}${extras
+                    .map((i) => ` + ${i.label ?? i.description} ${money(i.amountCents)}`).join('')}.`],
+                  [`Até a ${count}ª`, `Todo dia ${chosenDay}, 1 cobrança só: parcela ${money(split.otherCents)}${after
+                    ? ` + ${recurringName} ${money(after)} = ${money(perMonth(split))}` : ''}. A gente manda o link de cada mês.`],
+                  ...(after ? [['Depois', `Acabaram as parcelas: só ${recurringName}, ${money(after)} por mês.`] as Line] : []),
                 ]} />
                 <MonthPlan plan={plan} />
               </div>}
@@ -489,16 +482,23 @@ export default function ClientLinkPaymentPage() {
               <button className="tf-btn pay-choice__go" type="button" disabled={busy || (option === 'split' && !preview)}
                 onClick={() => void (option === 'card' ? choose('card')
                   : option === 'split' ? choose('pix', { installments: count, day: chosenDay }) : choose('pix'))}>
-                {option === 'card' ? 'Continuar para o cartão' : option === 'split' ? `Confirmar Pix em ${count}x` : 'Gerar Pix à vista'}
+                {option === 'card' ? 'Continuar para o cartão' : option === 'split' ? `Confirmar ${count}x e gerar o Pix de hoje` : 'Gerar Pix à vista'}
               </button>
             </div>
               : link.method === 'pix' && !link.schedule ? (link.pix ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
-                <p>Pague o total com Pix. A confirmação aparece aqui automaticamente.</p>
+                <p>{link.plan ? `Pix de hoje: ${money(link.totalCents)}.` : 'Pague o total com Pix.'} A confirmação aparece aqui automaticamente.</p>
                 <PixActions pix={link.pix} />
-                <button className="tf-btn" type="button" disabled={resetting} style={{ opacity: 0.8, justifySelf: 'start' }}
-                  onClick={() => void backToChoice()}>
-                  {resetting ? 'Voltando…' : 'Voltar e escolher outra forma (cartão)'}</button>
-                <small>Ao voltar, este Pix é cancelado. Se já pagou, aguarde a confirmação em vez de voltar.</small>
+                {link.upcoming && link.upcoming.length > 0 && <div className="pay-plan">
+                  <strong>Próximas parcelas</strong>
+                  <ol aria-label="Próximas parcelas">{link.upcoming.map((u) => <li key={u.description}>
+                    <span>{u.description}<small>Vence {date(u.dueDate)} · vem na cobrança do mês, junto com a mensalidade</small></span>
+                    <b>{money(u.amountCents)}</b></li>)}</ol>
+                </div>}
+                {!link.plan && <>
+                  <button className="tf-btn" type="button" disabled={resetting} style={{ opacity: 0.8, justifySelf: 'start' }}
+                    onClick={() => void backToChoice()}>
+                    {resetting ? 'Voltando…' : 'Voltar e escolher outra forma (cartão)'}</button>
+                  <small>Ao voltar, este Pix é cancelado. Se já pagou, aguarde a confirmação em vez de voltar.</small></>}
               </div> : <PreparingBar startedAt={prepStart} label="Gerando seu Pix…" />)
                 : link.method === 'card' ? (link.checkoutUrl
                   ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24, alignItems: 'center' }}>

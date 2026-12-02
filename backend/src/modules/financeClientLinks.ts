@@ -8,7 +8,7 @@ import { contactInput } from '../finance/clientContact';
 import {
   chooseClientLinkMethod, resetClientLinkMethod, ClientLinkError, createClientLink, createClientLinkCheckout, createLinkBody,
   enableServicePixEachDue, startMonthlyRecurrence,
-  INSTALLMENT_DAYS, installmentSchedule, todayInSaoPaulo,
+  INSTALLMENT_DAYS, planSchedule, todayInSaoPaulo,
   listCandidates, listExcluded, publicClientLink, refreshClientLink, revokeClientLink,
 } from '../finance/clientLinks';
 import { financeWorker } from '../finance/worker';
@@ -142,7 +142,7 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
          from public.finance_client_links l where l.token = $1 and l.status = 'open' and l.method is null`,
       [parsed.data]);
     if (!rows[0] || query.data.count > rows[0].max_installments) return reply.code(409).send({ error: 'parcelas-invalidas' });
-    return { schedule: installmentSchedule(Number(rows[0].stage_cents), query.data.count, query.data.day, todayInSaoPaulo()) };
+    return { schedule: planSchedule(Number(rows[0].stage_cents), query.data.count, query.data.day, todayInSaoPaulo()) };
   });
 
   /** Voltar do cartão para escolher outra forma (só sem pagamento no Mercado Pago). */

@@ -57,13 +57,14 @@ async function linkItems(db: Db, linkId: string) {
   return rows;
 }
 
-/** Link com a mensalidade e os serviços que saíram do Pix parcelado (ver chooseInstallments). */
-async function separateLink(db: Db, linkId: string) {
-  const { rows } = await db.query<{ token: string; total_cents: number }>(
-    `select s.token, s.total_cents from public.finance_client_link_events e
-       join public.finance_client_links s on s.id = (e.detail->>'separateLinkId')::uuid
-      where e.link_id = $1 and e.kind = 'chosen' and s.status = 'open' order by e.created_at desc limit 1`, [linkId]);
-  return rows[0] ? { token: rows[0].token, totalCents: Number(rows[0].total_cents) } : null;
+/** Parcelas do Pix parcelado escolhido neste link que ainda não entraram nele. */
+async function upcomingParcels(db: Db, linkId: string) {
+  const { rows } = await db.query<{ name: string; due_date: string; amount_cents: number; status: string }>(
+    `select pp.name, pp.due_date::text as due_date, pp.amount_cents, pp.status from public.project_payments pp
+      where pp.installment_link_id = $1 and pp.status <> 'cancelled'
+        and not exists (select 1 from public.finance_client_link_items i where i.link_id = $1 and i.project_payment_id = pp.id)
+      order by pp.position`, [linkId]);
+  return rows.map((r) => ({ description: r.name, dueDate: r.due_date, amountCents: Number(r.amount_cents), paid: r.status === 'paid' }));
 }
 
 /** O que a página do cliente mostra. Abrir o link entra na linha do tempo (no máximo a cada 10 min). */
@@ -109,14 +110,14 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
     installments: !fresh.method && fresh.status === 'open' && splittable
       ? { max: fresh.max_installments, days: [...INSTALLMENT_DAYS] } : null,
     /** Pix parcelado escolhido: cada parcela com vencimento, situação e o Pix quando já gerado. */
-    schedule: fresh.installments ? items.map((i) => ({ description: i.description, dueDate: i.due_date,
+    schedule: fresh.installments && !fresh.billing_batch_id ? items.map((i) => ({ description: i.description, dueDate: i.due_date,
       amountCents: Number(i.amount_cents), paid: i.paid,
       pix: !i.paid && (i.payment_url || i.pix_payload) ? { paymentUrl: i.payment_url, pixPayload: i.pix_payload } : null,
       pixFrom: i.due_date ? new Date(Date.parse(i.due_date) - ISSUE_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10) : null,
     })) : null,
     plan: fresh.installments ? { installments: fresh.installments, day: fresh.installment_day } : null,
-    /** Pix parcelado com mensalidade/serviço: o link próprio deles (enquanto aberto). */
-    separate: fresh.installments ? await separateLink(db, fresh.id) : null,
+    /** Pix parcelado escolhido aqui: as próximas parcelas (cada uma entra no link do mês com a mensalidade). */
+    upcoming: fresh.installments && fresh.billing_batch_id ? await upcomingParcels(db, fresh.id) : null,
     /** Depois de pago: como seguem a mensalidade e os serviços do link nos próximos meses. */
     recurring: fresh.status === 'paid' ? await recurringOptions(db, fresh.id) : null,
     missing: [...(fresh.client_email?.trim() ? [] : ['email']),
@@ -143,16 +144,18 @@ export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix
     await applyLinkContact(db, { table: 'finance_client_links', id: link.id }, link.client_id, contact);
     link = (await db.query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [link.id])).rows[0]!;
   }
-  const items = await linkItems(db, link.id);
+  let items = await linkItems(db, link.id);
   if (items.some((i) => !i.payable)) throw new ClientLinkError('itens-alterados');
   // Dia de vencimento das próximas mensalidades, escolhido pelo cliente na mesma tela.
   if (dueDay !== undefined) await applyNextDueDay(db, link.id, link.client_id, dueDay);
 
   if (method === 'pix') {
     if (!(link.cpf_cnpj ?? '').replace(/\D/g, '')) throw new ClientLinkError('cpf-cnpj-obrigatorio');
+    // Pix parcelado: o link fica com a 1ª parcela + o resto que já estava nele, num Pix só (abaixo).
     if (plan) {
       await chooseInstallments(db, link, items, plan.installments, plan.day);
-      return { linkId: link.id, createCheckout: false };
+      link = (await db.query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [link.id])).rows[0]!;
+      items = await linkItems(db, link.id);
     }
     const batchId = randomUUID();
     await db.query(
@@ -176,7 +179,7 @@ export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix
     if (!queued) throw new ClientLinkError('cobranca-em-andamento');
     await db.query(`update public.finance_client_links set method = 'pix', billing_batch_id = $2,
       checkout_state = 'creating', chosen_at = now() where id = $1`, [link.id, batchId]);
-    await logEvent(db, link.id, 'chosen', { method: 'pix' });
+    await logEvent(db, link.id, 'chosen', { method: 'pix', ...(plan ? plan : {}) });
     return { linkId: link.id, createCheckout: false };
   }
 

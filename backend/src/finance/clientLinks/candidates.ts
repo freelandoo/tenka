@@ -17,8 +17,9 @@ export async function listCandidates(db: Db, clientId: string, opts: { regroup?:
   const regroup = Boolean(opts.regroup);
   const [stages, months, recurring, services] = await Promise.all([
     db.query<{ id: string; project_id: string; project_name: string; name: string; amount_cents: number; due_date: string | null;
-      link_created: string | null }>(
+      link_created: string | null; plan_count: number | null }>(
       `select pp.id, pp.project_id, p.name as project_name, pp.name, pp.amount_cents, pp.due_date::text as due_date,
+              (select l.installments from public.finance_client_links l where l.id = pp.installment_link_id) as plan_count,
               ${OPEN_LINK_DATE('project_payment_id', 'pp.id')} as link_created
          from public.project_payments pp join public.projects p on p.id = pp.project_id
         where p.client_id = $1 and p.archived_at is null and p.archive_requested_at is null
@@ -60,7 +61,8 @@ export async function listCandidates(db: Db, clientId: string, opts: { regroup?:
   return [
     ...stages.rows.map((r): Candidate => ({ key: `pp:${r.id}`, projectId: r.project_id, projectName: r.project_name,
       kind: 'stage', description: r.name, amountCents: Number(r.amount_cents), dueDate: r.due_date, toCreate: false,
-      ...(r.link_created ? { inOpenLink: r.link_created } : {}) })),
+      ...(r.link_created ? { inOpenLink: r.link_created } : {}),
+      ...(r.plan_count ? { planInstallments: r.plan_count } : {}) })),
     ...months.rows.map((r): Candidate => ({ key: `sp:${r.id}`, projectId: r.project_id, projectName: r.project_name,
       kind: r.is_service ? 'service' : 'monthly', description: `${r.item_name} ${monthLabel(r.competence)}`,
       amountCents: Number(r.amount_cents), dueDate: r.due_date, toCreate: false,

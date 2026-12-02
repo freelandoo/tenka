@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { installmentSchedule } from './installments';
+import { planSchedule } from './installments';
 import { paymentOptions } from './paymentOptions';
 
 describe('formas de pagamento do link do cliente', () => {
@@ -15,7 +15,7 @@ describe('formas de pagamento do link do cliente', () => {
 
   it('Pix parcelado bate com o calendário que é gerado ao confirmar', () => {
     const o = paymentOptions(items, 0, 6);
-    const schedule = installmentSchedule(65000, 6, 10, '2026-12-02');
+    const schedule = planSchedule(65000, 6, 10, '2026-12-02');
     expect(o.pixInstallments.at(-1)!.firstCents).toBe(schedule[0]!.amountCents);
     expect(o.pixInstallments.at(-1)!.otherCents).toBe(schedule[1]!.amountCents);
   });

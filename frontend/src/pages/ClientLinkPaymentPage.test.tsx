@@ -88,7 +88,7 @@ describe('página do link de cobrança do cliente', () => {
         dueDay: 10, dayFixed: false, days: [5, 10, 15, 20] } };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => new Response(JSON.stringify(
       String(url).includes('/installments') ? { schedule: [
-        { number: 1, dueDate: '2026-12-10', amountCents: 11334 }, { number: 2, dueDate: '2027-01-10', amountCents: 11333 },
+        { number: 1, dueDate: '2026-12-05', amountCents: 11334 }, { number: 2, dueDate: '2027-01-10', amountCents: 11333 },
         { number: 3, dueDate: '2027-02-10', amountCents: 11333 }] } : page)));
     render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
       <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
@@ -97,13 +97,26 @@ describe('página do link de cobrança do cliente', () => {
     expect(split.closest('label')).toHaveTextContent(/R\$ 173,33por mês, em 3x/);
     fireEvent.click(split);
     fireEvent.click(screen.getByRole('button', { name: /^3x/ }));
-    expect(screen.getByText('R$ 173,33 por mês: parcela do projeto R$ 113,33 + Hospedagem R$ 60.')).toBeInTheDocument();
+    expect(screen.getByText('1 Pix de R$ 173,34: parcela 1/3 R$ 113,34 + Hospedagem 12/2026 R$ 60.')).toBeInTheDocument();
+    expect(screen.getByText(/Todo dia 10, 1 cobrança só: parcela R\$ 113,33 \+ Hospedagem R\$ 60 = R\$ 173,33/)).toBeInTheDocument();
     const months = (await screen.findByRole('list', { name: 'Quanto você paga em cada mês' })).querySelectorAll('li');
     expect([...months].map((m) => m.textContent)).toEqual([
-      'Dezembro/2026Parcela 1/3 no Pix R$ 113,34 + Hospedagem 12/2026 R$ 60R$ 173,34',
-      'Janeiro/2027Parcela 2/3 no Pix R$ 113,33 + Hospedagem R$ 60R$ 173,33',
-      'Fevereiro/2027Parcela 3/3 no Pix R$ 113,33 + Hospedagem R$ 60R$ 173,33',
+      'Dezembro/2026Parcela 1/3 R$ 113,34 + Hospedagem 12/2026 R$ 60R$ 173,34',
+      'Janeiro/2027Parcela 2/3 R$ 113,33 + Hospedagem R$ 60R$ 173,33',
+      'Fevereiro/2027Parcela 3/3 R$ 113,33 + Hospedagem R$ 60R$ 173,33',
       'A partir de março/2027Só HospedagemR$ 60/mês']);
+  });
+
+  it('Pix parcelado escolhido: Pix de hoje, próximas parcelas e sem voltar para outra forma', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+      ...link, method: 'pix', totalCents: 17334, plan: { installments: 3, day: 10 }, schedule: null,
+      pix: { paymentUrl: 'https://asaas.test/i/1', pixPayload: '000201' },
+      upcoming: [{ description: 'Parcela 2/3', dueDate: '2027-01-10', amountCents: 11333, paid: false }] })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText(/Pix de hoje: R\$ 173,34/)).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Próximas parcelas' })).toHaveTextContent(/Parcela 2\/3Vence 10\/01\/2027/);
+    expect(screen.queryByRole('button', { name: /Voltar e escolher/ })).not.toBeInTheDocument();
   });
 
   it('Pix parcelado: mostra as parcelas, o Pix da que está pronta e quando sai o das próximas', async () => {

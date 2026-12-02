@@ -322,7 +322,7 @@ describe('link de cobrança do cliente', () => {
     expect(reviews.rows[0]!.total).toBe(2);
   });
 
-  it('Pix parcelado: troca as etapas por parcelas com datas e gera o Pix da que vence em 7 dias', async () => {
+  it('Pix parcelado: troca as etapas por parcelas marcadas; a 1ª sai agora num Pix consolidado', async () => {
     const extra = await state.db.query<{ id: string }>(
       `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
        values ($1,'Etapa 3',3000,'pending',3,null,'local') returning id`, [projectId]);
@@ -332,45 +332,60 @@ describe('link de cobrança do cliente', () => {
     const view = (await app.inject({ url: `/finance/client-links/${token}` })).json();
     expect(view.installments).toEqual({ max: 3, days: [5, 10, 15, 20] });
     const preview = await app.inject({ url: `/finance/client-links/${token}/installments?count=3&day=10` });
-    expect(preview.json().schedule).toHaveLength(3);
+    expect(preview.json().schedule.map((s: { amountCents: number }) => s.amountCents)).toEqual([10000, 10000, 10000]);
     const tooMany = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
       payload: { method: 'pix', installments: 4, day: 10 } });
     expect(tooMany.json().error).toBe('parcelas-invalidas');
     const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
       payload: { method: 'pix', installments: 3, day: 10 } });
     expect(chosen.statusCode, chosen.body).toBe(200);
-    expect(chosen.json().schedule.map((s: { description: string }) => s.description)).toEqual(
-      ['Site · Parcela 1/3', 'Site · Parcela 2/3', 'Site · Parcela 3/3']);
-    const plan = await state.db.query<{ name: string; amount_cents: number; status: string }>(
-      `select name, amount_cents, status from project_payments where project_id = $1 and name like 'Parcela%' order by position`, [projectId]);
-    expect(plan.rows.map((r) => r.amount_cents)).toEqual([10000, 10000, 10000]);
+    expect(chosen.json()).toMatchObject({ totalCents: 10000, schedule: null, plan: { installments: 3, day: 10 } });
+    expect(chosen.json().upcoming.map((u: { description: string }) => u.description)).toEqual(['Parcela 2/3', 'Parcela 3/3']);
+    const plan = await state.db.query<{ name: string; amount_cents: number; plan: boolean; sync_status: string }>(
+      `select name, amount_cents, installment_link_id is not null as plan, sync_status from project_payments
+        where project_id = $1 and name like 'Parcela%' order by position`, [projectId]);
+    expect(plan.rows.map((r) => [r.amount_cents, r.plan, r.sync_status])).toEqual(
+      [[10000, true, 'queued'], [10000, true, 'local'], [10000, true, 'local']]);
+    const batch = await state.db.query<{ amount_cents: number }>(
+      `select b.amount_cents from client_billing_batches b join finance_client_links l on l.billing_batch_id = b.id where l.id = $1`,
+      [created.json().id]);
+    expect(Number(batch.rows[0]!.amount_cents)).toBe(10000);
     const originals = await state.db.query<{ status: string; provider_status: string }>(
       'select status, provider_status from project_payments where id = any($1::uuid[])', [[stageId, extra.rows[0]!.id]]);
     expect(originals.rows.every((r) => r.status === 'cancelled' && r.provider_status === 'REPLACED_BY_INSTALLMENTS')).toBe(true);
-    await state.db.query(`update project_payments set due_date = current_date where project_id = $1 and name = 'Parcela 1/3'`, [projectId]);
-    expect(await issueDueClientLinkInstallments()).toBe(1);
-    const queued = await state.db.query<{ name: string; sync_status: string }>(
-      `select name, sync_status from project_payments where project_id = $1 and name like 'Parcela%' order by position`, [projectId]);
-    expect(queued.rows.map((r) => r.sync_status)).toEqual(['queued', 'local', 'local']);
+    // As próximas não saem sozinhas: entram no link do mês.
+    await state.db.query(`update project_payments set due_date = current_date where project_id = $1 and name = 'Parcela 2/3'`, [projectId]);
+    expect(await issueDueClientLinkInstallments()).toBe(0);
   });
 
-  it('Pix parcelado com mensalidade: parcela só a etapa e a mensalidade vai para um link próprio', async () => {
+  it('Pix parcelado com mensalidade: 1ª parcela + mensalidade num Pix; a parcela seguinte vai no link do mês, sem reparcelar', async () => {
     const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
       .map((c: { key: string }) => c.key);
     const created = await create([`pp:${stageId}`, keys.find((k) => k.startsWith('sub:'))!]);
     const token = tokenOf(created.json().url);
-    const preview = await app.inject({ url: `/finance/client-links/${token}/installments?count=3&day=10` });
-    expect(preview.json().schedule.map((s: { amountCents: number }) => s.amountCents)).toEqual([9000, 9000, 9000]);
     const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
       payload: { method: 'pix', installments: 3, day: 10 } });
     expect(chosen.statusCode, chosen.body).toBe(200);
-    expect(chosen.json().schedule.map((s: { amountCents: number }) => s.amountCents)).toEqual([9000, 9000, 9000]);
-    expect(chosen.json().totalCents).toBe(27000);
-    const separate = chosen.json().separate;
-    expect(separate.totalCents).toBe(10000);
-    const monthly = (await app.inject({ url: `/finance/client-links/${separate.token}` })).json();
-    expect(monthly.items.map((i: { kind: string }) => i.kind)).toEqual(['monthly']);
-    expect(monthly.method).toBeNull();
+    expect(chosen.json().items.map((i: { kind: string; amountCents: number }) => [i.kind, i.amountCents]).sort())
+      .toEqual([['monthly', 10000], ['stage', 9000]]);
+    const batch = await state.db.query<{ amount_cents: number; items: number }>(
+      `select b.amount_cents, (select count(*)::int from client_billing_batch_items bi where bi.batch_id = b.id) as items
+         from client_billing_batches b join finance_client_links l on l.billing_batch_id = b.id where l.id = $1`, [created.json().id]);
+    expect(batch.rows[0]).toEqual({ amount_cents: 19000, items: 2 });
+
+    // Mês seguinte: a parcela 2 aparece marcada e entra no link do mês com a mensalidade, sem opção de parcelar.
+    await state.db.query(`update project_payments set due_date = current_date + 3 where project_id = $1 and name = 'Parcela 2/3'`, [projectId]);
+    const candidates = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items;
+    expect(candidates.find((c: { description: string }) => c.description === 'Parcela 2/3')).toMatchObject({ planInstallments: 3 });
+    const monthly = await ensureClientMonthlyLink(state.db as never, clientId, true);
+    const monthlyItems = await state.db.query<{ description: string }>(
+      'select description from finance_client_link_items where link_id = $1', [monthly]);
+    expect(monthlyItems.rows.map((r) => r.description)).toContain('Site · Parcela 2/3');
+    const monthlyToken = (await state.db.query<{ token: string }>('select token from finance_client_links where id = $1', [monthly]))
+      .rows[0]!.token;
+    const page = (await app.inject({ url: `/finance/client-links/${monthlyToken}` })).json();
+    expect(page.installments).toBeNull();
+    expect(page.options.pixInstallments).toEqual([]);
   });
 
   it('parcelamento só de etapas do mesmo projeto', async () => {

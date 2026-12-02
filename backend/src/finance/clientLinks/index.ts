@@ -12,7 +12,7 @@ export { listCandidates, listExcluded } from './candidates';
 export { createClientLink, refreshClientLink, revokeClientLink } from './lifecycle';
 export { chooseClientLinkMethod, createClientLinkCheckout, publicClientLink, resetClientLinkMethod } from './checkout';
 export { applyMpClientLinkPayment, reconcileMpClientLinks } from './mpPayment';
-export { installmentSchedule, issueDueClientLinkInstallments, todayInSaoPaulo, INSTALLMENT_DAYS } from './installments';
+export { planSchedule, issueDueClientLinkInstallments, todayInSaoPaulo, INSTALLMENT_DAYS } from './installments';
 export { enableServicePixEachDue, recurringOptions, startMonthlyRecurrence } from './recurring';
 export { ensureClientMonthlyLink, ensureMonthlyClientLinks, MONTHLY_LINK_DAYS_BEFORE } from './monthly';
 export { ClientLinkError, createLinkBody } from './model';

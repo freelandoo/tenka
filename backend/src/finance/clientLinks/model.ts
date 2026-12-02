@@ -33,6 +33,8 @@ export interface Candidate {
   toCreate: boolean;
   /** Já está num link aberto sem escolha (data AAAA-MM-DD): ao gerar o novo, aquele é revogado. */
   inOpenLink?: string;
+  /** Parcela de um Pix parcelado que o cliente já escolheu (em quantas vezes): não parcela de novo. */
+  planInstallments?: number;
 }
 
 export const PAID_SUBSCRIPTION = ['confirmed', 'received', 'legacy_paid'];
