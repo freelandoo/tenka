@@ -1,9 +1,14 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { getPool, withActor } from '../db/pool';
 import { staffOnly } from '../auth/middleware';
 import { buildPatch } from './patch';
 import { sendDbError } from './dbError';
+import {
+  ClientGroupsNeedConfirmation,
+  confirmGroupSelection,
+  listReminderGroups,
+} from '../dailyReminders/groups';
 import {
   createSeries,
   endSeriesFrom,
@@ -20,8 +25,18 @@ import {
 // agenda da semana é operação, não some no portal do cliente por acidente.
 const DAILY_PATCH_COLS = [
   'title', 'description', 'color_key', 'project_id', 'assignee_id', 'start_time',
-  'reminder_offsets',
+  'reminder_offsets', 'reminder_notify_assignee', 'reminder_groups', 'reminder_confirmed_groups',
 ] as const;
+
+const groupsSchema = z.array(z.string()).max(100).default([]);
+
+/** 409 lista os grupos de cliente que a tela precisa confirmar. */
+function sendSaveError(err: unknown, reply: FastifyReply): FastifyReply {
+  if (err instanceof ClientGroupsNeedConfirmation) {
+    return reply.code(409).send({ error: 'confirmar-grupos-de-cliente', groups: err.groups });
+  }
+  return sendDbError(err, reply);
+}
 
 const createSchema = z.object({
   title: z.string().min(1),
@@ -33,6 +48,10 @@ const createSchema = z.object({
   assigneeId: z.string().uuid().nullable().default(null),
   startTime: timeSchema,
   reminderOffsets: reminderOffsetsSchema,
+  reminderNotifyAssignee: z.boolean().default(true),
+  reminderGroups: groupsSchema,
+  /** Quem salva confirmou os grupos de cliente da seleção. */
+  confirmClientGroups: z.boolean().default(false),
   /** Com regra, o post-it vira série: as ocorrências vão sempre para Planejamento. */
   repeat: repeatSchema.nullable().default(null),
 });
@@ -83,7 +102,9 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     const i = parsed.data;
     try {
       const id = await withActor(req.userId!, async (client) => {
-        if (i.repeat) return createSeries(client, i, i.repeat, i.day);
+        const confirmed = await confirmGroupSelection(client, i.reminderGroups, i.confirmClientGroups);
+        const fields = { ...i, reminderConfirmedGroups: confirmed };
+        if (i.repeat) return createSeries(client, fields, i.repeat, i.day);
         const { rows } = await client.query(
           'select public.create_daily_task($1,$2,$3,$4,$5,$6,$7) as id',
           [i.title, i.day, i.rowKey, i.colorKey, i.description, i.projectId, i.assigneeId],
@@ -91,15 +112,19 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
         const created = (rows[0] as { id: string }).id;
         if (i.startTime || i.reminderOffsets.length) {
           await client.query(
-            'update public.daily_tasks set start_time = $2, reminder_offsets = $3::smallint[] where id = $1',
-            [created, i.startTime, uniqueOffsets(i.reminderOffsets)],
+            `update public.daily_tasks
+                set start_time = $2, reminder_offsets = $3::smallint[], reminder_notify_assignee = $4,
+                    reminder_groups = $5::text[], reminder_confirmed_groups = $6::text[]
+              where id = $1`,
+            [created, i.startTime, uniqueOffsets(i.reminderOffsets), i.reminderNotifyAssignee,
+             i.reminderGroups, confirmed],
           );
         }
         return created;
       });
       return reply.code(201).send({ id, series: Boolean(i.repeat) });
     } catch (err) {
-      return sendDbError(err, reply);
+      return sendSaveError(err, reply);
     }
   });
 
@@ -111,18 +136,32 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
       if (!offsets.success) return reply.code(400).send({ error: 'invalid-body' });
       body.reminder_offsets = uniqueOffsets(offsets.data);
     }
-    const patch = buildPatch(DAILY_PATCH_COLS, body);
-    if (!patch) return reply.code(400).send({ error: 'nada-a-atualizar' });
+    // Só o servidor decide quais grupos de cliente estão confirmados.
+    const confirm = body.confirm_client_groups === true;
+    delete body.confirm_client_groups;
+    delete body.reminder_confirmed_groups;
+    let groups: string[] | null = null;
+    if (body.reminder_groups !== undefined) {
+      const parsedGroups = groupsSchema.safeParse(body.reminder_groups);
+      if (!parsedGroups.success) return reply.code(400).send({ error: 'invalid-body' });
+      groups = parsedGroups.data;
+    }
+    if (body.reminder_notify_assignee !== undefined && typeof body.reminder_notify_assignee !== 'boolean') {
+      return reply.code(400).send({ error: 'invalid-body' });
+    }
+    if (!buildPatch(DAILY_PATCH_COLS, body)) return reply.code(400).send({ error: 'nada-a-atualizar' });
     try {
-      await withActor(req.userId!, (client) =>
-        client.query(`update public.daily_tasks set ${patch.set} where id = $1`, [
+      await withActor(req.userId!, async (client) => {
+        if (groups) body.reminder_confirmed_groups = await confirmGroupSelection(client, groups, confirm);
+        const patch = buildPatch(DAILY_PATCH_COLS, body)!;
+        await client.query(`update public.daily_tasks set ${patch.set} where id = $1`, [
           id,
           ...patch.values,
-        ]),
-      );
+        ]);
+      });
       return reply.send({ ok: true });
     } catch (err) {
-      return sendDbError(err, reply);
+      return sendSaveError(err, reply);
     }
   });
 
@@ -132,11 +171,15 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     const parsed = seriesSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
     try {
-      await withActor(req.userId!, (client) =>
-        updateSeriesFrom(client, id, parsed.data, parsed.data.repeat));
+      await withActor(req.userId!, async (client) => {
+        const confirmed = await confirmGroupSelection(
+          client, parsed.data.reminderGroups, parsed.data.confirmClientGroups);
+        await updateSeriesFrom(client, id, { ...parsed.data, reminderConfirmedGroups: confirmed },
+          parsed.data.repeat);
+      });
       return reply.send({ ok: true });
     } catch (err) {
-      return sendDbError(err, reply);
+      return sendSaveError(err, reply);
     }
   });
 
@@ -172,6 +215,16 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
       return reply.send({ ok: true });
     } catch (err) {
       return sendDbError(err, reply);
+    }
+  });
+
+  // Grupos da instância para os avisos, com o cliente de cada um quando houver.
+  app.get('/dailies/reminder-groups', staffOnly, async (_req, reply) => {
+    try {
+      return reply.send({ groups: await listReminderGroups() });
+    } catch (err) {
+      const status = (err as { status?: number }).status === 503 ? 503 : 502;
+      return reply.code(status).send({ error: err instanceof Error ? err.message : 'WhatsApp indisponível.' });
     }
   });
 

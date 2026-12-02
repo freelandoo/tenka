@@ -10,6 +10,9 @@ const enabled = process.env.TENKA_MONTHLY_DB_TEST === '1'
 const fields = (title: string) => ({
   title, description: '', colorKey: 'azul', projectId: null, assigneeId: null, startTime: '10:00',
   reminderOffsets: [10, 60],
+  reminderNotifyAssignee: true,
+  reminderGroups: ['120363000000000001@g.us'],
+  reminderConfirmedGroups: [] as string[],
 });
 
 async function days(seriesId: string): Promise<string[]> {

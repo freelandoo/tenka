@@ -2295,6 +2295,54 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 .daily-reminders__chip button:hover { background: rgba(255, 255, 255, 0.08); color: var(--panel-text); }
 .daily-reminders__unit { width: auto; }
 .panel-field__hint.daily-reminders__warn { color: #ff9c72; }
+.daily-groups { display: grid; gap: 8px; }
+.daily-groups__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.daily-groups__count { font-size: 13px; color: var(--panel-text-dim); margin-right: auto; }
+.daily-groups__list {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+}
+.daily-groups__item { width: 100%; padding: 6px 4px; }
+.daily-groups__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily-groups__client {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 90, 36, 0.45);
+  color: #ff9c72;
+  font-size: 11px;
+}
+.daily-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid rgba(241, 90, 36, 0.45);
+  border-radius: 12px;
+  background: rgba(241, 90, 36, 0.06);
+}
+.daily-confirm h3 { margin: 0; font-size: 15px; }
+.daily-confirm p { margin: 0; font-size: 13.5px; color: var(--panel-text-dim); }
+.daily-confirm__list { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.daily-confirm__typed { display: grid; gap: 6px; font-size: 13.5px; color: var(--panel-text-dim); }
+.daily-confirm__typed .panel-input { max-width: 120px; }
+.daily-confirm__preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  font-family: var(--panel-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.daily-confirm__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 
 /* ---- rodapé do post-it de diária: responsável + projeto ----
    O .postit__company nasceu solto e absoluto no post-it do Kanban. Aqui ele

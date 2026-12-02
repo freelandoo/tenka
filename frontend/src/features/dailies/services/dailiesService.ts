@@ -18,6 +18,10 @@ export interface CreateDailyTaskInput {
   startTime: string | null;
   /** Minutos antes do horário; [] = sem aviso. */
   reminderOffsets: number[];
+  reminderNotifyAssignee: boolean;
+  reminderGroups: string[];
+  /** Quem salva confirmou os grupos de cliente da seleção. */
+  confirmClientGroups: boolean;
   /** Com regra, cria a série a partir de `day` (sempre em Planejamento). */
   repeat: DailyRepeatRule | null;
 }
@@ -34,6 +38,16 @@ export interface UpdateDailyTaskInput {
   assignee_id?: string | null;
   start_time?: string | null;
   reminder_offsets?: number[];
+  reminder_notify_assignee?: boolean;
+  reminder_groups?: string[];
+  confirm_client_groups?: boolean;
+}
+
+export interface ReminderGroup {
+  jid: string;
+  subject: string;
+  /** Cliente (ou projeto) do grupo, quando vinculado. */
+  client: string | null;
 }
 
 /**
@@ -59,6 +73,12 @@ export async function fetchRange(
 export async function fetchReminderRecipients(): Promise<Set<string>> {
   const data = await apiRequest<{ userIds: string[] }>('/dailies/reminder-recipients');
   return new Set(data.userIds);
+}
+
+/** Grupos do WhatsApp conectado, marcando os que são de cliente. */
+export async function fetchReminderGroups(): Promise<ReminderGroup[]> {
+  const data = await apiRequest<{ groups: ReminderGroup[] }>('/dailies/reminder-groups');
+  return data.groups;
 }
 
 /** Criação via RPC: a posição final é calculada sob lock da célula. */

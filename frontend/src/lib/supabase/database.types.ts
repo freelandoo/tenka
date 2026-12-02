@@ -122,6 +122,12 @@ export interface DailyTaskRow {
   series_day: string | null;
   /** Minutos antes do horário para avisar o responsável no WhatsApp (0079). */
   reminder_offsets: number[];
+  /** Avisar também o WhatsApp pessoal do responsável (0081). */
+  reminder_notify_assignee: boolean;
+  /** JIDs dos grupos que recebem o aviso. */
+  reminder_groups: string[];
+  /** Grupos de cliente que alguém já confirmou ao salvar. */
+  reminder_confirmed_groups: string[];
   /** Regra atual da série, quando houver (vem do GET /dailies). */
   repeat?: DailyRepeatRule | null;
   created_by: string | null;

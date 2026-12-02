@@ -22,6 +22,8 @@ interface DailyReminderFieldsProps {
   assigneeName: string | null;
   /** null enquanto carrega; depois, se o responsável tem número verificado. */
   assigneeReachable: boolean | null;
+  /** Aviso pessoal marcado em "Enviar para". */
+  notifyAssignee: boolean;
 }
 
 /** Avisos no WhatsApp pessoal do responsável, com antecedência configurável. */
@@ -32,7 +34,9 @@ export function DailyReminderFields({
   hasTime,
   assigneeName,
   assigneeReachable,
+  notifyAssignee,
 }: DailyReminderFieldsProps) {
+  const warn = hasTime && notifyAssignee && assigneeReachable === false;
   const [amount, setAmount] = useState(30);
   const [unit, setUnit] = useState<1 | 60>(1);
 
@@ -105,13 +109,13 @@ export function DailyReminderFields({
         />
       )}
 
-      {reminderMode !== 'none' && (
-        <p className={`panel-field__hint${hasTime && assigneeReachable === false ? ' daily-reminders__warn' : ''}`}>
+      {reminderMode !== 'none' && (!hasTime || notifyAssignee) && (
+        <p className={`panel-field__hint${warn ? ' daily-reminders__warn' : ''}`}>
           {!hasTime
             ? 'Defina um horário para os avisos funcionarem.'
-            : assigneeReachable === false
-              ? `${assigneeName ?? 'O responsável'} ainda não verificou um WhatsApp em Meu perfil: o aviso não vai sair.`
-              : `Vai para o WhatsApp pessoal de ${assigneeName ?? 'quem for o responsável'}. Some se o post-it for para Execução.`}
+            : warn
+              ? `${assigneeName ?? 'O responsável'} ainda não verificou um WhatsApp em Meu perfil: o aviso pessoal não vai sair.`
+              : 'Os avisos param se o post-it for para Execução.'}
         </p>
       )}
     </fieldset>

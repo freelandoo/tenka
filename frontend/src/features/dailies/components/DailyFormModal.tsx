@@ -21,6 +21,10 @@ import {
   type DailyScheduleFormValues,
 } from '../schemas';
 import { DailyReminderFields } from './DailyReminderFields';
+import { DailyReminderTargets } from './DailyReminderTargets';
+import { DailyGroupConfirm } from './DailyGroupConfirm';
+import { ApiError } from '../../../lib/api/client';
+import type { ReminderGroup } from '../services/dailiesService';
 import { DailyRepeatFields } from './DailyRepeatFields';
 import { DAILY_ROW_LABELS } from '../hooks/useDailies';
 import { formatDayShort, parseISODate } from '../weeks';
@@ -96,13 +100,24 @@ export function DailyFormModal({
       endsOn: series?.endsOn ?? '',
       reminderMode: reminderModeOf(task?.reminder_offsets ?? []),
       reminderOffsets: task?.reminder_offsets ?? [],
+      reminderNotifyAssignee: task?.reminder_notify_assignee ?? true,
+      reminderGroups: task?.reminder_groups ?? [],
       scope: 'one',
     },
   });
-  const [repeatMode, scope, reminderMode, startTimeValue, assigneeId] = useWatch({
+  const [repeatMode, scope, reminderMode, startTimeValue, assigneeId, notifyAssignee, titleValue] = useWatch({
     control,
-    name: ['repeatMode', 'scope', 'reminderMode', 'startTime', 'assigneeId'],
+    name: ['repeatMode', 'scope', 'reminderMode', 'startTime', 'assigneeId', 'reminderNotifyAssignee', 'title'],
   });
+  const [groups, setGroups] = useState<ReminderGroup[] | null>(null);
+  const [groupsError, setGroupsError] = useState<string | null>(null);
+  useEffect(() => {
+    if (reminderMode === 'none' || groups || groupsError) return;
+    service.fetchReminderGroups().then(setGroups).catch((error: unknown) =>
+      setGroupsError(`Grupos indisponíveis: ${error instanceof Error ? error.message : 'falha ao consultar o WhatsApp.'}`));
+  }, [reminderMode, groups, groupsError]);
+  /** Valores aguardando a confirmação de grupos de cliente / todos os grupos. */
+  const [pending, setPending] = useState<DailyScheduleFormValues | null>(null);
   const [recipients, setRecipients] = useState<Set<string> | null>(null);
   useEffect(() => {
     if (reminderMode === 'none' || recipients) return;
@@ -111,7 +126,34 @@ export function DailyFormModal({
   const assigneeName = profiles.find((p) => p.id === assigneeId)?.name ?? null;
   const applyToSeries = series !== null && scope === 'series';
 
+  const previouslyConfirmed = new Set(task?.reminder_confirmed_groups ?? []);
+  const groupsToConfirm = (values: DailyScheduleFormValues) => {
+    if (reminderOffsetsFor(values).length === 0) return { clients: [], allCount: null };
+    const chosen = new Set(values.reminderGroups);
+    const clients = (groups ?? []).filter((g) => g.client && chosen.has(g.jid) && !previouslyConfirmed.has(g.jid));
+    const unchangedAll = (task?.reminder_groups.length ?? 0) === chosen.size
+      && (task?.reminder_groups ?? []).every((jid) => chosen.has(jid));
+    const allCount = groups && groups.length > 1 && chosen.size === groups.length && !unchangedAll
+      ? groups.length : null;
+    return { clients, allCount };
+  };
+
   const onSubmit = handleSubmit(async (values) => {
+    const { clients, allCount } = groupsToConfirm(values);
+    if (clients.length || allCount !== null) {
+      setPending(values);
+      return;
+    }
+    await save(values, false);
+  });
+
+  async function save(values: DailyScheduleFormValues, confirmedNow: boolean) {
+    // Grupos de cliente já confirmados antes continuam valendo; o servidor
+    // exige a confirmação a cada salvamento que inclua grupo de cliente.
+    const confirmClientGroups = confirmedNow
+      || values.reminderGroups.every((jid) => !groups?.find((g) => g.jid === jid)?.client || previouslyConfirmed.has(jid));
+    const reminderNotifyAssignee = values.reminderNotifyAssignee;
+    const reminderGroups = reminderOffsetsFor(values).length ? values.reminderGroups : [];
     setSubmitting(true);
     try {
       const startTime = values.startTime === '' ? null : values.startTime;
@@ -126,6 +168,9 @@ export function DailyFormModal({
           assigneeId: values.assigneeId === '' ? null : values.assigneeId,
           startTime,
           reminderOffsets,
+          reminderNotifyAssignee,
+          reminderGroups,
+          confirmClientGroups,
           repeat,
         });
         toast('success', 'Repetição atualizada a partir deste dia.');
@@ -138,6 +183,9 @@ export function DailyFormModal({
           assignee_id: values.assigneeId === '' ? null : values.assigneeId,
           start_time: startTime,
           reminder_offsets: reminderOffsets,
+          reminder_notify_assignee: reminderNotifyAssignee,
+          reminder_groups: reminderGroups,
+          confirm_client_groups: confirmClientGroups,
         });
         toast('success', 'Post-it atualizado.');
       } else {
@@ -151,6 +199,9 @@ export function DailyFormModal({
           assigneeId: values.assigneeId === '' ? null : values.assigneeId,
           startTime,
           reminderOffsets,
+          reminderNotifyAssignee,
+          reminderGroups,
+          confirmClientGroups,
           repeat,
         });
         if (repeat) toast('success', 'Repetição criada. Os próximos post-its já aparecem no mural.');
@@ -159,6 +210,13 @@ export function DailyFormModal({
       onSaved();
       onClose();
     } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        // Algum grupo virou de cliente depois que a lista carregou.
+        setGroups(null);
+        setPending(null);
+        toast('error', 'Um dos grupos agora é de cliente. Revise a lista e salve de novo para confirmar.');
+        return;
+      }
       toast(
         'error',
         error instanceof Error ? error.message : 'Falha ao salvar o post-it. Tente novamente.',
@@ -166,7 +224,17 @@ export function DailyFormModal({
     } finally {
       setSubmitting(false);
     }
-  });
+  }
+
+  const pendingCheck = pending ? groupsToConfirm(pending) : null;
+  const firstOffset = pending ? Math.max(...reminderOffsetsFor(pending)) : 0;
+  const leadTime = firstOffset >= 1440 ? '1 dia'
+    : firstOffset >= 60 ? `${Math.floor(firstOffset / 60)} h${firstOffset % 60 ? ` ${firstOffset % 60} min` : ''}`
+      : `${firstOffset} min`;
+  const previewText = [
+    `⏰ Em ${leadTime} (${startTimeValue || '--:--'}): ${titleValue || 'Título do post-it'}`,
+    `Responsável: ${assigneeName ?? '—'}`,
+  ].join('\n');
 
   const onDelete = async () => {
     if (!task) return;
@@ -261,7 +329,19 @@ export function DailyFormModal({
           hasTime={startTimeValue !== ''}
           assigneeName={assigneeName}
           assigneeReachable={recipients && assigneeId ? recipients.has(assigneeId) : null}
+          notifyAssignee={notifyAssignee}
         />
+
+        {reminderMode !== 'none' && (
+          <DailyReminderTargets
+            control={control}
+            register={register}
+            assigneeName={assigneeName}
+            groups={groups}
+            groupsError={groupsError}
+          />
+        )}
+        {errors.reminderGroups && <p className="panel-field__error">{errors.reminderGroups.message}</p>}
 
         {series && (
           <fieldset className="panel-field daily-scope">
@@ -316,7 +396,20 @@ export function DailyFormModal({
           {errors.colorKey && <p className="panel-field__error">{errors.colorKey.message}</p>}
         </div>
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        {pending && pendingCheck && (
+          <DailyGroupConfirm
+            clientGroups={pendingCheck.clients}
+            allCount={pendingCheck.allCount}
+            preview={previewText}
+            busy={submitting}
+            onCancel={() => setPending(null)}
+            onConfirm={() => void save(pending, true)}
+          />
+        )}
+
+        <div
+          style={{ display: pending ? 'none' : 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}
+        >
           {isEdit && (
             <button
               type="button"

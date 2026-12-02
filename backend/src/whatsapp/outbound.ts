@@ -76,6 +76,12 @@ export async function sendPersonalText(phone: string, body: string): Promise<voi
   await sendText(cfg, instance.evolution_instance, phone, body);
 }
 
+/** Texto direto num grupo pelo JID, sem passar pela inbox (avisos das diárias). */
+export async function sendGroupText(jid: string, body: string): Promise<void> {
+  const { cfg, instance } = await requireConnectedInstance();
+  await sendText(cfg, instance.evolution_instance, jid, body);
+}
+
 export interface DeliverInput {
   conversation: WaConversation;
   body: string;

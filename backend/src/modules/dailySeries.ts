@@ -39,6 +39,10 @@ export interface SeriesFields {
   assigneeId: string | null;
   startTime: string | null;
   reminderOffsets: number[];
+  reminderNotifyAssignee: boolean;
+  reminderGroups: string[];
+  /** Calculado no servidor (confirmGroupSelection), nunca vindo da tela. */
+  reminderConfirmedGroups: string[];
 }
 
 function ruleColumns(rule: RepeatRule) {
@@ -91,16 +95,17 @@ export async function createSeries(
     `insert into public.daily_task_series
        (title, description, color_key, project_id, assignee_id, start_time,
         frequency, weekdays, month_day, starts_on, ends_on, generated_until, created_by,
-        reminder_offsets)
+        reminder_offsets, reminder_notify_assignee, reminder_groups, reminder_confirmed_groups)
      values (trim($1), $2, $3, $4, coalesce($5, public.current_user_id()), $6,
              $7, $8::smallint[], $9, $10::date, $11,
              -- Não gera passado distante: uma data antiga criaria milhares de post-its.
              greatest($10::date - 1, timezone('America/Sao_Paulo', now())::date - $12::int),
-             public.current_user_id(), $13::smallint[])
+             public.current_user_id(), $13::smallint[], $14, $15::text[], $16::text[])
      returning id`,
     [fields.title, fields.description, fields.colorKey, fields.projectId, fields.assigneeId,
      fields.startTime, rule.frequency, weekdays, monthDay, startsOn, rule.endsOn, MAX_BEHIND_DAYS,
-     uniqueOffsets(fields.reminderOffsets)],
+     uniqueOffsets(fields.reminderOffsets), fields.reminderNotifyAssignee, fields.reminderGroups,
+     fields.reminderConfirmedGroups],
   );
   return rows[0]!.id;
 }
@@ -144,11 +149,14 @@ export async function updateSeriesFrom(
         set title = trim($2), description = $3, color_key = $4, project_id = $5,
             assignee_id = $6, start_time = $7, frequency = $8, weekdays = $9::smallint[],
             month_day = $10, ends_on = $11, reminder_offsets = $13::smallint[],
+            reminder_notify_assignee = $14, reminder_groups = $15::text[],
+            reminder_confirmed_groups = $16::text[],
             generated_until = $12::date - 1
       where id = $1`,
     [seriesId, fields.title, fields.description, fields.colorKey, fields.projectId,
      fields.assigneeId, fields.startTime, rule.frequency, weekdays, monthDay, rule.endsOn, from,
-     uniqueOffsets(fields.reminderOffsets)],
+     uniqueOffsets(fields.reminderOffsets), fields.reminderNotifyAssignee, fields.reminderGroups,
+     fields.reminderConfirmedGroups],
   );
 }
 
