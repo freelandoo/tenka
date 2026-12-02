@@ -35,9 +35,10 @@ async function linkItems(db: Db, linkId: string) {
   const { rows } = await db.query<{ id: string; project_id: string; project_payment_id: string | null;
     subscription_payment_id: string | null; description: string; amount_cents: number; paid: boolean; payable: boolean;
     due_date: string | null; payment_url: string | null; pix_payload: string | null; project_name: string;
+    project_description: string;
     kind: 'stage' | 'monthly' | 'service'; period: string | null }>(
     `select i.id, i.project_id, i.project_payment_id, i.subscription_payment_id, i.description, i.amount_cents,
-            p.name as project_name, to_char(sp.competence, 'YYYY-MM') as period,
+            p.name as project_name, p.description as project_description, to_char(sp.competence, 'YYYY-MM') as period,
             case when i.project_payment_id is not null then 'stage'
                  when sp.client_service_id is not null then 'service' else 'monthly' end as kind,
             coalesce(pp.due_date, sp.due_date)::text as due_date, nullif(pp.payment_url, '') as payment_url,
@@ -56,6 +57,15 @@ async function linkItems(db: Db, linkId: string) {
   return rows;
 }
 
+/** Link com a mensalidade e os serviços que saíram do Pix parcelado (ver chooseInstallments). */
+async function separateLink(db: Db, linkId: string) {
+  const { rows } = await db.query<{ token: string; total_cents: number }>(
+    `select s.token, s.total_cents from public.finance_client_link_events e
+       join public.finance_client_links s on s.id = (e.detail->>'separateLinkId')::uuid
+      where e.link_id = $1 and e.kind = 'chosen' and s.status = 'open' order by e.created_at desc limit 1`, [linkId]);
+  return rows[0] ? { token: rows[0].token, totalCents: Number(rows[0].total_cents) } : null;
+}
+
 /** O que a página do cliente mostra. Abrir o link entra na linha do tempo (no máximo a cada 10 min). */
 export async function publicClientLink(db: Db, token: string, track: boolean) {
   const found = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1`, [token]);
@@ -69,15 +79,20 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
   await refreshClientLink(db, link.id);
   const fresh = (await db.query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [link.id])).rows[0]!;
   const items = await linkItems(db, link.id);
-  // Pix parcelado: só para etapas de um mesmo projeto, até o máximo definido pela equipe.
-  const splittable = fresh.max_installments >= 2 && items.every((i) => i.project_payment_id)
-    && new Set(items.map((i) => i.project_id)).size === 1;
+  // Pix parcelado: as etapas de um mesmo projeto, até o máximo definido pela equipe.
+  // Mensalidade e serviço do link não entram nas parcelas: seguem à parte (link do mês).
+  const stages = items.filter((i) => i.project_payment_id);
+  const splittable = fresh.max_installments >= 2 && stages.length > 0 && new Set(stages.map((i) => i.project_id)).size === 1;
   const prefix = (i: { project_name: string }) => `${i.project_name} · `;
+  // Etapa: "descrição do projeto — Restante", para o cliente saber a que se refere o valor.
+  const label = (i: (typeof items)[number]) => {
+    const own = i.description.startsWith(prefix(i)) ? i.description.slice(prefix(i).length) : i.description;
+    return i.kind === 'stage' && i.project_description.trim() ? `${i.project_description.trim()} — ${own}` : own;
+  };
   return {
     client: fresh.client_name,
     items: items.map((i) => ({ description: i.description, amountCents: Number(i.amount_cents), paid: i.paid,
-      project: i.project_name, kind: i.kind, dueDate: i.due_date, period: i.period,
-      label: i.description.startsWith(prefix(i)) ? i.description.slice(prefix(i).length) : i.description })),
+      project: i.project_name, kind: i.kind, dueDate: i.due_date, period: i.period, label: label(i) })),
     totalCents: Number(fresh.total_cents),
     /** Formas de pagamento já calculadas (antes da escolha). */
     options: !fresh.method && fresh.status === 'open'
@@ -100,6 +115,8 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
       pixFrom: i.due_date ? new Date(Date.parse(i.due_date) - ISSUE_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10) : null,
     })) : null,
     plan: fresh.installments ? { installments: fresh.installments, day: fresh.installment_day } : null,
+    /** Pix parcelado com mensalidade/serviço: o link próprio deles (enquanto aberto). */
+    separate: fresh.installments ? await separateLink(db, fresh.id) : null,
     /** Depois de pago: como seguem a mensalidade e os serviços do link nos próximos meses. */
     recurring: fresh.status === 'paid' ? await recurringOptions(db, fresh.id) : null,
     missing: [...(fresh.client_email?.trim() ? [] : ['email']),

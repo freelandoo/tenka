@@ -38,6 +38,8 @@ interface ClientLink {
   schedule?: Array<{ description: string; dueDate: string | null; amountCents: number; paid: boolean;
     pix: Pix | null; pixFrom: string | null }> | null;
   plan?: { installments: number; day: number } | null;
+  /** Pix parcelado com mensalidade/serviço: eles seguem num link próprio. */
+  separate?: { token: string; totalCents: number } | null;
   /** Depois de pago: como seguem a mensalidade e os serviços nos próximos meses. */
   recurring?: {
     monthly: Array<{ subscriptionId: string; description: string; amountCents: number;
@@ -101,6 +103,76 @@ const splitText = (s: Split) => s.count === 1 ? `1x de ${money(s.totalCents)}`
     : `1ª de ${money(s.firstCents)} + ${s.count - 1}x de ${money(s.otherCents)}`;
 const percent = (bps: number) => (bps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
+const ym = (iso: string) => iso.slice(0, 7);
+const addMonths = (month: string, n: number) => {
+  const t = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+};
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+
+interface PlanRow { month: string; parts: Array<{ label: string; cents: number }> }
+
+/**
+ * Quanto o cliente paga em cada mês na forma escolhida: a parcela (Pix ou
+ * cartão), o que o link cobra naquele mês e a mensalidade dos meses seguintes.
+ * Só soma valores que vêm do servidor.
+ */
+export function monthPlan(link: ClientLink, option: 'pix' | 'split' | 'card', cardCount: number,
+  preview: Installment[] | null, today: string): { rows: PlanRow[]; after: number; recurringName: string } {
+  const next = link.nextMonths;
+  const recurringName = (next?.monthly ?? []).map((m) => m.name).join(' + ') || 'mensalidade';
+  const recurring = sum([...(next?.monthly ?? []).map((m) => m.amountCents),
+    ...(next?.services ?? []).filter((s) => s.frequency === 'monthly').map((s) => s.amountCents)]);
+  const extras = link.items.filter((i) => i.kind && i.kind !== 'stage');
+  const extraMonth = (i: ClientLink['items'][number]) => i.period ?? (i.dueDate ? ym(i.dueDate) : ym(today));
+  const covered = extras.map(extraMonth).sort().at(-1) ?? ym(today);
+  const monthly = (month: string) => (next && month > covered && recurring ? [{ label: recurringName, cents: recurring }] : []);
+  const rows: PlanRow[] = [];
+  if (option === 'pix') rows.push({ month: ym(today), parts: [{ label: '1 Pix com tudo acima', cents: link.totalCents }] });
+  if (option === 'card' && link.options) {
+    const s = link.options.card.installments.find((c) => c.count === cardCount) ?? link.options.card.installments[0]!;
+    for (let k = 0; k < s.count; k += 1) {
+      const month = addMonths(ym(today), k);
+      rows.push({ month, parts: [{ label: s.count === 1 ? 'Cartão, com tudo acima' : `Parcela ${k + 1}/${s.count} no cartão`,
+        cents: k === 0 ? s.firstCents : s.otherCents }, ...monthly(month)] });
+    }
+  }
+  if (option === 'split' && preview?.length) {
+    const first = [ym(preview[0]!.dueDate), ...extras.map(extraMonth)].sort()[0]!;
+    const last = ym(preview.at(-1)!.dueDate);
+    for (let month = first; month <= last; month = addMonths(month, 1)) {
+      rows.push({ month, parts: [
+        ...preview.filter((p) => ym(p.dueDate) === month)
+          .map((p) => ({ label: `Parcela ${p.number}/${preview.length} no Pix`, cents: p.amountCents })),
+        ...extras.filter((i) => extraMonth(i) === month).map((i) => ({ label: i.label ?? i.description, cents: i.amountCents })),
+        ...monthly(month)] });
+    }
+  }
+  return { rows, after: next ? recurring : 0, recurringName };
+}
+
+/** Quadro "mês a mês" da forma escolhida, com o valor de cada mês e quando cai para só a mensalidade. */
+function MonthPlan({ plan }: { plan: ReturnType<typeof monthPlan> }) {
+  if (!plan.rows.length) return null;
+  const afterMonth = addMonths(plan.rows.at(-1)!.month, 1);
+  return <div className="pay-plan">
+    <strong>Quanto você paga em cada mês</strong>
+    <ol aria-label="Quanto você paga em cada mês">
+      {plan.rows.map((row) => <li key={row.month}>
+        <span>{cap(monthName(row.month))}
+          <small>{row.parts.map((p) => row.parts.length > 1 ? `${p.label} ${money(p.cents)}` : p.label).join(' + ')}</small></span>
+        <b>{money(sum(row.parts.map((p) => p.cents)))}</b>
+      </li>)}
+      {plan.after > 0 && <li className="pay-plan__after">
+        <span>A partir de {monthName(afterMonth)}<small>Só {plan.recurringName}</small></span>
+        <b>{money(plan.after)}/mês</b>
+      </li>}
+    </ol>
+  </div>;
+}
+
 /** Itens agrupados por projeto, com o mês de referência, o vencimento e o total. */
 function ItemList({ link }: { link: ClientLink }) {
   const groups = new Map<string, ClientLink['items']>();
@@ -124,21 +196,23 @@ function ItemList({ link }: { link: ClientLink }) {
   </div>;
 }
 
-/** Passo a passo do topo: o cliente entende o que vai acontecer antes de escolher. */
+/** Passo a passo do topo, numerado: o cliente sabe o que vai acontecer antes de escolher. */
 function HowItWorks({ link, day }: { link: ClientLink; day: number | null }) {
   const next = link.nextMonths;
-  const recurring = [...(next?.monthly ?? []).map((m) => `${m.name} (${money(m.amountCents)}/mês)`),
-    ...(next?.services ?? []).map((s) => `${s.name} (${money(s.amountCents)})`)];
+  const recurring = [...(next?.monthly ?? []).map((m) => `${m.name}: ${money(m.amountCents)} por mês`),
+    ...(next?.services ?? []).map((s) => `${s.name}: ${money(s.amountCents)}`)];
+  const steps: Array<[string, string]> = [
+    ['Confira', 'Veja cada cobrança e o total.'],
+    ['Escolha', next && !next.dayFixed ? 'Escolha o dia do vencimento. Depois, Pix ou cartão.' : 'Escolha Pix ou cartão.'],
+    ['Veja os valores', 'Cada forma mostra quanto você paga agora e em cada mês.'],
+    ['Pague', 'Pague por aqui mesmo. A confirmação aparece nesta página.'],
+    ...(recurring.length ? [['Próximos meses', `${recurring.join('. ')}${day ? `. Vence todo dia ${day}` : ''}.
+      Para cancelar, é só mandar mensagem no grupo.`] as [string, string]] : []),
+  ];
   return <section className="pay-how" aria-labelledby="pay-how-title">
     <strong id="pay-how-title">Como funciona</strong>
-    <ol>
-      <li>Confira abaixo o que está sendo cobrado e o total.</li>
-      <li>{link.options?.pixInstallments.length ? 'Escolha o dia do vencimento e como prefere pagar: Pix à vista, Pix parcelado ou cartão.'
-        : next && !next.dayFixed ? 'Escolha o dia do vencimento e como prefere pagar: Pix ou cartão.'
-          : 'Escolha como prefere pagar: Pix ou cartão.'} Os valores de cada opção já aparecem calculados.</li>
-      <li>Pague por aqui mesmo. A confirmação aparece nesta página.</li>
-      {recurring.length > 0 && <li>Nos próximos meses, {recurring.join(', ')}
-        {day ? ` vence todo dia ${day}` : ' continua'}. No cartão a cobrança é automática; no Pix você recebe o Pix a cada vencimento.</li>}
+    <ol className="pay-steps">
+      {steps.map(([title, text]) => <li key={title}><b>{title}</b><span>{text}</span></li>)}
     </ol>
   </section>;
 }
@@ -268,6 +342,9 @@ export default function ClientLinkPaymentPage() {
   };
 
   const next = link?.schedule?.find((s) => !s.paid);
+  const plan = link ? monthPlan(link, option, cardCount, preview, todayIso()) : { rows: [], after: 0, recurringName: '' };
+  const extras = link?.items.filter((i) => i.kind && i.kind !== 'stage') ?? [];
+  const extraName = extras.length === 1 ? (extras[0]!.label ?? extras[0]!.description) : 'A mensalidade';
 
   return <div className="tf-root pc lj" data-division="tech">
     <TabloidHeader current="/loja" />
@@ -289,6 +366,10 @@ export default function ClientLinkPaymentPage() {
             {s.paid ? <small>Pago</small> : s.pix ? <PixActions pix={s.pix} />
               : <small>Pix disponível a partir de {date(s.pixFrom)}{s === next ? ' · esta página avisa quando estiver pronto' : ''}</small>}
           </div>)}
+          {link.separate && <div style={{ display: 'grid', gap: 6 }}>
+            <span>Mensalidade, fora das parcelas · <strong>{money(link.separate.totalCents)}</strong></span>
+            <a className="tf-btn" href={`/pagar/${link.separate.token}`} style={{ justifySelf: 'start' }}>Pagar a mensalidade</a>
+          </div>}
         </div> : <>
           {link.status === 'open' && !link.method && <HowItWorks link={link} day={link.nextMonths ? chosenDay : null} />}
           <ItemList link={link} />
@@ -322,9 +403,9 @@ export default function ClientLinkPaymentPage() {
                   && <label className="pay-option" data-selected={option === 'split'}>
                     <input type="radio" name="pay" checked={option === 'split'} onChange={() => setOption('split')} />
                     <span><strong>Pix parcelado, sem acréscimo</strong>
-                      <small>{splitText(link.options.pixInstallments.find((s) => s.count === count) ?? link.options.pixInstallments[0]!)}
-                        {' '}· todo dia {chosenDay}</small></span>
-                    <b>{money(link.totalCents)}</b>
+                      <small>{extras.length ? 'Projeto em ' : ''}{splitText(link.options.pixInstallments.find((s) => s.count === count) ?? link.options.pixInstallments[0]!)}
+                        {' '}· todo dia {chosenDay}{extras.length ? `. ${extraName} à parte.` : ''}</small></span>
+                    <b>{money(link.options.pixInstallments[0]!.totalCents)}</b>
                   </label>}
                 <label className="pay-option" data-selected={option === 'card'}>
                   <input type="radio" name="pay" checked={option === 'card'} onChange={() => setOption('card')} />
@@ -336,22 +417,36 @@ export default function ClientLinkPaymentPage() {
                 </label>
               </fieldset>
 
+              {option === 'pix' && <div className="pay-choice__detail">
+                <p className="pay-now"><strong>O que acontece agora:</strong> Você paga 1 Pix de {money(link.totalCents)}.
+                  Ele cobre tudo acima. Nada fica para depois.
+                  {plan.after > 0 && ` Nos próximos meses: ${plan.recurringName}, ${money(plan.after)}, todo dia ${chosenDay}.`}</p>
+                <MonthPlan plan={plan} />
+              </div>}
+
               {option === 'split' && link.installments && link.options && <div className="pay-choice__detail">
+                <p className="pay-now"><strong>O que acontece agora:</strong> O projeto ({money(link.options.pixInstallments[0]!.totalCents)})
+                  fica em {count}x no Pix. Sem acréscimo. Vence todo dia {chosenDay}. O Pix de cada parcela aparece aqui 7 dias antes.
+                  {extras.length > 0 && ` ${extraName} (${money(sum(extras.map((i) => i.amountCents)))}) fica fora das parcelas, com Pix próprio. O quadro já soma tudo.`}</p>
                 <label>Quantas parcelas?
                   <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
                     {link.options.pixInstallments.map((s) => <option key={s.count} value={s.count}>
                       {splitText(s)} · total {money(s.totalCents)}</option>)}
                   </select></label>
-                {preview && <ol>{preview.map((p) => <li key={p.number}>{date(p.dueDate)} · {money(p.amountCents)}</li>)}</ol>}
-                <small>O Pix de cada parcela aparece nesta mesma página 7 dias antes do vencimento.</small>
+                <MonthPlan plan={plan} />
               </div>}
 
               {option === 'card' && link.options && <div className="pay-choice__detail">
+                <p className="pay-now"><strong>O que acontece agora:</strong> Você paga tudo agora, no cartão:
+                  {' '}{money(link.options.card.totalCents)}. Em até 6x na fatura. Nada fica para depois.
+                  {plan.after > 0 && ` Depois, você pode ligar o cartão automático: ${plan.recurringName}, ${money(plan.after)} todo dia ${chosenDay}.`}</p>
                 <label>Simular parcelas
                   <select value={cardCount} onChange={(e) => setCardCount(Number(e.target.value))}>
                     {link.options.card.installments.map((s) => <option key={s.count} value={s.count}>{splitText(s)}</option>)}
                   </select></label>
-                <small>Prévia sem juros. Se o parcelamento tiver juros, o Mercado Pago mostra o valor final antes de você confirmar.</small>
+                <MonthPlan plan={plan} />
+                <small>Prévia sem juros. Se tiver juros, o Mercado Pago mostra o valor final antes de confirmar.
+                  {plan.after > 0 && ' O quadro conta com o cartão automático ligado.'}</small>
                 {link.nextMonths && link.nextMonths.monthly.length > 0 && <p className="pay-choice__perk">
                   <strong>Por que o cartão é mais prático:</strong> depois deste pagamento você ativa a cobrança automática das
                   próximas mensalidades no cartão, todo dia {chosenDay}. Não precisa lembrar nem pagar Pix todo mês.

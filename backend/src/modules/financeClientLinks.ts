@@ -135,11 +135,14 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
     if (!parsed.success || !query.success || !INSTALLMENT_DAYS.includes(query.data.day as 5)) {
       return reply.code(400).send({ error: 'dados-invalidos' });
     }
-    const { rows } = await getPool().query<{ total_cents: number; max_installments: number }>(
-      `select total_cents, max_installments from public.finance_client_links where token = $1 and status = 'open' and method is null`,
+    // Só as etapas entram nas parcelas (mensalidade e serviço seguem à parte).
+    const { rows } = await getPool().query<{ stage_cents: number; max_installments: number }>(
+      `select l.max_installments, (select coalesce(sum(i.amount_cents), 0) from public.finance_client_link_items i
+          where i.link_id = l.id and i.project_payment_id is not null) as stage_cents
+         from public.finance_client_links l where l.token = $1 and l.status = 'open' and l.method is null`,
       [parsed.data]);
     if (!rows[0] || query.data.count > rows[0].max_installments) return reply.code(409).send({ error: 'parcelas-invalidas' });
-    return { schedule: installmentSchedule(Number(rows[0].total_cents), query.data.count, query.data.day, todayInSaoPaulo()) };
+    return { schedule: installmentSchedule(Number(rows[0].stage_cents), query.data.count, query.data.day, todayInSaoPaulo()) };
   });
 
   /** Voltar do cartão para escolher outra forma (só sem pagamento no Mercado Pago). */

@@ -1,6 +1,6 @@
 import { getPool, withActor } from '../../db/pool';
 import { queueProjectPaymentOperation } from '../queue';
-import { logEvent } from './lifecycle';
+import { createClientLink, logEvent } from './lifecycle';
 import { ClientLinkError, type Db } from './model';
 
 export const INSTALLMENT_DAYS = [5, 10, 15, 20] as const;
@@ -36,17 +36,24 @@ export const todayInSaoPaulo = () => new Intl.DateTimeFormat('en-CA', { timeZone
  * O cliente escolheu Pix parcelado: as etapas do link (de um mesmo projeto)
  * dão lugar às parcelas, com as datas escolhidas. As etapas originais ficam
  * canceladas como "substituídas pelo parcelamento" (nada pago é tocado).
+ * Mensalidade e serviço do link não entram nas parcelas: vão para um link
+ * próprio (como o link do mês), e os meses seguintes seguem pelo link do mês.
  */
-export async function chooseInstallments(db: Db, link: { id: string; total_cents: number; max_installments: number },
-  items: Array<{ project_id: string; project_payment_id: string | null; description: string }>, count: number, day: number) {
+export async function chooseInstallments(db: Db,
+  link: { id: string; client_id: string; total_cents: number; max_installments: number },
+  allItems: Array<{ project_id: string; project_payment_id: string | null; subscription_payment_id: string | null;
+    description: string; amount_cents: number }>, count: number, day: number) {
   if (!INSTALLMENT_DAYS.includes(day as 5)) throw new ClientLinkError('dia-invalido');
   if (count < 2 || count > link.max_installments) throw new ClientLinkError('parcelas-invalidas');
-  if (items.some((i) => !i.project_payment_id) || new Set(items.map((i) => i.project_id)).size !== 1) {
+  const items = allItems.filter((i) => i.project_payment_id);
+  const others = allItems.filter((i) => !i.project_payment_id);
+  if (!items.length || new Set(items.map((i) => i.project_id)).size !== 1) {
     throw new ClientLinkError('parcelamento-so-de-etapas-do-mesmo-projeto');
   }
+  const stageCents = items.reduce((sum, i) => sum + Number(i.amount_cents), 0);
   const projectId = items[0]!.project_id;
   const project = await db.query<{ name: string }>('select name from public.projects where id = $1', [projectId]);
-  const schedule = installmentSchedule(Number(link.total_cents), count, day, todayInSaoPaulo());
+  const schedule = installmentSchedule(stageCents, count, day, todayInSaoPaulo());
   await db.query(`update public.project_payments set status = 'cancelled', provider_status = 'REPLACED_BY_INSTALLMENTS'
     where id = any($1::uuid[])`, [items.map((i) => i.project_payment_id)]);
   await db.query('delete from public.finance_client_link_items where link_id = $1', [link.id]);
@@ -66,8 +73,13 @@ export async function chooseInstallments(db: Db, link: { id: string; total_cents
   }
   await db.query(`update public.projects set financial_plan_status = 'active' where id = $1 and financial_plan_status <> 'active'`, [projectId]);
   await db.query(`update public.finance_client_links set method = 'pix', installments = $2, installment_day = $3,
-      checkout_state = 'ready', chosen_at = now() where id = $1`, [link.id, count, day]);
-  await logEvent(db, link.id, 'chosen', { method: 'pix', installments: count, day, firstDue: schedule[0]!.dueDate });
+      total_cents = $4, checkout_state = 'ready', chosen_at = now() where id = $1`, [link.id, count, day, stageCents]);
+  // Itens já fora deste link (apagados acima): ficam livres para o link próprio.
+  const separate = others.length ? await createClientLink(db, link.client_id,
+    others.map((i) => `sp:${i.subscription_payment_id}`), null, 1) : null;
+  if (separate) await db.query('update public.finance_client_links set auto = true where id = $1', [separate.id]);
+  await logEvent(db, link.id, 'chosen', { method: 'pix', installments: count, day, firstDue: schedule[0]!.dueDate,
+    ...(separate ? { separateLinkId: separate.id } : {}) });
 }
 
 /**

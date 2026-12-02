@@ -143,10 +143,14 @@ describe('link de cobrança do cliente', () => {
     const monthKey = candidates.find((c: { key: string }) => c.key.startsWith('sub:')).key;
     const created = await create([`pp:${stageId}`, monthKey]);
     const token = tokenOf(created.json().url);
-    const page = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    let page = (await app.inject({ url: `/finance/client-links/${token}` })).json();
     expect(page.items.find((i: { kind: string }) => i.kind === 'stage')).toMatchObject({ project: 'Site', label: 'Etapa 2' });
     expect(page.options.card).toMatchObject({ feeBps: 498, feeCents: 1416, totalCents: 38416 });
-    expect(page.options.pixInstallments).toEqual([]);
+    // Pix parcelado só da etapa; a mensalidade segue à parte.
+    expect(page.options.pixInstallments[0]).toEqual({ count: 2, firstCents: 13500, otherCents: 13500, totalCents: 27000 });
+    await state.db.query(`update projects set description = 'Site com efeitos 3D' where id = $1`, [projectId]);
+    page = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    expect(page.items.find((i: { kind: string }) => i.kind === 'stage').label).toBe('Site com efeitos 3D — Etapa 2');
     expect(page.nextMonths).toMatchObject({ dueDay: 10, dayFixed: false,
       monthly: [{ project: 'Site', name: 'Hospedagem', amountCents: 10000 }] });
 
@@ -348,6 +352,25 @@ describe('link de cobrança do cliente', () => {
     const queued = await state.db.query<{ name: string; sync_status: string }>(
       `select name, sync_status from project_payments where project_id = $1 and name like 'Parcela%' order by position`, [projectId]);
     expect(queued.rows.map((r) => r.sync_status)).toEqual(['queued', 'local', 'local']);
+  });
+
+  it('Pix parcelado com mensalidade: parcela só a etapa e a mensalidade vai para um link próprio', async () => {
+    const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
+      .map((c: { key: string }) => c.key);
+    const created = await create([`pp:${stageId}`, keys.find((k) => k.startsWith('sub:'))!]);
+    const token = tokenOf(created.json().url);
+    const preview = await app.inject({ url: `/finance/client-links/${token}/installments?count=3&day=10` });
+    expect(preview.json().schedule.map((s: { amountCents: number }) => s.amountCents)).toEqual([9000, 9000, 9000]);
+    const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`,
+      payload: { method: 'pix', installments: 3, day: 10 } });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    expect(chosen.json().schedule.map((s: { amountCents: number }) => s.amountCents)).toEqual([9000, 9000, 9000]);
+    expect(chosen.json().totalCents).toBe(27000);
+    const separate = chosen.json().separate;
+    expect(separate.totalCents).toBe(10000);
+    const monthly = (await app.inject({ url: `/finance/client-links/${separate.token}` })).json();
+    expect(monthly.items.map((i: { kind: string }) => i.kind)).toEqual(['monthly']);
+    expect(monthly.method).toBeNull();
   });
 
   it('parcelamento só de etapas do mesmo projeto', async () => {

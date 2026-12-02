@@ -13,8 +13,8 @@ export function split(totalCents: number, count: number): Split {
 
 /**
  * Formas de pagamento já calculadas para a página do cliente, para ninguém
- * precisar fazer conta: Pix à vista (total), Pix parcelado (quando o link
- * permite) e cartão. A taxa do cartão é a da Loja (`applyCardFee`): só nas
+ * precisar fazer conta: Pix à vista (total), Pix parcelado (só as etapas;
+ * mensalidade e serviço seguem à parte, todo mês) e cartão. A taxa do cartão é a da Loja (`applyCardFee`): só nas
  * etapas (avulso); mensalidade e serviço saem no valor cheio. A prévia do
  * cartão é sem juros — o Mercado Pago mostra os juros antes de confirmar.
  */
@@ -26,7 +26,7 @@ export function paymentOptions(items: Array<{ amountCents: number; kind: 'stage'
   const cardTotal = totalCents + feeCents;
   return {
     pix: { totalCents },
-    pixInstallments: Array.from({ length: Math.max(0, pixMaxInstallments - 1) }, (_, i) => split(totalCents, i + 2)),
+    pixInstallments: Array.from({ length: Math.max(0, pixMaxInstallments - 1) }, (_, i) => split(stageCents, i + 2)),
     card: { feeBps, feeCents, totalCents: cardTotal,
       installments: Array.from({ length: CARD_MAX_INSTALLMENTS }, (_, i) => split(cardTotal, i + 1)) },
   };

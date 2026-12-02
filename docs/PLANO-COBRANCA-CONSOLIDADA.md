@@ -9,7 +9,9 @@ Status: **implementado em 2026-12-02** (aprovado com acréscimos do usuário):
   ativada logo depois do pagamento) e aviso: para desativar, basta mandar mensagem no
   grupo do WhatsApp;
 - link do cliente passa a repassar a taxa do cartão (só nas etapas), até 6x.
-- Pix parcelado com mensalidade junto: **não feito** (segue só para etapas do mesmo projeto).
+- Pix parcelado com mensalidade junto: parcela só as etapas; a mensalidade/serviço do link vai para
+  um link próprio (como o link do mês). A página mostra o quadro "quanto você paga em cada mês" e o
+  "o que acontece agora" de cada forma; a etapa aparece como "descrição do projeto — etapa".
 Data: 2026-12-02 · Base: `master` em `c2c61e5`.
 
 ## 1. O caso do Rafael Henrique: por que veio uma linha só

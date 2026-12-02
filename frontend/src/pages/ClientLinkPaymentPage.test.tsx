@@ -13,7 +13,7 @@ const link = {
     { description: 'Hidrovap · Domínio 11/2026', amountCents: 14000, paid: false }],
 };
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('página do link de cobrança do cliente', () => {
   it('mostra os itens e o total e envia a escolha de Pix', async () => {
@@ -31,6 +31,8 @@ describe('página do link de cobrança do cliente', () => {
   });
 
   it('primeira tela: como funciona, itens por projeto, valores de cada forma, dia do vencimento e cartão automático', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T12:00:00Z'));
     const full = { ...link, totalCents: 71000,
       items: [{ description: 'RH · Etapa final', label: 'Etapa final', project: 'RH', kind: 'stage', dueDate: '2026-12-10',
         period: null, amountCents: 65000, paid: false },
@@ -46,7 +48,8 @@ describe('página do link de cobrança do cliente', () => {
     render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
       <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('Como funciona')).toBeInTheDocument();
-    expect(screen.getByText(/Hospedagem \(R\$ 60\/mês\) vence todo dia 10/)).toBeInTheDocument();
+    expect(screen.getByText(/Hospedagem: R\$ 60 por mês\. Vence todo dia 10/)).toBeInTheDocument();
+    expect(screen.getByText(/Você paga 1 Pix de R\$ 710/)).toBeInTheDocument();
     expect(screen.getByText('Mensalidade de dezembro/2026 · vence 10/12/2026')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Pix à vista/ }).closest('label')).toHaveTextContent("R$ 710");
     fireEvent.click(screen.getByRole('button', { name: 'Dia 20' }));
@@ -55,11 +58,49 @@ describe('página do link de cobrança do cliente', () => {
     expect(card.closest('label')).toHaveTextContent(/mensalidade sem taxa/);
     fireEvent.click(card);
     expect(screen.getByRole('option', { name: '1ª de R$ 124,02 + 5x de R$ 124,01' })).toBeInTheDocument();
+    expect(screen.getByText(/Você paga tudo agora, no cartão:\s+R\$ 744,07/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: /Simular parcelas/ }), { target: { value: '6' } });
+    const months = screen.getByRole('list', { name: 'Quanto você paga em cada mês' }).querySelectorAll('li');
+    expect(months).toHaveLength(7);
+    expect(months[0]).toHaveTextContent(/R\$ 124,02$/);
+    expect(months[1]).toHaveTextContent(/Parcela 2\/6 no cartão R\$ 124,01 \+ Hospedagem R\$ 60R\$ 184,01/);
+    expect(months[6]).toHaveTextContent(/Só HospedagemR\$ 60\/mês/);
     expect(screen.getByText(/cobrança automática das\s+próximas mensalidades no cartão, todo dia 20/)).toBeInTheDocument();
     expect(screen.getByText(/mande uma mensagem no nosso grupo/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar para o cartão' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/abc/choose'),
       expect.objectContaining({ body: JSON.stringify({ method: 'card', dueDay: 20 }) })));
+  });
+
+  it('Pix parcelado com hospedagem: projeto em 3x e a hospedagem somada mês a mês', async () => {
+    const page = { ...link, totalCents: 40000, installments: { max: 6, days: [5, 10, 15, 20] },
+      items: [{ description: 'MFE · Restante', label: 'Site 3D — Restante', project: 'MFE', kind: 'stage', dueDate: null,
+        period: null, amountCents: 34000, paid: false },
+      { description: 'MFE · Hospedagem 12/2026', label: 'Hospedagem 12/2026', project: 'MFE', kind: 'monthly',
+        dueDate: '2026-12-10', period: '2026-12', amountCents: 6000, paid: false }],
+      options: { pix: { totalCents: 40000 }, pixInstallments: [
+        { count: 2, firstCents: 17000, otherCents: 17000, totalCents: 34000 },
+        { count: 3, firstCents: 11334, otherCents: 11333, totalCents: 34000 }],
+      card: { feeBps: 498, feeCents: 1693, totalCents: 41693, installments: [
+        { count: 1, firstCents: 41693, otherCents: 41693, totalCents: 41693 }] } },
+      nextMonths: { monthly: [{ project: 'MFE', name: 'Hospedagem', amountCents: 6000 }], services: [],
+        dueDay: 10, dayFixed: false, days: [5, 10, 15, 20] } };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => new Response(JSON.stringify(
+      String(url).includes('/installments') ? { schedule: [
+        { number: 1, dueDate: '2026-12-10', amountCents: 11334 }, { number: 2, dueDate: '2027-01-10', amountCents: 11333 },
+        { number: 3, dueDate: '2027-02-10', amountCents: 11333 }] } : page)));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('Site 3D — Restante')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Pix parcelado/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: /Quantas parcelas/ }), { target: { value: '3' } });
+    const months = (await screen.findByRole('list', { name: 'Quanto você paga em cada mês' })).querySelectorAll('li');
+    expect([...months].map((m) => m.textContent)).toEqual([
+      'Dezembro/2026Parcela 1/3 no Pix R$ 113,34 + Hospedagem 12/2026 R$ 60R$ 173,34',
+      'Janeiro/2027Parcela 2/3 no Pix R$ 113,33 + Hospedagem R$ 60R$ 173,33',
+      'Fevereiro/2027Parcela 3/3 no Pix R$ 113,33 + Hospedagem R$ 60R$ 173,33',
+      'A partir de março/2027Só HospedagemR$ 60/mês']);
+    expect(screen.getByText(/fica fora das parcelas, com Pix próprio/)).toBeInTheDocument();
   });
 
   it('Pix parcelado: mostra as parcelas, o Pix da que está pronta e quando sai o das próximas', async () => {
