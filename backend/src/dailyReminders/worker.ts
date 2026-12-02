@@ -10,8 +10,8 @@ import {
 } from '../whatsapp/outbound';
 import { clientOfGroups } from './groups';
 
-// Avisos dos post-its da diária (0079/0081): WhatsApp pessoal do responsável
-// e/ou grupos. Só post-its ainda em Planejamento, com horário e avisos.
+// Avisos dos post-its da diária: WhatsApp pessoal escolhido e/ou grupos.
+// Só post-its ainda em Planejamento, com horário e avisos.
 // Execução = feito, então mover o post-it para lá cancela o que não saiu.
 
 const TIME_ZONE = 'America/Sao_Paulo';
@@ -28,6 +28,7 @@ interface Due {
   offset_minutes: number;
   due_at: Date;
   user_id: string | null;
+  assignee_user_id: string | null;
   user_name: string | null;
   phone: string | null;
   project_name: string | null;
@@ -62,6 +63,7 @@ async function findDue(): Promise<Due[]> {
        select t.id as task_id, t.title, t.start_time::text, o.offset_minutes::int as offset_minutes,
               ((t.day + t.start_time) at time zone $1::text) - make_interval(mins => o.offset_minutes) as due_at,
               t.assignee_id, t.project_id, t.reminder_notify_assignee, t.reminder_groups,
+              t.reminder_personal_user_id,
               t.reminder_confirmed_groups
          from public.daily_tasks t
          cross join lateral unnest(t.reminder_offsets) as o(offset_minutes)
@@ -69,14 +71,18 @@ async function findDue(): Promise<Due[]> {
           and (t.reminder_notify_assignee or cardinality(t.reminder_groups) > 0)
           and t.day between timezone($1::text, now())::date - 1 and timezone($1::text, now())::date + 2)
      select d.task_id, d.title, d.start_time, d.offset_minutes, d.due_at,
-            p.id as user_id, p.name as user_name, s.phone, pr.name as project_name,
+            r.id as user_id, p.id as assignee_user_id, p.name as user_name,
+            s.phone, pr.name as project_name,
             d.reminder_notify_assignee as notify_assignee, d.reminder_groups as groups,
             d.reminder_confirmed_groups as confirmed_groups
        from due d
        left join public.profiles p
               on p.id = d.assignee_id and p.active and p.role in ('admin', 'staff')
+       left join public.profiles r
+              on r.id = coalesce(d.reminder_personal_user_id, d.assignee_id)
+             and r.active and r.role in ('admin', 'staff')
        left join public.personal_report_settings s
-              on s.user_id = p.id and s.verified_at is not null
+              on s.user_id = r.id and s.verified_at is not null
        left join public.projects pr on pr.id = d.project_id
       where d.due_at <= now() and d.due_at > now() - make_interval(mins => $2)`,
     [TIME_ZONE, LATE_MINUTES],
@@ -93,7 +99,8 @@ async function claim(due: Due, target: Target): Promise<string | null> {
        (task_id, offset_minutes, due_at, target, group_name, user_id, phone, status, error_code, finished_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, case when $9::text is null then null else now() end)
      on conflict do nothing returning id`,
-    [due.task_id, due.offset_minutes, due.due_at, target.key, target.groupName, due.user_id,
+    [due.task_id, due.offset_minutes, due.due_at, target.key, target.groupName,
+     target.key === PERSONAL ? due.user_id : due.assignee_user_id,
      target.key === PERSONAL ? due.phone : null,
      target.blocked ? 'failed' : 'preparing', target.blocked],
   );

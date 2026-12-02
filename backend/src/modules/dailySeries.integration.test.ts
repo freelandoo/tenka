@@ -11,6 +11,7 @@ const fields = (title: string) => ({
   title, description: '', colorKey: 'azul', projectId: null, assigneeId: null, startTime: '10:00',
   reminderOffsets: [10, 60],
   reminderNotifyAssignee: true,
+  reminderPersonalUserId: null as string | null,
   reminderGroups: ['120363000000000001@g.us'],
   reminderConfirmedGroups: [] as string[],
 });
@@ -62,12 +63,14 @@ describe.skipIf(!enabled)('repetição dos post-its no Postgres', () => {
 
   it('mensal no dia 31 cai no último dia de fevereiro', async () => {
     const id = await withActor(userId, (db) =>
-      createSeries(db, fields('Fechamento'), { frequency: 'monthly', monthDay: 31, endsOn: null }, '2027-01-01'));
+      createSeries(db, { ...fields('Fechamento'), reminderPersonalUserId: userId },
+        { frequency: 'monthly', monthDay: 31, endsOn: null }, '2027-01-01'));
     await generateOccurrences('2027-03-31');
     expect(await days(id)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
-    const offsets = await getPool().query<{ reminder_offsets: number[] }>(
-      'select reminder_offsets from public.daily_tasks where series_id = $1 limit 1', [id]);
+    const offsets = await getPool().query<{ reminder_offsets: number[]; reminder_personal_user_id: string | null }>(
+      'select reminder_offsets, reminder_personal_user_id from public.daily_tasks where series_id = $1 limit 1', [id]);
     expect(offsets.rows[0]!.reminder_offsets).toEqual([60, 10]);
+    expect(offsets.rows[0]!.reminder_personal_user_id).toBe(userId);
   });
 
   it('"esta e as próximas" troca a regra e preserva o que já foi executado', async () => {

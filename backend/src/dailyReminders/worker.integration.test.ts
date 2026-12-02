@@ -125,6 +125,18 @@ describe.skipIf(!enabled)('avisos das diárias no Postgres', () => {
     expect(await reminders(id)).toEqual([{ target: 'pessoal', status: 'sent', error_code: null }]);
   });
 
+  it('envia ao destinatário escolhido, mesmo quando não é o responsável', async () => {
+    const id = await task(noPhone, 10, 1);
+    await getPool().query(
+      'update public.daily_tasks set reminder_personal_user_id = $2 where id = $1',
+      [id, withPhone],
+    );
+    await runDailyReminderWorker();
+    expect(sendPersonalText).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendPersonalText).mock.calls[0]![0]).toBe('5511999999999');
+    expect(await reminders(id)).toEqual([{ target: 'pessoal', status: 'sent', error_code: null }]);
+  });
+
   it('pula aviso atrasado e post-it em Execução', async () => {
     const late = await task(withPhone, 60, 30);
     const done = await task(withPhone, 10, 1, 'execucao');

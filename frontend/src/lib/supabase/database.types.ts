@@ -120,10 +120,12 @@ export interface DailyTaskRow {
   series_id: string | null;
   /** Dia previsto pela regra; mover o post-it muda `day`, não este. */
   series_day: string | null;
-  /** Minutos antes do horário para avisar o responsável no WhatsApp (0079). */
+  /** Minutos antes do horário para avisar no WhatsApp (0079). */
   reminder_offsets: number[];
-  /** Avisar também o WhatsApp pessoal do responsável (0081). */
+  /** Avisar também uma pessoa no WhatsApp (0081). */
   reminder_notify_assignee: boolean;
+  /** Destinatário pessoal escolhido; null usa o responsável. */
+  reminder_personal_user_id: string | null;
   /** JIDs dos grupos que recebem o aviso. */
   reminder_groups: string[];
   /** Grupos de cliente que alguém já confirmou ao salvar. */

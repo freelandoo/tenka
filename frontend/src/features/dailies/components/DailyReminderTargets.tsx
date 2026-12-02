@@ -1,22 +1,33 @@
 import { useMemo, useState } from 'react';
 import { Controller, type Control, type UseFormRegister } from 'react-hook-form';
 import type { ReminderGroup } from '../services/dailiesService';
+import type { ProfileRow } from '../../../lib/supabase/database.types';
 import type { DailyScheduleFormValues } from '../schemas';
 
 interface DailyReminderTargetsProps {
   control: Control<DailyScheduleFormValues>;
   register: UseFormRegister<DailyScheduleFormValues>;
   assigneeName: string | null;
+  profiles: ProfileRow[];
+  currentUserId: string | null;
+  recipients: Set<string> | null;
+  selectedPersonalUserId: string;
+  notifyPerson: boolean;
   /** null enquanto carrega. */
   groups: ReminderGroup[] | null;
   groupsError: string | null;
 }
 
-/** Para onde vão os avisos: WhatsApp pessoal do responsável e/ou grupos. */
+/** Para onde vão os avisos: pessoa da equipe e/ou grupos. */
 export function DailyReminderTargets({
   control,
   register,
   assigneeName,
+  profiles,
+  currentUserId,
+  recipients,
+  selectedPersonalUserId,
+  notifyPerson,
   groups,
   groupsError,
 }: DailyReminderTargetsProps) {
@@ -31,11 +42,27 @@ export function DailyReminderTargets({
   return (
     <fieldset className="panel-field daily-repeat">
       <legend>Enviar para</legend>
-      <div>
+      <div className="daily-personal">
         <label className="panel-checkbox">
           <input type="checkbox" {...register('reminderNotifyAssignee')} />
-          WhatsApp pessoal de {assigneeName ?? 'quem for o responsável'}
+          Avisar uma pessoa no WhatsApp
         </label>
+        {notifyPerson && (
+          <>
+            <select className="panel-select" aria-label="WhatsApp pessoal de" {...register('reminderPersonalUserId')}>
+              <option value="">Responsável: {assigneeName ?? 'selecione acima'}</option>
+              {selectedPersonalUserId && recipients && !recipients.has(selectedPersonalUserId) && (
+                <option value={selectedPersonalUserId}>Número sem verificação — escolha outro</option>
+              )}
+              {profiles.filter((profile) => recipients?.has(profile.id)).map((profile) => (
+                <option key={profile.id} value={profile.id}>
+                  {profile.id === currentUserId ? `Meu WhatsApp (${profile.name})` : profile.name}
+                </option>
+              ))}
+            </select>
+            <p className="panel-field__hint">Outras pessoas aparecem após verificar o número em Meu perfil.</p>
+          </>
+        )}
       </div>
 
       <Controller

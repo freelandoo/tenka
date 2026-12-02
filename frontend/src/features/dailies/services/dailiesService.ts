@@ -19,6 +19,7 @@ export interface CreateDailyTaskInput {
   /** Minutos antes do horário; [] = sem aviso. */
   reminderOffsets: number[];
   reminderNotifyAssignee: boolean;
+  reminderPersonalUserId: string | null;
   reminderGroups: string[];
   /** Quem salva confirmou os grupos de cliente da seleção. */
   confirmClientGroups: boolean;
@@ -39,6 +40,7 @@ export interface UpdateDailyTaskInput {
   start_time?: string | null;
   reminder_offsets?: number[];
   reminder_notify_assignee?: boolean;
+  reminder_personal_user_id?: string | null;
   reminder_groups?: string[];
   confirm_client_groups?: boolean;
 }

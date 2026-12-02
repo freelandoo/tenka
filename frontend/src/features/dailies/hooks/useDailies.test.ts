@@ -18,6 +18,7 @@ function task(id: string, day: string, row_key: DailyTaskRow['row_key']): DailyT
     series_day: null,
     reminder_offsets: [],
     reminder_notify_assignee: true,
+    reminder_personal_user_id: null,
     reminder_groups: [],
     reminder_confirmed_groups: [],
     created_by: null,

@@ -18,21 +18,21 @@ interface DailyReminderFieldsProps {
   register: UseFormRegister<DailyScheduleFormValues>;
   reminderMode: DailyScheduleFormValues['reminderMode'];
   hasTime: boolean;
-  /** Nome do responsável escolhido, se houver. */
-  assigneeName: string | null;
+  /** Pessoa escolhida para o aviso pessoal. */
+  personalName: string | null;
   /** null enquanto carrega; depois, se o responsável tem número verificado. */
   assigneeReachable: boolean | null;
   /** Aviso pessoal marcado em "Enviar para". */
   notifyAssignee: boolean;
 }
 
-/** Avisos no WhatsApp pessoal do responsável, com antecedência configurável. */
+/** Antecedência dos avisos, vinculada ao horário do post-it. */
 export function DailyReminderFields({
   control,
   register,
   reminderMode,
   hasTime,
-  assigneeName,
+  personalName,
   assigneeReachable,
   notifyAssignee,
 }: DailyReminderFieldsProps) {
@@ -43,11 +43,16 @@ export function DailyReminderFields({
   return (
     <fieldset className="panel-field daily-repeat">
       <legend>Avisos no WhatsApp</legend>
-      <select className="panel-select" aria-label="Avisos no WhatsApp" {...register('reminderMode')}>
-        <option value="none">Sem aviso</option>
-        <option value="important">Importante: 1 h e 10 min antes</option>
-        <option value="custom">Personalizado</option>
-      </select>
+      {hasTime ? (
+        <>
+          <select className="panel-select" aria-label="Avisos no WhatsApp" {...register('reminderMode')}>
+            <option value="none">Sem aviso</option>
+            <option value="important">Importante: 1 h e 10 min antes</option>
+            <option value="custom">Personalizado</option>
+          </select>
+          <p className="panel-field__hint">O aviso sai antes do horário definido acima.</p>
+        </>
+      ) : <p className="panel-field__hint">Defina um horário acima para ativar os avisos.</p>}
 
       {reminderMode === 'custom' && (
         <Controller
@@ -109,12 +114,10 @@ export function DailyReminderFields({
         />
       )}
 
-      {reminderMode !== 'none' && (!hasTime || notifyAssignee) && (
+      {hasTime && reminderMode !== 'none' && (
         <p className={`panel-field__hint${warn ? ' daily-reminders__warn' : ''}`}>
-          {!hasTime
-            ? 'Defina um horário para os avisos funcionarem.'
-            : warn
-              ? `${assigneeName ?? 'O responsável'} ainda não verificou um WhatsApp em Meu perfil: o aviso pessoal não vai sair.`
+          {warn
+              ? `${personalName ?? 'A pessoa escolhida'} ainda não verificou um WhatsApp em Meu perfil: o aviso pessoal não vai sair.`
               : 'Os avisos param se o post-it for para Execução.'}
         </p>
       )}

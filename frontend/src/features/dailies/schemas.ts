@@ -32,6 +32,7 @@ export const dailyScheduleFormSchema = dailyTaskFormSchema
     /** Minutos antes do horário, já resolvidos a partir do modo. */
     reminderOffsets: z.array(z.number().int().min(1).max(1440)).max(4, 'No máximo 4 avisos.'),
     reminderNotifyAssignee: z.boolean(),
+    reminderPersonalUserId: z.string().uuid().or(z.literal('')),
     reminderGroups: z.array(z.string()).max(100, 'No máximo 100 grupos.'),
     /** Só vale para post-it repetido: "só esta" ou "esta e as próximas". */
     scope: z.enum(['one', 'series']),
@@ -43,6 +44,10 @@ export const dailyScheduleFormSchema = dailyTaskFormSchema
   .refine((v) => reminderOffsetsFor(v).length === 0 || v.startTime !== '', {
     path: ['startTime'],
     message: 'Avisos precisam de um horário.',
+  })
+  .refine((v) => v.reminderMode !== 'custom' || v.reminderOffsets.length > 0, {
+    path: ['reminderOffsets'],
+    message: 'Adicione pelo menos um aviso personalizado.',
   })
   .refine((v) => reminderOffsetsFor(v).length === 0 || v.reminderNotifyAssignee || v.reminderGroups.length > 0, {
     path: ['reminderGroups'],

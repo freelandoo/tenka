@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LoaderCircle, Trash2 } from 'lucide-react';
@@ -62,6 +62,8 @@ export function DailyFormModal({
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [step, setStep] = useState(0);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
   const isEdit = task !== null;
   // Repetição nasce em Planejamento; um post-it já repetido pode mudar a regra.
   const series = isEdit && task.series_id && task.repeat ? task.repeat : null;
@@ -71,6 +73,8 @@ export function DailyFormModal({
   const {
     register,
     handleSubmit,
+    trigger,
+    setValue,
     control,
     formState: { errors },
   } = useForm<DailyScheduleFormValues>({
@@ -101,15 +105,20 @@ export function DailyFormModal({
       reminderMode: reminderModeOf(task?.reminder_offsets ?? []),
       reminderOffsets: task?.reminder_offsets ?? [],
       reminderNotifyAssignee: task?.reminder_notify_assignee ?? true,
+      reminderPersonalUserId: task?.reminder_personal_user_id ?? '',
       reminderGroups: task?.reminder_groups ?? [],
       scope: 'one',
     },
   });
-  const [repeatMode, scope, reminderMode, startTimeValue, assigneeId, notifyAssignee, titleValue] = useWatch({
+  const [repeatMode, scope, reminderMode, startTimeValue, assigneeId, notifyAssignee, titleValue, personalUserId] = useWatch({
     control,
-    name: ['repeatMode', 'scope', 'reminderMode', 'startTime', 'assigneeId', 'reminderNotifyAssignee', 'title'],
+    name: ['repeatMode', 'scope', 'reminderMode', 'startTime', 'assigneeId', 'reminderNotifyAssignee', 'title', 'reminderPersonalUserId'],
   });
   const [groups, setGroups] = useState<ReminderGroup[] | null>(null);
+  useEffect(() => {
+    stepHeading.current?.closest('.panel-modal')?.scrollTo?.({ top: 0 });
+    stepHeading.current?.focus();
+  }, [step]);
   const [groupsError, setGroupsError] = useState<string | null>(null);
   useEffect(() => {
     if (reminderMode === 'none' || groups || groupsError) return;
@@ -124,6 +133,9 @@ export function DailyFormModal({
     service.fetchReminderRecipients().then(setRecipients).catch(() => undefined);
   }, [reminderMode, recipients]);
   const assigneeName = profiles.find((p) => p.id === assigneeId)?.name ?? null;
+  const personalName = personalUserId
+    ? profiles.find((p) => p.id === personalUserId)?.name ?? null
+    : assigneeName;
   const applyToSeries = series !== null && scope === 'series';
 
   const previouslyConfirmed = new Set(task?.reminder_confirmed_groups ?? []);
@@ -153,6 +165,8 @@ export function DailyFormModal({
     const confirmClientGroups = confirmedNow
       || values.reminderGroups.every((jid) => !groups?.find((g) => g.jid === jid)?.client || previouslyConfirmed.has(jid));
     const reminderNotifyAssignee = values.reminderNotifyAssignee;
+    const reminderPersonalUserId = values.reminderNotifyAssignee && reminderOffsetsFor(values).length
+      ? values.reminderPersonalUserId || null : null;
     const reminderGroups = reminderOffsetsFor(values).length ? values.reminderGroups : [];
     setSubmitting(true);
     try {
@@ -169,6 +183,7 @@ export function DailyFormModal({
           startTime,
           reminderOffsets,
           reminderNotifyAssignee,
+          reminderPersonalUserId,
           reminderGroups,
           confirmClientGroups,
           repeat,
@@ -184,6 +199,7 @@ export function DailyFormModal({
           start_time: startTime,
           reminder_offsets: reminderOffsets,
           reminder_notify_assignee: reminderNotifyAssignee,
+          reminder_personal_user_id: reminderPersonalUserId,
           reminder_groups: reminderGroups,
           confirm_client_groups: confirmClientGroups,
         });
@@ -200,6 +216,7 @@ export function DailyFormModal({
           startTime,
           reminderOffsets,
           reminderNotifyAssignee,
+          reminderPersonalUserId,
           reminderGroups,
           confirmClientGroups,
           repeat,
@@ -252,10 +269,26 @@ export function DailyFormModal({
   };
 
   const busy = submitting || deleting;
+  const steps = canRepeat
+    ? ['Tarefa', 'Horário e avisos', 'Repetição', 'Detalhes']
+    : ['Tarefa', 'Horário e avisos', 'Detalhes'];
+  const lastStep = steps.length - 1;
+  async function nextStep() {
+    const fields: (keyof DailyScheduleFormValues)[] = step === 0
+      ? ['title', 'assigneeId', 'projectId']
+      : step === 1
+        ? ['startTime', 'reminderMode', 'reminderOffsets', 'reminderNotifyAssignee',
+          'reminderPersonalUserId', 'reminderGroups']
+        : ['repeatMode', 'weekdays', 'monthDay', 'endsOn'];
+    if (await trigger(fields, { shouldFocus: true })) setStep((current) => Math.min(current + 1, lastStep));
+  }
 
   return (
     <PanelOverlay variant="modal" labelledBy="daily-form-title" onClose={onClose}>
-      <form onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 20 }}>
+      <form onSubmit={(event) => {
+        if (step === lastStep) void onSubmit(event);
+        else { event.preventDefault(); void nextStep(); }
+      }} noValidate style={{ display: 'grid', gap: 20 }}>
         <div>
           <p className="panel-eyebrow" style={{ marginBottom: 8 }}>
             {DAILY_ROW_LABELS[rowKey]} · {formatDayShort(day)}
@@ -263,6 +296,23 @@ export function DailyFormModal({
           <h2 id="daily-form-title">{isEdit ? 'Editar post-it' : 'Novo post-it do dia'}</h2>
         </div>
 
+        <nav aria-label="Etapas do post-it">
+          <ol className={`daily-steps${canRepeat ? ' daily-steps--four' : ''}`}>
+            {steps.map((name, index) => (
+              <li key={name}>
+                <button type="button" className={`daily-steps__item${step === index ? ' daily-steps__item--current' : ''}`}
+                  aria-current={step === index ? 'step' : undefined}
+                  disabled={index > step || busy || pending !== null}
+                  onClick={() => setStep(index)}>
+                  <span>{index + 1}</span>{name}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+        <h3 ref={stepHeading} tabIndex={-1} className="daily-step-title">{steps[step]}</h3>
+
+        {step === 0 && <>
         <div className="panel-field">
           <label htmlFor="daily-title">O que será feito? *</label>
           <input
@@ -310,6 +360,10 @@ export function DailyFormModal({
           </p>
         </div>
 
+        </>}
+
+        {step === 1 && <>
+
         <div className="panel-field">
           <label htmlFor="daily-start-time">Horário (opcional)</label>
           <input
@@ -317,7 +371,12 @@ export function DailyFormModal({
             type="time"
             className="panel-input daily-time"
             aria-invalid={Boolean(errors.startTime)}
-            {...register('startTime')}
+            {...register('startTime', { onChange: (event) => {
+              if (!event.target.value) {
+                setValue('reminderMode', 'none');
+                setValue('reminderOffsets', []);
+              }
+            } })}
           />
           {errors.startTime && <p className="panel-field__error">{errors.startTime.message}</p>}
         </div>
@@ -327,22 +386,31 @@ export function DailyFormModal({
           register={register}
           reminderMode={reminderMode}
           hasTime={startTimeValue !== ''}
-          assigneeName={assigneeName}
-          assigneeReachable={recipients && assigneeId ? recipients.has(assigneeId) : null}
+          personalName={personalName}
+          assigneeReachable={recipients && (personalUserId || assigneeId) ? recipients.has(personalUserId || assigneeId) : null}
           notifyAssignee={notifyAssignee}
         />
+        {errors.reminderOffsets && <p className="panel-field__error">{errors.reminderOffsets.message}</p>}
 
         {reminderMode !== 'none' && (
           <DailyReminderTargets
             control={control}
             register={register}
             assigneeName={assigneeName}
+            profiles={profiles}
+            currentUserId={currentUserId}
+            recipients={recipients}
+            selectedPersonalUserId={personalUserId}
+            notifyPerson={notifyAssignee}
             groups={groups}
             groupsError={groupsError}
           />
         )}
         {errors.reminderGroups && <p className="panel-field__error">{errors.reminderGroups.message}</p>}
 
+        </>}
+
+        {canRepeat && step === 2 && <>
         {series && (
           <fieldset className="panel-field daily-scope">
             <legend>Aplicar a</legend>
@@ -366,6 +434,10 @@ export function DailyFormModal({
             allowNone={!series}
           />
         )}
+
+        </>}
+
+        {step === lastStep && <>
 
         <div className="panel-field">
           <label htmlFor="daily-description">Detalhes</label>
@@ -395,6 +467,8 @@ export function DailyFormModal({
           />
           {errors.colorKey && <p className="panel-field__error">{errors.colorKey.message}</p>}
         </div>
+
+        </>}
 
         {pending && pendingCheck && (
           <DailyGroupConfirm
@@ -429,9 +503,14 @@ export function DailyFormModal({
           <button type="button" className="panel-btn" onClick={onClose} disabled={busy}>
             Cancelar
           </button>
+          {step > 0 && (
+            <button type="button" className="panel-btn" onClick={() => setStep(step - 1)} disabled={busy}>
+              Voltar
+            </button>
+          )}
           <button type="submit" className="panel-btn panel-btn--primary" disabled={busy}>
             {submitting && <LoaderCircle size={15} aria-hidden="true" style={{ animation: 'panel-spin 900ms linear infinite' }} />}
-            {isEdit ? 'Salvar' : repeatMode !== 'none' ? 'Criar repetição' : 'Colar post-it'}
+            {step < lastStep ? 'Próximo' : isEdit ? 'Salvar' : repeatMode !== 'none' ? 'Criar repetição' : 'Colar post-it'}
           </button>
         </div>
       </form>

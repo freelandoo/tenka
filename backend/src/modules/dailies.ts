@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import type { PoolClient } from 'pg';
 import { getPool, withActor } from '../db/pool';
 import { staffOnly } from '../auth/middleware';
 import { buildPatch } from './patch';
@@ -26,6 +27,7 @@ import {
 const DAILY_PATCH_COLS = [
   'title', 'description', 'color_key', 'project_id', 'assignee_id', 'start_time',
   'reminder_offsets', 'reminder_notify_assignee', 'reminder_groups', 'reminder_confirmed_groups',
+  'reminder_personal_user_id',
 ] as const;
 
 const groupsSchema = z.array(z.string()).max(100).default([]);
@@ -49,6 +51,7 @@ const createSchema = z.object({
   startTime: timeSchema,
   reminderOffsets: reminderOffsetsSchema,
   reminderNotifyAssignee: z.boolean().default(true),
+  reminderPersonalUserId: z.string().uuid().nullable().default(null),
   reminderGroups: groupsSchema,
   /** Quem salva confirmou os grupos de cliente da seleção. */
   confirmClientGroups: z.boolean().default(false),
@@ -69,6 +72,18 @@ const rangeSchema = z.object({
   end: z.string(),
   includeOverduePlanning: z.literal('true').optional(),
 });
+
+async function assertPersonalRecipient(db: PoolClient, userId: string | null): Promise<void> {
+  if (!userId) return;
+  const { rowCount } = await db.query(
+    `select 1 from public.profiles p
+       join public.personal_report_settings s on s.user_id = p.id
+      where p.id = $1 and p.active and p.role in ('admin', 'staff')
+        and s.verified_at is not null and s.phone is not null`,
+    [userId],
+  );
+  if (!rowCount) throw new Error('Escolha uma pessoa com WhatsApp verificado.');
+}
 
 export async function dailyRoutes(app: FastifyInstance): Promise<void> {
   app.get('/dailies', staffOnly, async (req, reply) => {
@@ -102,6 +117,7 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     const i = parsed.data;
     try {
       const id = await withActor(req.userId!, async (client) => {
+        await assertPersonalRecipient(client, i.reminderPersonalUserId);
         const confirmed = await confirmGroupSelection(client, i.reminderGroups, i.confirmClientGroups);
         const fields = { ...i, reminderConfirmedGroups: confirmed };
         if (i.repeat) return createSeries(client, fields, i.repeat, i.day);
@@ -114,10 +130,11 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
           await client.query(
             `update public.daily_tasks
                 set start_time = $2, reminder_offsets = $3::smallint[], reminder_notify_assignee = $4,
-                    reminder_groups = $5::text[], reminder_confirmed_groups = $6::text[]
+                    reminder_groups = $5::text[], reminder_confirmed_groups = $6::text[],
+                    reminder_personal_user_id = $7
               where id = $1`,
             [created, i.startTime, uniqueOffsets(i.reminderOffsets), i.reminderNotifyAssignee,
-             i.reminderGroups, confirmed],
+             i.reminderGroups, confirmed, i.reminderPersonalUserId],
           );
         }
         return created;
@@ -149,9 +166,16 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     if (body.reminder_notify_assignee !== undefined && typeof body.reminder_notify_assignee !== 'boolean') {
       return reply.code(400).send({ error: 'invalid-body' });
     }
+    if (body.reminder_personal_user_id !== undefined
+      && !z.string().uuid().nullable().safeParse(body.reminder_personal_user_id).success) {
+      return reply.code(400).send({ error: 'invalid-body' });
+    }
     if (!buildPatch(DAILY_PATCH_COLS, body)) return reply.code(400).send({ error: 'nada-a-atualizar' });
     try {
       await withActor(req.userId!, async (client) => {
+        if (body.reminder_personal_user_id !== undefined) {
+          await assertPersonalRecipient(client, body.reminder_personal_user_id as string | null);
+        }
         if (groups) body.reminder_confirmed_groups = await confirmGroupSelection(client, groups, confirm);
         const patch = buildPatch(DAILY_PATCH_COLS, body)!;
         await client.query(`update public.daily_tasks set ${patch.set} where id = $1`, [
@@ -172,6 +196,7 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
     try {
       await withActor(req.userId!, async (client) => {
+        await assertPersonalRecipient(client, parsed.data.reminderPersonalUserId);
         const confirmed = await confirmGroupSelection(
           client, parsed.data.reminderGroups, parsed.data.confirmClientGroups);
         await updateSeriesFrom(client, id, { ...parsed.data, reminderConfirmedGroups: confirmed },
@@ -231,7 +256,10 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
   // Quem pode receber aviso: só ids de quem tem número verificado (sem expor o número).
   app.get('/dailies/reminder-recipients', staffOnly, async (_req, reply) => {
     const { rows } = await getPool().query<{ user_id: string }>(
-      'select user_id from public.personal_report_settings where verified_at is not null and phone is not null');
+      `select s.user_id from public.personal_report_settings s
+         join public.profiles p on p.id = s.user_id
+        where p.active and p.role in ('admin', 'staff')
+          and s.verified_at is not null and s.phone is not null`);
     return reply.send({ userIds: rows.map((r) => r.user_id) });
   });
 
