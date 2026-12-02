@@ -201,12 +201,17 @@ export function getPayment(id: string) {
  * dividem a mesma referência.
  */
 export async function findPaymentByExternalReference(ref: string): Promise<MpPayment | null> {
+  const rows = await listPaymentsByExternalReference(ref);
+  return rows.find((p) => p.status === 'approved') ?? rows[0] ?? null;
+}
+
+/** Todos os pagamentos (até 50) da nossa referência, mais recente primeiro. */
+export async function listPaymentsByExternalReference(ref: string): Promise<MpPayment[]> {
   const data = await call<{ results?: MpPayment[] }>(
     'GET',
-    `/v1/payments/search?external_reference=${encodeURIComponent(ref)}&sort=date_created&criteria=desc&limit=10`,
+    `/v1/payments/search?external_reference=${encodeURIComponent(ref)}&sort=date_created&criteria=desc&limit=50`,
   );
-  const rows = Array.isArray(data.results) ? data.results : [];
-  return rows.find((p) => p.status === 'approved') ?? rows[0] ?? null;
+  return Array.isArray(data.results) ? data.results : [];
 }
 
 /** Estorno TOTAL, com chave: timeout + retry não devolve duas vezes. */

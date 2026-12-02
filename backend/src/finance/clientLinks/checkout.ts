@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getPool } from '../../db/pool';
-import { centsToReais, createPreference, expirePreference, findPaymentByExternalReference } from '../../payments/mercadopago';
+import { centsToReais, createPreference, expirePreference, listPaymentsByExternalReference } from '../../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../../store/checkout';
 import { applyLinkContact, type contactInput } from '../clientContact';
 import { queueClientBillingBatchOperation } from '../queue';
@@ -173,18 +173,22 @@ const MP_IN_FLIGHT = ['approved', 'authorized', 'in_process', 'pending', 'in_med
  * regra de revogar o link).
  */
 export async function resetClientLinkMethod(db: Db, token: string,
-  mp: { findPayment: typeof findPaymentByExternalReference; expire: typeof expirePreference } =
-  { findPayment: findPaymentByExternalReference, expire: expirePreference }): Promise<void> {
+  mp: { listPayments: typeof listPaymentsByExternalReference; expire: typeof expirePreference } =
+  { listPayments: listPaymentsByExternalReference, expire: expirePreference }): Promise<void> {
   const { rows } = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1 for update of l`, [token]);
   const link = rows[0];
   if (!link || link.status !== 'open') throw new ClientLinkError('link-indisponivel');
   if (link.method !== 'card') throw new ClientLinkError('troca-indisponivel');
   if (link.checkout_state === 'uncertain') throw new ClientLinkError('checkout-incerto-revisao-necessaria');
+  // Checkout ainda sendo criado: a preferência nova ficaria viva depois da troca.
+  if (link.checkout_state !== 'ready' && link.checkout_state !== 'open') throw new ClientLinkError('troca-tente-novamente');
   if (link.mp_payment_id) throw new ClientLinkError('pagamento-em-andamento');
-  const payment = await mp.findPayment(`finance-client-link:${link.id}`).catch(() => {
+  // Todos os pagamentos da referência, não só o "principal": um em análise mais
+  // antigo não pode passar despercebido atrás de um recusado mais novo.
+  const payments = await mp.listPayments(`finance-client-link:${link.id}`).catch(() => {
     throw new ClientLinkError('troca-tente-novamente');
   });
-  if (payment && MP_IN_FLIGHT.includes(String(payment.status ?? '').toLowerCase())) {
+  if (payments.some((p) => MP_IN_FLIGHT.includes(String(p.status ?? '').toLowerCase()))) {
     throw new ClientLinkError('pagamento-em-andamento');
   }
   // Melhor esforço: sem expirar, um pagamento tardio ainda cai em revisão.
@@ -219,8 +223,11 @@ export async function createClientLinkCheckout(linkId: string): Promise<void> {
       },
       statement_descriptor: 'TENKA',
     }, await checkoutKey(linkId));
-    await getPool().query(`update public.finance_client_links set checkout_state = 'ready', mp_preference_id = $2,
-      mp_checkout_url = $3 where id = $1`, [linkId, preference.id, preference.init_point ?? '']);
+    const saved = await getPool().query(`update public.finance_client_links set checkout_state = 'ready', mp_preference_id = $2,
+      mp_checkout_url = $3 where id = $1 and method = 'card' and checkout_state = 'creating' returning id`,
+    [linkId, preference.id, preference.init_point ?? '']);
+    // O link mudou enquanto o checkout era criado: a preferência nova não pode ficar viva.
+    if (!saved.rows[0]) await expirePreference(preference.id).catch(() => undefined);
   } catch (error) {
     // Resposta incerta: uma preferência duplicada permitiria dois pagamentos. Fica para revisão.
     await getPool().query(`update public.finance_client_links set checkout_state = 'uncertain'

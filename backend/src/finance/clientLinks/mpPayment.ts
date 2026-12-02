@@ -87,10 +87,19 @@ export async function applyMpClientLinkPayment(payment: MpPayment): Promise<
   });
 }
 
-/** Aviso perdido do Mercado Pago: procura o pagamento dos links de cartão em aberto. */
+/**
+ * Aviso perdido do Mercado Pago: procura o pagamento dos links de cartão em
+ * aberto e dos que voltaram do cartão (pagamento tardio vira revisão).
+ */
 export async function reconcileMpClientLinks(mp: Pick<MercadoPagoApi, 'findPaymentByExternalReference'>) {
   const links = await getPool().query<{ id: string }>(
-    `select id from public.finance_client_links where method = 'card' and status = 'open' order by created_at limit 100`);
+    `select l.id from public.finance_client_links l
+      where l.status = 'open' and (l.method = 'card' or exists (
+        select 1 from public.finance_client_link_events e
+         where e.link_id = l.id and e.kind = 'method_reset'
+           and not exists (select 1 from public.finance_client_link_events r
+                            where r.link_id = l.id and r.kind = 'review' and r.detail->>'reason' = 'cartao-apos-troca')))
+      order by l.created_at limit 100`);
   for (const link of links.rows) {
     try {
       const payment = await mp.findPaymentByExternalReference(`finance-client-link:${link.id}`);
