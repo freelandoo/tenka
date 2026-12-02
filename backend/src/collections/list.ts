@@ -1,5 +1,6 @@
 import type { Db } from '../finance/clientLinks/model';
 import { SITE_URL } from '../store/checkout';
+import { IN_OPEN_CLIENT_LINK } from '../finance/clientLinks/availability';
 import { confirmCollectionsSent } from './confirmation';
 import { bucketOf, daysUntil, emailFor, groupByMonth, messageFor, stageOf, whatsappNumber,
   type Bucket, type CollectionItem, type CollectionMonth } from './messages';
@@ -58,22 +59,25 @@ export async function listCollections(db: Db, today: string): Promise<Collection
     `with items as (
        select b.client_id, 'batch' as kind, 'Cobrança consolidada' as description, b.amount_cents, b.due_date,
               to_char(b.due_date, 'YYYY-MM') as period,
-              nullif(b.payment_url, '') as url, b.billing_type = 'CREDIT_CARD' as auto_card
+              nullif(b.payment_url, '') as url, b.billing_type = 'CREDIT_CARD' as auto_card, false as in_link
          from public.client_billing_batches b where b.status in ('queued','synced','overdue')
        union all
-       select p.client_id, 'project', pp.name || ' · ' || p.name, pp.amount_cents, pp.due_date,
-              to_char(pp.due_date, 'YYYY-MM'),
+       select p.client_id, 'project', pp.name || ' · ' || p.name, pp.amount_cents,
+              -- Etapa sem vencimento que entrou num link montado pela equipe: vale como "hoje".
+              coalesce(pp.due_date, $1::date), to_char(coalesce(pp.due_date, $1::date), 'YYYY-MM'),
               coalesce(${openLinkUrl('project_payment_id', 'pp.id')}, nullif(pp.payment_url, '')),
-              pp.billing_type = 'CREDIT_CARD'
+              pp.billing_type = 'CREDIT_CARD', ${IN_OPEN_CLIENT_LINK('project_payment_id', 'pp.id')}
          from public.project_payments pp join public.projects p on p.id = pp.project_id
-        where pp.status in ('pending','overdue') and pp.due_date is not null and p.archived_at is null
+        where pp.status in ('pending','overdue') and p.archived_at is null
+          and (pp.due_date is not null or ${IN_OPEN_CLIENT_LINK('project_payment_id', 'pp.id')})
           and ${notInBatch('project_payment_id', 'pp.id')}
        union all
        select p.client_id, case when sp.client_service_id is null then 'monthly' else 'service' end,
               coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') || ' · ' || p.name, sp.amount_cents, sp.due_date,
               to_char(sp.competence, 'YYYY-MM'),
               coalesce(${openLinkUrl('subscription_payment_id', 'sp.id')}, nullif(sp.payment_url, '')),
-              sp.billing_type = 'CREDIT_CARD' or sp.mp_preapproval_id is not null
+              sp.billing_type = 'CREDIT_CARD' or sp.mp_preapproval_id is not null,
+              ${IN_OPEN_CLIENT_LINK('subscription_payment_id', 'sp.id')}
          from public.subscription_payments sp join public.projects p on p.id = sp.project_id
          left join public.client_services cs on cs.id = sp.client_service_id
          left join public.project_subscriptions ps on ps.id = sp.subscription_id
@@ -85,8 +89,9 @@ export async function listCollections(db: Db, today: string): Promise<Collection
        from items i join public.clients c on c.id = i.client_id
       -- Próximos 7 dias ou o mês corrente inteiro, o que for mais longe: o mês
       -- aparece todo para planejar, ordenado do mais urgente ao menos.
+      -- O que a equipe juntou num link ("Montar cobrança") vai inteiro na mensagem, mesmo vencendo mais adiante.
       where c.archived_at is null
-        and i.due_date <= greatest($1::date + 7, (date_trunc('month', $1::date) + interval '1 month - 1 day')::date)
+        and (i.in_link or i.due_date <= greatest($1::date + 7, (date_trunc('month', $1::date) + interval '1 month - 1 day')::date))
         and not (coalesce(i.auto_card, false) and i.due_date >= $1::date)
       order by i.due_date, i.description`, [today, SITE_URL]);
 

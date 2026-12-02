@@ -35,7 +35,7 @@ describe('régua de cobrança', () => {
     const mail = emailFor('Ana Souza', items, '2026-12-02');
     expect(mail.subject).toBe('Lembrete de pagamento · Dezembro/2026 · R$ 300,00');
     expect(mail.body).not.toContain('*');
-    expect(mail.body).toContain('Para pagar: https://t/pagar/a');
+    expect(mail.body).toContain('Para pagar, é só abrir o link: https://t/pagar/a');
     expect(mail.body.endsWith('Atenciosamente,\nEquipe Tenka')).toBe(true);
   });
 
@@ -47,7 +47,8 @@ describe('régua de cobrança', () => {
     expect(messageFor('Ana Souza', items, '2026-12-01')).toBe(['Olá, Ana! Tudo bem?', 'Hoje é o dia do pagamento:',
       '*Dezembro/2026* — vence em 01/12',
       '• Mensalidade · Site — R$ 100,00', '• Domínio · Site — R$ 80,00', 'Total: R$ 180,00',
-      'Para pagar: https://t/pagar/a'].join('\n'));
+      'Para pagar, é só abrir o link: https://t/pagar/a',
+      'Lá você vê cada cobrança com o valor e escolhe como prefere pagar: Pix ou cartão de crédito (em até 6x).'].join('\n'));
     expect(messageFor('Ana', items, '2026-11-30')).toContain('Amanhã é o dia do pagamento:');
     expect(messageFor('Ana', items, '2026-11-24')).toContain('lembrar do pagamento que está chegando');
     const late = messageFor('Ana', items, '2026-12-08');
@@ -173,7 +174,31 @@ describe('Atendimento → Cobranças', () => {
     expect(res.statusCode, res.body).toBe(200);
     const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items[0];
     expect(entry.needsLink).toBe(false);
-    expect(entry.message).toContain(`Para pagar: ${res.json().url}`);
+    expect(entry.message).toContain(`Para pagar, é só abrir o link: ${res.json().url}`);
+  });
+
+  it('montar cobrança: tudo que entrou no link vai na mensagem, mesmo vencendo mais adiante ou sem data', async () => {
+    const client = await state.db.query<{ id: string }>(
+      `insert into clients(name, cpf_cnpj, phone) values ('Rafael Henrique', '52998224725', '11977776666') returning id`);
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('RH climatização','2099-01-01',$1,1000) returning id`,
+    [client.rows[0]!.id]);
+    await state.db.query(`insert into project_payments (project_id, name, amount_cents, due_date, status, position)
+      values ($1, 'Etapa 1', 30000, $2::date + 2, 'pending', 0), ($1, 'Etapa 2', 40000, $2::date + 60, 'pending', 1),
+             ($1, 'Ajuste', 5000, null, 'pending', 2)`, [project.rows[0]!.id, today]);
+    const ids = await state.db.query<{ id: string }>('select id from project_payments where project_id = $1', [project.rows[0]!.id]);
+    const { createClientLink } = await import('../finance/clientLinks');
+    const link = await createClientLink({ query: (sql: string, args?: unknown[]) => state.db.query(sql, args) } as never,
+      client.rows[0]!.id, ids.rows.map((r) => `pp:${r.id}`), null);
+    const entry = (await app.inject({ method: 'GET', url: '/admin/collections' })).json().items
+      .find((e: { clientId: string }) => e.clientId === client.rows[0]!.id);
+    expect(entry.items).toHaveLength(3);
+    expect(entry).toMatchObject({ totalCents: 75000, needsLink: false });
+    expect(entry.message).toContain('• Etapa 2 · RH climatização — R$ 400,00');
+    expect(entry.message).toContain('Total: R$ 750,00');
+    expect(entry.message).toContain(`Para pagar, é só abrir o link: https://`);
+    expect(entry.message).toContain(`/pagar/${link.token}`);
+    expect(entry.message.split('/pagar/')).toHaveLength(2);
   });
 
   it('histórico do cliente: cobranças por vencimento, canal, ordem e pagamento', async () => {

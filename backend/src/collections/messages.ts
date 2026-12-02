@@ -67,6 +67,16 @@ export function groupByMonth(items: CollectionItem[]): CollectionMonth[] {
   return [...groups.values()];
 }
 
+/**
+ * Fim da mensagem. Link do cliente (/pagar/): a página mostra cada cobrança e
+ * as formas de pagamento já calculadas, então a mensagem só convida a abrir.
+ */
+function payLines(url: string): string[] {
+  if (!url.includes('/pagar/')) return [`Para pagar: ${url}`];
+  return [`Para pagar, é só abrir o link: ${url}`,
+    'Lá você vê cada cobrança com o valor e escolhe como prefere pagar: Pix ou cartão de crédito (em até 6x).'];
+}
+
 export function messageFor(clientName: string, items: CollectionItem[], today: string): string {
   const months = groupByMonth(items);
   const days = daysUntil(months[0]!.dueDate, today);
@@ -88,7 +98,7 @@ export function messageFor(clientName: string, items: CollectionItem[], today: s
     header,
     ...blocks,
     ...(items.length > 1 ? [`Total: ${money(total)}`] : []),
-    ...(urls.length === 1 ? [`Para pagar: ${urls[0]}`] : []),
+    ...(urls.length === 1 ? payLines(urls[0]!) : []),
     ...(days < 0 ? ['Se já pagou, pode desconsiderar esta mensagem.'] : []),
   ].join('\n');
 }
