@@ -6,7 +6,7 @@ import { hasAsaas } from '../env';
 import { asaas } from '../finance/asaas';
 import { contactInput } from '../finance/clientContact';
 import {
-  chooseClientLinkMethod, ClientLinkError, createClientLink, createClientLinkCheckout, createLinkBody,
+  chooseClientLinkMethod, resetClientLinkMethod, ClientLinkError, createClientLink, createClientLinkCheckout, createLinkBody,
   enableServicePixEachDue, startMonthlyRecurrence,
   INSTALLMENT_DAYS, installmentSchedule, todayInSaoPaulo,
   listCandidates, publicClientLink, refreshClientLink, revokeClientLink,
@@ -138,6 +138,16 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
       [parsed.data]);
     if (!rows[0] || query.data.count > rows[0].max_installments) return reply.code(409).send({ error: 'parcelas-invalidas' });
     return { schedule: installmentSchedule(Number(rows[0].total_cents), query.data.count, query.data.day, todayInSaoPaulo()) };
+  });
+
+  /** Voltar do cartão para escolher outra forma (só sem pagamento no Mercado Pago). */
+  app.post('/finance/client-links/:token/reset-method', async (req, reply) => {
+    const parsed = token.safeParse((req.params as { token: string }).token);
+    if (!parsed.success) return reply.code(404).send({ error: 'link-invalido' });
+    try {
+      await withActor(null, (db) => resetClientLinkMethod(db, parsed.data));
+      return await withActor(null, (db) => publicClientLink(db, parsed.data, false));
+    } catch (error) { return fail(reply, error); }
   });
 
   app.post('/finance/client-links/:token/choose', async (req, reply) => {

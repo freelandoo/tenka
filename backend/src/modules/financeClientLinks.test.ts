@@ -7,6 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const state = vi.hoisted(() => ({
   db: null as unknown as PGlite,
   createPreference: vi.fn(async () => ({ id: 'pref-1', init_point: 'https://mp.test/checkout/1' })),
+  findPayment: vi.fn(async (): Promise<{ status: string } | null> => null),
+  expirePreference: vi.fn(async () => ({})),
 }));
 vi.mock('../db/pool', () => {
   const db = { query: async (sql: string, args?: unknown[]) => {
@@ -22,7 +24,8 @@ vi.mock('../finance/worker', () => ({ financeWorker: { kick: vi.fn() } }));
 vi.mock('../finance/asaas', () => ({ asaas: { findSubscription: vi.fn(async () => null) } }));
 vi.mock('../payments/mercadopago', async () => {
   const actual = await vi.importActual<typeof import('../payments/mercadopago')>('../payments/mercadopago');
-  return { ...actual, createPreference: state.createPreference, mpConfig: () => ({ accessToken: 'TEST' }) };
+  return { ...actual, createPreference: state.createPreference, mpConfig: () => ({ accessToken: 'TEST' }),
+    findPaymentByExternalReference: state.findPayment, expirePreference: state.expirePreference };
 });
 
 import { financeClientLinkRoutes } from './financeClientLinks';
@@ -129,6 +132,46 @@ describe('link de cobrança do cliente', () => {
     expect(stage.rows[0]).toEqual({ status: 'paid', payment_date: '2026-12-01' });
     const list = (await app.inject({ url: '/admin/finance/client-links' })).json().links;
     expect(list.find((l: { id: string }) => l.id === created.json().id).status).toBe('paid');
+  });
+
+  it('cartão clicado sem querer: volta para escolher, checkout antigo expira e pagamento tardio vira revisão', async () => {
+    const created = await create([`pp:${stageId}`]);
+    const linkId = created.json().id;
+    const token = tokenOf(created.json().url);
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+
+    // Pagamento em análise no Mercado Pago: não deixa trocar.
+    state.findPayment.mockResolvedValueOnce({ status: 'in_process' });
+    const busy = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+    expect(busy.json().error).toBe('pagamento-em-andamento');
+
+    state.expirePreference.mockClear();
+    const back = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+    expect(back.statusCode, back.body).toBe(200);
+    expect(back.json()).toMatchObject({ method: null, checkoutUrl: null });
+    expect(state.expirePreference).toHaveBeenCalledWith('pref-1');
+
+    // Escolher cartão de novo gera checkout novo (chave diferente, senão viria o expirado).
+    state.createPreference.mockClear();
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    expect(state.createPreference).toHaveBeenCalledWith(expect.anything(), `client-link:${linkId}:r1`);
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+
+    // Agora Pix; pagamento aprovado pelo checkout antigo: revisão, nada baixado.
+    const pix = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'pix' } });
+    expect(pix.statusCode, pix.body).toBe(200);
+    const late = await applyMpClientLinkPayment({ id: 'mp-late', status: 'approved', transaction_amount: 270,
+      external_reference: `finance-client-link:${linkId}` } as never);
+    expect(late).toEqual({ ignored: true, reason: 'metodo-trocado' });
+    const stage = await state.db.query<{ status: string }>('select status from project_payments where id = $1', [stageId]);
+    expect(stage.rows[0]!.status).toBe('pending');
+    const review = await state.db.query<{ detail: { reason: string } }>(
+      `select detail from finance_client_link_events where link_id = $1 and kind = 'review'`, [linkId]);
+    expect(review.rows.map((r) => r.detail.reason)).toEqual(['cartao-apos-troca']);
+
+    // Pix à vista gerado não volta (segue cobrando no Asaas).
+    const fromPix = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` });
+    expect(fromPix.json().error).toBe('troca-indisponivel');
   });
 
   it('revoga link sem escolha e libera os itens para outro link', async () => {

@@ -48,7 +48,37 @@ const MESSAGES: Record<string, string> = {
   'parcelas-invalidas': 'Escolha um número de parcelas dentro do limite.',
   'mensalidade-revisao': 'A equipe TENKA precisa revisar sua mensalidade antes. Fale com a gente.',
   'opcao-indisponivel': 'Esta opção não está disponível para este link.',
+  'troca-indisponivel': 'A forma de pagamento não pode mais ser trocada. Fale com a equipe TENKA.',
+  'pagamento-em-andamento': 'Já existe um pagamento no cartão em andamento. Aguarde a confirmação ou fale com a equipe TENKA.',
+  'troca-tente-novamente': 'Não foi possível conferir o pagamento no cartão agora. Tente de novo em instantes.',
 };
+
+/**
+ * Barra enquanto o Pix (Asaas) ou o checkout do cartão é gerado. O tempo real
+ * não é conhecido: avança rápido no começo e desacelera perto do fim, e some
+ * quando o pagamento fica pronto.
+ */
+function PreparingBar({ label, startedAt }: { label: string; startedAt: number | null }) {
+  // Mesmo início do clique em diante: a barra não volta a zero ao trocar de tela.
+  const [mounted] = useState(() => Date.now());
+  const started = startedAt ?? mounted;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = (now - started) / 1000;
+  const percent = Math.min(95, Math.round(100 * (1 - Math.exp(-seconds / 8))));
+  return <div role="status" aria-live="polite" style={{ display: 'grid', gap: 8, marginTop: 24 }}>
+    <span>{label}</span>
+    <div className="pay-progress" role="progressbar" aria-label={label}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <span style={{ width: `${percent}%` }} />
+    </div>
+    <small>{seconds > 30 ? 'Está demorando mais que o normal. Esta página atualiza sozinha.'
+      : 'Isso leva alguns segundos. Não feche esta página.'}</small>
+  </div>;
+}
 
 const date = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
 
@@ -123,17 +153,24 @@ export default function ClientLinkPaymentPage() {
   const [day, setDay] = useState(10);
   const [preview, setPreview] = useState<Installment[] | null>(null);
 
+  const [resetting, setResetting] = useState(false);
+  const [choosing, setChoosing] = useState<'pix' | 'card' | null>(null);
+  const [prepStart, setPrepStart] = useState<number | null>(null);
+
   const refresh = useCallback(async () => {
     try { setLink(await call<ClientLink>(encodeURIComponent(token))); setError(''); }
     catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível abrir o link.'); }
   }, [token]);
 
+  // Gerando o Pix ou o checkout: confere a cada 2 s para a barra terminar logo.
+  const preparing = !!link && link.status === 'open' && !link.schedule
+    && ((link.method === 'pix' && !link.pix) || (link.method === 'card' && !link.checkoutUrl && link.checkoutState !== 'uncertain'));
+  useEffect(() => { document.title = 'Pagamento — TENKA'; }, []);
   useEffect(() => {
-    document.title = 'Pagamento — TENKA';
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 8_000);
+    const timer = window.setInterval(() => void refresh(), preparing ? 2_000 : 8_000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, preparing]);
 
   // Prévia do calendário a cada mudança de parcelas ou dia (mesma regra do servidor).
   useEffect(() => {
@@ -143,14 +180,23 @@ export default function ClientLinkPaymentPage() {
   }, [splitOpen, count, day, token]);
 
   const choose = async (method: 'pix' | 'card', plan?: { installments: number; day: number }) => {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setChoosing(plan ? null : method);
+    if (!plan) setPrepStart(Date.now());
     try {
       const next = await call<ClientLink>(`${encodeURIComponent(token)}/choose`, { method: 'POST', body: JSON.stringify({
         method, ...plan, ...(email.trim() ? { email: email.trim() } : {}), ...(cpfCnpj.trim() ? { cpfCnpj: cpfCnpj.trim() } : {}) }) });
       setLink(next);
       if (method === 'card' && next.checkoutUrl) window.location.assign(next.checkoutUrl);
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível preparar o pagamento.'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setChoosing(null); }
+  };
+
+  /** Clicou em cartão sem querer: volta para escolher (só sem pagamento no cartão). */
+  const backToChoice = async () => {
+    setResetting(true); setError('');
+    try { setLink(await call<ClientLink>(`${encodeURIComponent(token)}/reset-method`, { method: 'POST' })); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível voltar.'); }
+    finally { setResetting(false); }
   };
 
   const next = link?.schedule?.find((s) => !s.paid);
@@ -189,6 +235,8 @@ export default function ClientLinkPaymentPage() {
 
         {link.status === 'paid' ? <p role="status">Recebemos a confirmação do pagamento. Obrigado!</p>
           : link.status === 'revoked' ? <p role="status">Este link não está mais disponível. Fale com a equipe TENKA.</p>
+            : choosing ? <PreparingBar startedAt={prepStart}
+              label={choosing === 'pix' ? 'Gerando seu Pix…' : 'Preparando o pagamento com cartão…'} />
             : !link.method ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
               {link.missing.length > 0 && <div style={{ display: 'grid', gap: 10 }}>
                 <p>Para concluir, complete seus dados. A equipe TENKA confere antes de atualizar seu cadastro.</p>
@@ -229,11 +277,17 @@ export default function ClientLinkPaymentPage() {
               : link.method === 'pix' && !link.schedule ? (link.pix ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
                 <p>Pague o total com Pix. A confirmação aparece aqui automaticamente.</p>
                 <PixActions pix={link.pix} />
-              </div> : <p role="status" style={{ marginTop: 24 }}>Gerando seu Pix. Esta página atualiza automaticamente.</p>)
+              </div> : <PreparingBar startedAt={prepStart} label="Gerando seu Pix…" />)
                 : link.method === 'card' ? (link.checkoutUrl
-                  ? <a className="tf-btn" style={{ marginTop: 24 }} href={link.checkoutUrl} rel="noreferrer">Continuar para o cartão</a>
-                  : <p role="status" style={{ marginTop: 24 }}>{link.checkoutState === 'uncertain'
-                    ? MESSAGES['checkout-incerto-revisao-necessaria'] : 'Preparando o pagamento com cartão…'}</p>) : null}
+                  ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24, alignItems: 'center' }}>
+                    <a className="tf-btn" href={link.checkoutUrl} rel="noreferrer">Continuar para o cartão</a>
+                    <button className="tf-btn" type="button" disabled={resetting} style={{ opacity: 0.8 }}
+                      onClick={() => void backToChoice()}>
+                      {resetting ? 'Voltando…' : 'Voltar e escolher outra forma (Pix)'}</button>
+                  </div>
+                  : link.checkoutState === 'uncertain'
+                    ? <p role="status" style={{ marginTop: 24 }}>{MESSAGES['checkout-incerto-revisao-necessaria']}</p>
+                    : <PreparingBar startedAt={prepStart} label="Preparando o pagamento com cartão…" />) : null}
       </>}
     </main>
   </div>;

@@ -24,7 +24,13 @@ export async function applyMpClientLinkPayment(payment: MpPayment): Promise<
     const found = await db.query<{ method: string | null; status: string; total_cents: number; mp_payment_id: string | null }>(
       'select method, status, total_cents, mp_payment_id from public.finance_client_links where id = $1 for update', [linkId]);
     const link = found.rows[0];
-    if (!link || link.method !== 'card') return { ignored: true, reason: 'link-nao-encontrado' };
+    if (!link) return { ignored: true, reason: 'link-nao-encontrado' };
+    // Cliente voltou do cartão para outra forma e ainda pagou pelo checkout antigo:
+    // o dinheiro entrou, então vai para revisão (nunca ignorado em silêncio, nunca baixa em dobro).
+    if (link.method !== 'card') {
+      if (status === 'approved') await logEvent(db, linkId, 'review', { reason: 'cartao-apos-troca', paymentId, amountCents });
+      return { ignored: true, reason: 'metodo-trocado' };
+    }
     if (link.mp_payment_id === paymentId && status === 'approved') return { ok: true, detail: 'pagamento-ja-confirmado' };
     if (link.mp_payment_id && link.mp_payment_id !== paymentId) {
       await logEvent(db, linkId, 'review', { reason: 'outro-pagamento-mp', paymentId });

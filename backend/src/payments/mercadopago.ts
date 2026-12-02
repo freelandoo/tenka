@@ -177,6 +177,19 @@ export function createPreference(payload: Record<string, unknown>, idempotencyKe
   );
 }
 
+/**
+ * Encerra um checkout: a preferência passa a vencer agora. Usado quando o
+ * cliente volta da tela do cartão para escolher outra forma de pagamento.
+ */
+export function expirePreference(id: string) {
+  const now = Date.now();
+  return call('PUT', `/checkout/preferences/${encodeURIComponent(id)}`, {
+    expires: true,
+    expiration_date_from: new Date(now - 60_000).toISOString(),
+    expiration_date_to: new Date(now).toISOString(),
+  });
+}
+
 export function getPayment(id: string) {
   return call<MpPayment>('GET', `/v1/payments/${encodeURIComponent(id)}`);
 }

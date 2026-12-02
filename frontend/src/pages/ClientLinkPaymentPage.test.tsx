@@ -58,4 +58,27 @@ describe('página do link de cobrança do cliente', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/finance/client-links/abc/service-pix'),
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ serviceId: 'd1' }) })));
   });
+
+  it('Pix sendo gerado: barra de progresso até o Pix ficar pronto', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ ...link, method: 'pix', checkoutState: 'creating', pix: null })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    const bar = await screen.findByRole('progressbar', { name: 'Gerando seu Pix…' });
+    expect(Number(bar.getAttribute('aria-valuenow'))).toBeLessThan(100);
+    expect(screen.getByText(/Não feche esta página/)).toBeInTheDocument();
+  });
+
+  it('cartão escolhido sem querer: volta para escolher Pix', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      new Response(JSON.stringify(String(url).endsWith('/reset-method') ? link
+        : { ...link, method: 'card', checkoutState: 'ready', checkoutUrl: 'https://mp.test/checkout/1' })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Continuar para o cartão' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Voltar e escolher outra forma/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/finance/client-links/abc/reset-method'),
+      expect.objectContaining({ method: 'POST' })));
+    expect(await screen.findByRole('button', { name: 'Pix à vista' })).toBeInTheDocument();
+  });
 });

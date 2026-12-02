@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getPool } from '../../db/pool';
-import { centsToReais, createPreference } from '../../payments/mercadopago';
+import { centsToReais, createPreference, expirePreference, findPaymentByExternalReference } from '../../payments/mercadopago';
 import { isPublicHttps, notificationUrl, SITE_URL } from '../../store/checkout';
 import { applyLinkContact, type contactInput } from '../clientContact';
 import { queueClientBillingBatchOperation } from '../queue';
@@ -20,7 +20,8 @@ const LINK_SELECT = `select l.*, c.name as client_name, c.cpf_cnpj,
 
 interface LinkRow {
   id: string; token: string; client_id: string; status: string; method: 'pix' | 'card' | null;
-  checkout_state: string; mp_checkout_url: string | null; total_cents: number;
+  checkout_state: string; mp_checkout_url: string | null; mp_preference_id: string | null;
+  mp_payment_id: string | null; total_cents: number;
   client_name: string; cpf_cnpj: string | null; client_email: string | null;
   pix_url: string | null; pix_payload: string | null;
   max_installments: number; installments: number | null; installment_day: number | null;
@@ -147,6 +148,52 @@ export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix
   return { linkId: link.id, createCheckout: true };
 }
 
+/**
+ * Chave de idempotência do checkout: nova a cada volta do cartão, senão o
+ * Mercado Pago devolveria a preferência já expirada.
+ */
+async function checkoutKey(linkId: string): Promise<string> {
+  const { rows } = await getPool().query<{ resets: number }>(
+    `select count(*)::int as resets from public.finance_client_link_events where link_id = $1 and kind = 'method_reset'`,
+    [linkId]);
+  const resets = rows[0]?.resets ?? 0;
+  return resets ? `client-link:${linkId}:r${resets}` : `client-link:${linkId}`;
+}
+
+/** Status do Mercado Pago que já são (ou podem virar) pagamento: não dá para trocar. */
+const MP_IN_FLIGHT = ['approved', 'authorized', 'in_process', 'pending', 'in_mediation'];
+
+/**
+ * Cliente clicou em cartão sem querer e quer voltar: libera a escolha de novo.
+ * Só no cartão e sem pagamento no Mercado Pago (nem em análise). O checkout
+ * antigo é expirado; se ainda assim chegar um pagamento por ele, vai para
+ * revisão (ver mpPayment.ts) e nada é baixado em dobro.
+ *
+ * Pix à vista já gerado no Asaas não volta: a cobrança segue valendo lá (mesma
+ * regra de revogar o link).
+ */
+export async function resetClientLinkMethod(db: Db, token: string,
+  mp: { findPayment: typeof findPaymentByExternalReference; expire: typeof expirePreference } =
+  { findPayment: findPaymentByExternalReference, expire: expirePreference }): Promise<void> {
+  const { rows } = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1 for update of l`, [token]);
+  const link = rows[0];
+  if (!link || link.status !== 'open') throw new ClientLinkError('link-indisponivel');
+  if (link.method !== 'card') throw new ClientLinkError('troca-indisponivel');
+  if (link.checkout_state === 'uncertain') throw new ClientLinkError('checkout-incerto-revisao-necessaria');
+  if (link.mp_payment_id) throw new ClientLinkError('pagamento-em-andamento');
+  const payment = await mp.findPayment(`finance-client-link:${link.id}`).catch(() => {
+    throw new ClientLinkError('troca-tente-novamente');
+  });
+  if (payment && MP_IN_FLIGHT.includes(String(payment.status ?? '').toLowerCase())) {
+    throw new ClientLinkError('pagamento-em-andamento');
+  }
+  // Melhor esforço: sem expirar, um pagamento tardio ainda cai em revisão.
+  if (link.mp_preference_id) await mp.expire(link.mp_preference_id).catch(() => undefined);
+  await db.query(`update public.finance_client_links set method = null, checkout_state = 'open',
+    mp_preference_id = null, mp_checkout_url = null, chosen_at = null where id = $1`, [link.id]);
+  await logEvent(db, link.id, 'method_reset', { from: 'card', preferenceId: link.mp_preference_id });
+}
+
 /** Checkout do Mercado Pago com todos os itens; o cliente escolhe as parcelas (juros por conta dele). */
 export async function createClientLinkCheckout(linkId: string): Promise<void> {
   const claimed = await getPool().query<LinkRow>(
@@ -171,7 +218,7 @@ export async function createClientLinkCheckout(linkId: string): Promise<void> {
         installments: 12,
       },
       statement_descriptor: 'TENKA',
-    }, `client-link:${linkId}`);
+    }, await checkoutKey(linkId));
     await getPool().query(`update public.finance_client_links set checkout_state = 'ready', mp_preference_id = $2,
       mp_checkout_url = $3 where id = $1`, [linkId, preference.id, preference.init_point ?? '']);
   } catch (error) {
