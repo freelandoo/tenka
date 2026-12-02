@@ -37,6 +37,18 @@ export interface CollectionEntry {
 
 const BUCKET_ORDER: Record<Bucket, number> = { atrasado: 0, hoje: 1, amanha: 2, semana: 3, mes: 4 };
 
+/**
+ * Etapa sem vencimento que está num link aberto: vence junto com o que tem data
+ * no mesmo link (a mensalidade do mês, por exemplo). Sem nenhuma data no link, hoje.
+ */
+const stageDue = `coalesce(pp.due_date, (select min(coalesce(pp2.due_date, sp2.due_date))
+    from public.finance_client_link_items i
+    join public.finance_client_links l on l.id = i.link_id and l.status = 'open'
+    join public.finance_client_link_items i2 on i2.link_id = l.id
+    left join public.project_payments pp2 on pp2.id = i2.project_payment_id
+    left join public.subscription_payments sp2 on sp2.id = i2.subscription_payment_id
+   where i.project_payment_id = pp.id), $1::date)`;
+
 /** Link aberto do cliente que inclui a cobrança (o link do mês, por exemplo). */
 const openLinkUrl = (column: 'project_payment_id' | 'subscription_payment_id', ref: string) =>
   `(select $2::text || '/pagar/' || l.token from public.finance_client_link_items i
@@ -55,23 +67,24 @@ const notInBatch = (column: 'project_payment_id' | 'subscription_payment_id', re
 export async function listCollections(db: Db, today: string): Promise<CollectionEntry[]> {
   const { rows } = await db.query<{ client_id: string; client_name: string; phone: string | null;
     kind: CollectionEntry['items'][number]['kind']; description: string; amount_cents: number; due_date: string;
-    period: string; url: string | null; requires_invoice: boolean; email: string; split_max: number | null }>(
+    period: string; url: string | null; requires_invoice: boolean; email: string; split_max: number | null;
+    project: string | null }>(
     `with items as (
        select b.client_id, 'batch' as kind, 'Cobrança consolidada' as description, b.amount_cents, b.due_date,
               to_char(b.due_date, 'YYYY-MM') as period,
               nullif(b.payment_url, '') as url, b.billing_type = 'CREDIT_CARD' as auto_card, false as in_link,
-              null::int as split_max
+              null::int as split_max, null::text as project
          from public.client_billing_batches b where b.status in ('queued','synced','overdue')
        union all
        select p.client_id, 'project', pp.name || ' · ' || p.name, pp.amount_cents,
-              -- Etapa sem vencimento que entrou num link montado pela equipe: vale como "hoje".
-              coalesce(pp.due_date, $1::date), to_char(coalesce(pp.due_date, $1::date), 'YYYY-MM'),
+              -- Etapa sem vencimento que entrou num link: vence com o resto do link (ver stageDue).
+              ${stageDue}, to_char(${stageDue}, 'YYYY-MM'),
               coalesce(${openLinkUrl('project_payment_id', 'pp.id')}, nullif(pp.payment_url, '')),
               pp.billing_type = 'CREDIT_CARD', ${IN_OPEN_CLIENT_LINK('project_payment_id', 'pp.id')},
               -- Em quantas vezes o cliente ainda pode parcelar no link (nunca parcela já escolhida).
               case when pp.installment_link_id is null then (select l.max_installments from public.finance_client_link_items i
                 join public.finance_client_links l on l.id = i.link_id and l.status = 'open' and l.method is null
-               where i.project_payment_id = pp.id order by l.created_at desc limit 1) end
+               where i.project_payment_id = pp.id order by l.created_at desc limit 1) end, p.name
          from public.project_payments pp join public.projects p on p.id = pp.project_id
         where pp.status in ('pending','overdue') and p.archived_at is null
           and (pp.due_date is not null or ${IN_OPEN_CLIENT_LINK('project_payment_id', 'pp.id')})
@@ -82,7 +95,7 @@ export async function listCollections(db: Db, today: string): Promise<Collection
               to_char(sp.competence, 'YYYY-MM'),
               coalesce(${openLinkUrl('subscription_payment_id', 'sp.id')}, nullif(sp.payment_url, '')),
               sp.billing_type = 'CREDIT_CARD' or sp.mp_preapproval_id is not null,
-              ${IN_OPEN_CLIENT_LINK('subscription_payment_id', 'sp.id')}, null::int
+              ${IN_OPEN_CLIENT_LINK('subscription_payment_id', 'sp.id')}, null::int, p.name
          from public.subscription_payments sp join public.projects p on p.id = sp.project_id
          left join public.client_services cs on cs.id = sp.client_service_id
          left join public.project_subscriptions ps on ps.id = sp.subscription_id
@@ -90,7 +103,7 @@ export async function listCollections(db: Db, today: string): Promise<Collection
           and ${notInBatch('subscription_payment_id', 'sp.id')}
      )
      select i.client_id, c.name as client_name, c.phone, c.email, c.requires_invoice, i.kind, i.description, i.amount_cents,
-            i.due_date::text as due_date, i.period, i.url, i.split_max
+            i.due_date::text as due_date, i.period, i.url, i.split_max, i.project
        from items i join public.clients c on c.id = i.client_id
       -- Próximos 7 dias ou o mês corrente inteiro, o que for mais longe: o mês
       -- aparece todo para planejar, ordenado do mais urgente ao menos.
@@ -113,10 +126,22 @@ export async function listCollections(db: Db, today: string): Promise<Collection
     `select client_id, due_date::text as due_date, stage, count(*)::int as total from public.billing_invoices
       where client_id = any($1::uuid[]) group by 1, 2, 3`, [clientIds]);
 
+  // Pagamentos já feitos que a equipe marcou para mostrar nos links abertos (ex.: sinal de entrada).
+  const paidShown = await db.query<{ url: string; project: string; label: string; amount_cents: number; paid_on: string | null }>(
+    `select $2::text || '/pagar/' || l.token as url, p.name as project, pp.name as label, pp.amount_cents,
+            coalesce(pp.payment_date, pp.paid_at::date)::text as paid_on
+       from public.finance_client_links l
+       join public.project_payments pp on pp.id = any(l.shown_paid_ids) and pp.status = 'paid'
+       join public.projects p on p.id = pp.project_id
+      where l.status = 'open' and l.client_id = any($1::uuid[]) order by paid_on nulls last`, [clientIds, SITE_URL]);
+  const paidBefore = paidShown.rows.map((r) => ({ url: r.url, project: r.project, label: r.label,
+    amountCents: Number(r.amount_cents), paidOn: r.paid_on }));
+
   const entries = [...byClient.values()].map((group): CollectionEntry => {
     const items = group.map((row) => ({ kind: row.kind, description: row.description,
       amountCents: Number(row.amount_cents), dueDate: row.due_date, period: row.period, url: row.url,
-      ...(row.split_max && row.split_max >= 2 ? { splitMax: Number(row.split_max) } : {}) }));
+      ...(row.split_max && row.split_max >= 2 ? { splitMax: Number(row.split_max) } : {}),
+      ...(row.project ? { project: row.project } : {}) }));
     const dueDate = items[0]!.dueDate;
     const days = daysUntil(dueDate, today);
     const stage = stageOf(days);
@@ -131,9 +156,9 @@ export async function listCollections(db: Db, today: string): Promise<Collection
       invoiceCount: invoices.rows.find((i) => i.client_id === clientId && i.due_date === dueDate && i.stage === stage)?.total ?? 0,
       totalCents: items.reduce((sum, item) => sum + item.amountCents, 0),
       items, months: groupByMonth(items), needsLink: items.some((item) => !item.url),
-      message: messageFor(group[0]!.client_name, items, today),
+      message: messageFor(group[0]!.client_name, items, today, paidBefore),
       email: group[0]!.email ?? '',
-      ...(() => { const mail = emailFor(group[0]!.client_name, items, today);
+      ...(() => { const mail = emailFor(group[0]!.client_name, items, today, paidBefore);
         return { emailSubject: mail.subject, emailBody: mail.body }; })(),
     };
   });

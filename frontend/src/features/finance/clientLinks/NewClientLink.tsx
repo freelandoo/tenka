@@ -29,15 +29,17 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
   const [excluded, setExcluded] = useState<finance.ClientLinkExcluded[]>([]);
   const [feeBps, setFeeBps] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [paid, setPaid] = useState<finance.ClientLinkPaid[]>([]);
+  const [shownPaid, setShownPaid] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [maxInstallments, setMaxInstallments] = useState(6);
 
   useEffect(() => { if (!fixedClient) fetchClients().then(setClients).catch(() => {}); }, [fixedClient]);
   useEffect(() => {
-    setSelected(new Set()); setCandidates(null); setExcluded([]);
+    setSelected(new Set()); setCandidates(null); setExcluded([]); setPaid([]); setShownPaid(new Set());
     if (!clientId) return;
-    finance.fetchClientLinkCandidates(clientId).then(({ items, excluded: out, cardFeeBps }) => {
-      setCandidates(items); setExcluded(out); setFeeBps(cardFeeBps);
+    finance.fetchClientLinkCandidates(clientId).then(({ items, excluded: out, paid: done, cardFeeBps }) => {
+      setCandidates(items); setExcluded(out); setFeeBps(cardFeeBps); setPaid(done ?? []);
       if (preselectUntil) {
         setSelected(new Set(items.filter((c) => c.dueDate && c.dueDate <= preselectUntil).map((c) => c.key)));
       }
@@ -62,16 +64,17 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
     && new Set(stageItems.map((c) => c.projectId)).size === 1;
   const perPart = Math.floor(stages / maxInstallments);
 
-  const toggle = (key: string) => setSelected((current) => {
+  const flip = (key: string) => (current: Set<string>) => {
     const next = new Set(current);
     if (next.has(key)) next.delete(key); else next.add(key);
     return next;
-  });
+  };
+  const toggle = (key: string) => setSelected(flip(key));
 
   const generate = async () => {
     setBusy(true);
     try {
-      const link = await finance.createClientLink(clientId, [...selected], maxInstallments);
+      const link = await finance.createClientLink(clientId, [...selected], maxInstallments, [...shownPaid]);
       onCreated(link.url);
     } catch (error) {
       toast('error', ERRORS[error instanceof Error ? error.message : ''] ?? 'Não foi possível gerar o link.');
@@ -108,6 +111,19 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
       </label>)}
     </fieldset>)}
 
+    {paid.length > 0 && <fieldset style={{ display: 'grid', gap: 6, border: 0, padding: 0 }}>
+      <legend style={{ fontWeight: 600, marginBottom: 4 }}>Já pago · mostrar ao cliente</legend>
+      <small style={{ color: 'var(--panel-text-dim)' }}>Ex.: o sinal de entrada. Aparece no link e na mensagem como
+        "já pago" e mostra quanto falta do projeto. Não entra no valor a pagar.</small>
+      {paid.map((item) => <label key={item.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+        <input type="checkbox" checked={shownPaid.has(item.key)} onChange={() => setShownPaid(flip(item.key))} style={{ marginTop: 3 }} />
+        <span style={{ flex: 1, display: 'grid', gap: 2 }}>
+          {item.projectName} · {item.description}
+          <small style={{ color: 'var(--panel-text-dim)' }}>Pago{item.paidOn ? ` em ${formatDate(item.paidOn)}` : ''}</small></span>
+        <strong style={{ whiteSpace: 'nowrap' }}>{formatCurrencyFromCents(item.amountCents)}</strong>
+      </label>)}
+    </fieldset>}
+
     {excluded.length > 0 && <div style={{ display: 'grid', gap: 4 }}>
       <strong style={{ fontSize: 13 }}>Não entram aqui ({excluded.length})</strong>
       <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
@@ -123,7 +139,7 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
         <option value={1}>Sem parcelamento</option>
         {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>Até {n}x</option>)}
       </select>
-      <small style={{ color: 'var(--panel-text-dim)' }}>Só vale quando todos os itens são etapas do mesmo projeto. O cliente escolhe as parcelas e o dia (5, 10, 15 ou 20).</small>
+      <small style={{ color: 'var(--panel-text-dim)' }}>Divide só as etapas de um mesmo projeto; a mensalidade vai junto em cada mês. O cliente escolhe as parcelas e o dia (5, 10, 15 ou 20).</small>
     </label>
 
     {total > 0 && <div style={{ display: 'grid', gap: 2 }}>

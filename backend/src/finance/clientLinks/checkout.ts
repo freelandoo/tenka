@@ -41,7 +41,12 @@ async function linkItems(db: Db, linkId: string) {
             p.name as project_name, p.description as project_description, to_char(sp.competence, 'YYYY-MM') as period,
             case when i.project_payment_id is not null then 'stage'
                  when sp.client_service_id is not null then 'service' else 'monthly' end as kind,
-            coalesce(pp.due_date, sp.due_date)::text as due_date, nullif(pp.payment_url, '') as payment_url,
+            -- Etapa sem vencimento vence com o que tem data no mesmo link (a mensalidade do mês).
+            coalesce(pp.due_date, sp.due_date, (select min(coalesce(pp2.due_date, sp2.due_date))
+              from public.finance_client_link_items i2
+              left join public.project_payments pp2 on pp2.id = i2.project_payment_id
+              left join public.subscription_payments sp2 on sp2.id = i2.subscription_payment_id
+             where i2.link_id = i.link_id))::text as due_date, nullif(pp.payment_url, '') as payment_url,
             nullif(pp.pix_payload, '') as pix_payload,
             -- Mensalidade em acompanhamento: no cartão vira cobrança automática (ver moveMonthlyToCardRecurrence).
             coalesce(sp.client_service_id is null and ps.tracking_only and ps.status = 'active' and ps.frequency = 'monthly',
@@ -59,6 +64,17 @@ async function linkItems(db: Db, linkId: string) {
        left join public.project_subscriptions ps on ps.id = sp.subscription_id
       where i.link_id = $1 order by coalesce(pp.due_date, sp.due_date) nulls first, i.description`, [linkId, PAID_SUBSCRIPTION]);
   return rows;
+}
+
+/** Pagamentos já feitos que a equipe marcou para mostrar no link. */
+export async function shownPaid(db: Db, linkId: string) {
+  const { rows } = await db.query<{ project_name: string; name: string; amount_cents: number; paid_on: string | null }>(
+    `select p.name as project_name, pp.name, pp.amount_cents, coalesce(pp.payment_date, pp.paid_at::date)::text as paid_on
+       from public.finance_client_links l
+       join public.project_payments pp on pp.id = any(l.shown_paid_ids) and pp.status = 'paid'
+       join public.projects p on p.id = pp.project_id
+      where l.id = $1 order by paid_on nulls last`, [linkId]);
+  return rows.map((r) => ({ project: r.project_name, label: r.name, amountCents: Number(r.amount_cents), paidOn: r.paid_on }));
 }
 
 /** Parcelas do Pix parcelado escolhido neste link que ainda não entraram nele. */
@@ -121,6 +137,8 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
       pixFrom: i.due_date ? new Date(Date.parse(i.due_date) - ISSUE_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10) : null,
     })) : null,
     plan: fresh.installments ? { installments: fresh.installments, day: fresh.installment_day } : null,
+    /** Já pagos que a equipe escolheu mostrar (ex.: sinal de entrada). Só exibição. */
+    paidBefore: await shownPaid(db, fresh.id),
     /** Cartão: a mensalidade no cartão automático (passo 2), com o link para ativar. */
     cardRecurring: fresh.method === 'card' ? await cardRecurrence(db, fresh.id) : null,
     /** Pix parcelado escolhido aqui: as próximas parcelas (cada uma entra no link do mês com a mensalidade). */

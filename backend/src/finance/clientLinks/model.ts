@@ -19,6 +19,8 @@ export const createLinkBody = z.object({
   items: z.array(itemKey).min(1).max(30),
   /** Máximo de parcelas no Pix que o cliente pode escolher (1 = sem parcelamento). */
   maxInstallments: z.number().int().min(1).max(12).default(6),
+  /** Etapas já pagas (ex.: sinal de entrada) para mostrar ao cliente. Só exibição. */
+  paidItems: z.array(z.string().regex(/^pp:[0-9a-f-]{36}$/)).max(30).default([]),
 });
 
 export interface Candidate {

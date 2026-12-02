@@ -39,6 +39,16 @@ describe('régua de cobrança', () => {
     expect(mail.body.endsWith('Atenciosamente,\nEquipe Tenka')).toBe(true);
   });
 
+  it('já pago marcado no link: valor do projeto, entrada paga e quanto falta', () => {
+    const url = 'https://tenka.test/pagar/abc';
+    const text = messageFor('Rodrigo Machado', [
+      { description: 'Restante · MFE Refrigeração', amountCents: 34000, dueDate: '2026-12-02', period: '2026-12', url, kind: 'project', project: 'MFE Refrigeração' },
+      { description: 'Hospedagem · MFE Refrigeração', amountCents: 6000, dueDate: '2026-12-10', period: '2026-12', url, kind: 'monthly', project: 'MFE Refrigeração' },
+    ], '2026-12-02', [{ url, project: 'MFE Refrigeração', label: 'Entrada', amountCents: 6000, paidOn: '2026-11-23' }]);
+    expect(text).toContain(['*MFE Refrigeração* — valor do projeto: R$ 400,00', '✓ Entrada já paga em 23/11: R$ 60,00',
+      'Falta do projeto: R$ 340,00', 'Total desta cobrança: R$ 400,00'].join('\n'));
+  });
+
   it('link com etapa parcelável: a mensagem já traz o projeto em 6x + mensalidade por mês e o depois', () => {
     const url = 'https://tenka.test/pagar/abc';
     const text = messageFor('Rodrigo Machado', [
@@ -211,6 +221,9 @@ describe('Atendimento → Cobranças', () => {
     expect(entry.message).toContain(`Para pagar, é só abrir o link: https://`);
     expect(entry.message).toContain(`/pagar/${link.token}`);
     expect(entry.message.split('/pagar/')).toHaveLength(2);
+    // Etapa sem vencimento vence com a primeira data do link (não "hoje").
+    const firstDue = new Date(Date.parse(today) + 2 * 86_400_000).toISOString().slice(0, 10);
+    expect(entry.items.find((i: { description: string }) => i.description.startsWith('Ajuste')).dueDate).toBe(firstDue);
     // Etapas que ainda podem ser parceladas no link: a mensagem já traz a conta.
     expect(entry.message).toContain('Se preferir, o projeto (R$ 750,00) pode ser dividido em até 6x de R$ 125,00.');
   });

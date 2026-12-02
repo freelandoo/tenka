@@ -15,6 +15,26 @@ export interface CollectionItem {
   /** Etapa que o cliente ainda pode parcelar no link (até quantas vezes). */
   splitMax?: number;
   kind?: string;
+  /** Projeto da cobrança (etapas e mensalidades). */
+  project?: string;
+}
+
+/** Pagamento já feito que a equipe marcou no link para mostrar (ex.: sinal de entrada). */
+export interface PaidBefore { url: string; project: string; label: string; amountCents: number; paidOn: string | null }
+
+/**
+ * Projeto com algo já pago marcado no link: o valor total, o que já foi pago e
+ * o que falta (as etapas desta cobrança), para o cliente entender a conta.
+ */
+function paidLines(items: CollectionItem[], paid: PaidBefore[]): string[] {
+  return [...new Set(paid.map((p) => p.project))].flatMap((project) => {
+    const done = paid.filter((p) => p.project === project);
+    const open = items.filter((i) => i.kind === 'project' && i.project === project).reduce((sum, i) => sum + i.amountCents, 0);
+    const paidCents = done.reduce((sum, p) => sum + p.amountCents, 0);
+    return [`*${project}* — valor do projeto: ${money(paidCents + open)}`,
+      ...done.map((p) => `✓ ${p.label} já paga${p.paidOn ? ` em ${dayMonth(p.paidOn)}` : ''}: ${money(p.amountCents)}`),
+      ...(open ? [`Falta do projeto: ${money(open)}`] : [])];
+  });
 }
 
 /** Cobranças do mesmo mês e vencimento, para o cliente entender do que é cada uma. */
@@ -100,7 +120,7 @@ export function splitLines(items: CollectionItem[]): string[] {
   `Depois das ${times} parcelas, fica só a mensalidade: ${money(monthly)} por mês.`];
 }
 
-export function messageFor(clientName: string, items: CollectionItem[], today: string): string {
+export function messageFor(clientName: string, items: CollectionItem[], today: string, paidBefore: PaidBefore[] = []): string {
   const months = groupByMonth(items);
   const days = daysUntil(months[0]!.dueDate, today);
   const name = clientName.trim().split(/\s+/)[0] ?? '';
@@ -116,11 +136,14 @@ export function messageFor(clientName: string, items: CollectionItem[], today: s
       + (urls.length > 1 && item.url ? `\n  ${item.url}` : '')),
   ].join('\n'));
   const total = items.reduce((sum, item) => sum + item.amountCents, 0);
+  // Já pago marcado no link: só quando a mensagem leva um link só (o desse pagamento).
+  const paid = urls.length === 1 ? paidBefore.filter((p) => p.url === urls[0]) : [];
   return [
     `Olá, ${name}! Tudo bem?`,
     header,
     ...blocks,
-    ...(items.length > 1 ? [`Total: ${money(total)}`] : []),
+    ...paidLines(items, paid),
+    ...(items.length > 1 || paid.length ? [`${paid.length ? 'Total desta cobrança' : 'Total'}: ${money(total)}`] : []),
     ...(urls.length === 1 ? payLines(urls[0]!, items) : []),
     ...(days < 0 ? ['Se já pagou, pode desconsiderar esta mensagem.'] : []),
   ].join('\n');
@@ -130,14 +153,15 @@ export function messageFor(clientName: string, items: CollectionItem[], today: s
  * E-mail semi-automático: assunto e corpo para copiar no seu e-mail. Mesmo
  * conteúdo da mensagem do WhatsApp, sem a marcação de negrito.
  */
-export function emailFor(clientName: string, items: CollectionItem[], today: string): { subject: string; body: string } {
+export function emailFor(clientName: string, items: CollectionItem[], today: string,
+  paidBefore: PaidBefore[] = []): { subject: string; body: string } {
   const months = groupByMonth(items);
   const total = items.reduce((sum, item) => sum + item.amountCents, 0);
   const days = daysUntil(months[0]!.dueDate, today);
   const what = days < 0 ? 'Pagamento em atraso' : 'Lembrete de pagamento';
   return {
     subject: `${what} · ${months.map((m) => m.label).join(', ')} · ${money(total)}`,
-    body: `${messageFor(clientName, items, today).replace(/\*/g, '')}\n\nAtenciosamente,\nEquipe Tenka`,
+    body: `${messageFor(clientName, items, today, paidBefore).replace(/\*/g, '')}\n\nAtenciosamente,\nEquipe Tenka`,
   };
 }
 

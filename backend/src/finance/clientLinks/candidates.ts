@@ -76,6 +76,22 @@ export async function listCandidates(db: Db, clientId: string, opts: { regroup?:
   ];
 }
 
+/**
+ * Etapas já pagas do cliente, para a equipe mostrar no link ("você já pagou a
+ * entrada"). Só exibição: não entram no total nem na baixa.
+ */
+export async function listPaid(db: Db, clientId: string) {
+  const { rows } = await db.query<{ id: string; project_id: string; project_name: string; name: string;
+    amount_cents: number; paid_on: string | null }>(
+    `select pp.id, pp.project_id, p.name as project_name, pp.name, pp.amount_cents,
+            coalesce(pp.payment_date, pp.paid_at::date)::text as paid_on
+       from public.project_payments pp join public.projects p on p.id = pp.project_id
+      where p.client_id = $1 and p.archived_at is null and pp.status = 'paid' and pp.amount_cents > 0
+      order by coalesce(pp.payment_date, pp.paid_at::date) desc nulls last limit 30`, [clientId]);
+  return rows.map((r) => ({ key: `pp:${r.id}`, projectId: r.project_id, projectName: r.project_name,
+    description: r.name, amountCents: Number(r.amount_cents), paidOn: r.paid_on }));
+}
+
 const inOpenLink = (column: string, ref: string) => `exists (select 1 from public.finance_client_link_items i
   join public.finance_client_links l on l.id = i.link_id where i.${column} = ${ref} and l.status = 'open')`;
 

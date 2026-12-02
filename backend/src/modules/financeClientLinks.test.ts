@@ -344,6 +344,25 @@ describe('link de cobrança do cliente', () => {
     expect(reviews.rows[0]!.total).toBe(2);
   });
 
+  it('já pago marcado pela equipe aparece no link só para mostrar (fora do total)', async () => {
+    const paid = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,payment_date,sync_status)
+       values ($1,'Entrada',6000,'paid',0,'2026-11-23','local') returning id`, [projectId]);
+    const candidates = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json();
+    expect(candidates.paid).toEqual([expect.objectContaining({ key: `pp:${paid.rows[0]!.id}`, description: 'Entrada',
+      amountCents: 6000, paidOn: '2026-11-23' })]);
+    const created = await app.inject({ method: 'POST', url: '/admin/finance/client-links',
+      payload: { clientId, items: [`pp:${stageId}`], paidItems: [`pp:${paid.rows[0]!.id}`] } });
+    expect(created.statusCode, created.body).toBe(201);
+    const page = (await app.inject({ url: `/finance/client-links/${tokenOf(created.json().url)}` })).json();
+    expect(page.totalCents).toBe(27000);
+    expect(page.paidBefore).toEqual([{ project: 'Site', label: 'Entrada', amountCents: 6000, paidOn: '2026-11-23' }]);
+    // Etapa ainda em aberto não pode ser marcada como "já pago".
+    const wrong = await app.inject({ method: 'POST', url: '/admin/finance/client-links',
+      payload: { clientId, items: [`pp:${paid.rows[0]!.id}`], paidItems: [`pp:${stageId}`] } });
+    expect(wrong.statusCode).toBe(409);
+  });
+
   it('mudar o valor da mensalidade reflete no mês em aberto e nos links ainda sem escolha (nunca no que já foi escolhido)', async () => {
     const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
       .map((c: { key: string }) => c.key);

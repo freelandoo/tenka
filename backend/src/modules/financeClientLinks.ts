@@ -9,7 +9,7 @@ import {
   chooseClientLinkMethod, resetClientLinkMethod, ClientLinkError, createClientLink, createClientLinkCheckout, createLinkBody,
   enableServicePixEachDue, startMonthlyRecurrence,
   INSTALLMENT_DAYS, planSchedule, todayInSaoPaulo,
-  listCandidates, listExcluded, publicClientLink, refreshClientLink, revokeClientLink,
+  listCandidates, listExcluded, listPaid, publicClientLink, refreshClientLink, revokeClientLink,
 } from '../finance/clientLinks';
 import { financeWorker } from '../finance/worker';
 import { mpConfig } from '../payments/mercadopago';
@@ -29,8 +29,9 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
   app.get('/admin/finance/client-links/candidates', adminOnly, async (req, reply) => {
     const clientId = uuid.safeParse((req.query as { clientId?: string }).clientId);
     if (!clientId.success) return reply.code(400).send({ error: 'dados-invalidos' });
-    const [items, excluded] = await Promise.all([listCandidates(getPool(), clientId.data, { regroup: true }), listExcluded(getPool(), clientId.data)]);
-    return { items, excluded, cardFeeBps: await readCardFeeBps() };
+    const [items, excluded, paid] = await Promise.all([listCandidates(getPool(), clientId.data, { regroup: true }),
+      listExcluded(getPool(), clientId.data), listPaid(getPool(), clientId.data)]);
+    return { items, excluded, paid, cardFeeBps: await readCardFeeBps() };
   });
 
   app.post('/admin/finance/client-links', adminOnly, async (req, reply) => {
@@ -38,7 +39,7 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
     if (!body.success) return reply.code(400).send({ error: 'dados-invalidos' });
     try {
       const link = await withActor(req.userId!, (db) => createClientLink(db, body.data.clientId, body.data.items,
-        req.userId ?? null, body.data.maxInstallments, { regroup: true }));
+        req.userId ?? null, body.data.maxInstallments, { regroup: true, paidKeys: body.data.paidItems }));
       return reply.code(201).send({ id: link.id, url: `${SITE_URL}/pagar/${link.token}` });
     } catch (error) { return fail(reply, error); }
   });

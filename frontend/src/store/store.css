@@ -319,3 +319,9 @@
 .pay-plan__after { background: color-mix(in srgb, var(--tf-acc) 10%, transparent); }
 /* Quantas vezes: a escolhida fica cheia; as outras, só contorno (texto legível). */
 .pay-count[aria-pressed='false'] { background: transparent; color: var(--tf-acc); border: 1px solid var(--tf-acc); box-shadow: none; }
+
+/* Já pago (ex.: sinal de entrada): só para mostrar, fora do total a pagar. */
+.pay-items__paid { opacity: 0.75; }
+.pay-items__paid strong { text-decoration: line-through; font-weight: 500; }
+.pay-items__summary { font-size: 14px; }
+.pay-items__summary small { display: block; opacity: 0.75; }

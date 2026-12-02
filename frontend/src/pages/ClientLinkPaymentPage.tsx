@@ -38,6 +38,8 @@ interface ClientLink {
   schedule?: Array<{ description: string; dueDate: string | null; amountCents: number; paid: boolean;
     pix: Pix | null; pixFrom: string | null }> | null;
   plan?: { installments: number; day: number } | null;
+  /** Já pagos que a equipe marcou para mostrar (ex.: sinal de entrada). */
+  paidBefore?: Array<{ project: string; label: string; amountCents: number; paidOn: string | null }>;
   /** Cartão: a mensalidade no cartão automático (passo 2), com o link para ativar. */
   cardRecurring?: Array<{ url: string; description: string; amountCents: number; firstDue: string; chosen: boolean }> | null;
   /** Pix parcelado escolhido: as próximas parcelas (cada uma vai na cobrança do mês, com a mensalidade). */
@@ -204,9 +206,17 @@ function Now({ lines }: { lines: Line[] }) {
 function ItemList({ link }: { link: ClientLink }) {
   const groups = new Map<string, ClientLink['items']>();
   for (const item of link.items) groups.set(item.project ?? '', [...(groups.get(item.project ?? '') ?? []), item]);
+  // Projeto com algo já pago marcado: valor do projeto, já pago e o que falta (etapas deste link).
+  const paidGroups = [...new Set((link.paidBefore ?? []).map((p) => p.project))].map((project) => ({ project,
+    paidCents: sum((link.paidBefore ?? []).filter((p) => p.project === project).map((p) => p.amountCents)),
+    openCents: sum(link.items.filter((i) => i.project === project && i.kind === 'stage').map((i) => i.amountCents)) }));
   return <div className="lj-order__charges pay-items">
     {[...groups].map(([project, items]) => <div key={project} className="pay-items__group">
       {project && <span className="pay-items__project">{project}</span>}
+      {(link.paidBefore ?? []).filter((p) => p.project === project).map((p) => <div key={p.label} className="pay-items__row pay-items__paid">
+        <span>✓ {p.label}<small>Já pago{p.paidOn ? ` em ${date(p.paidOn)}` : ''}</small></span>
+        <strong>{money(p.amountCents)}</strong>
+      </div>)}
       {items.map((item) => <div key={item.description} className="pay-items__row">
         <span>
           {item.label ?? item.description}{item.paid ? ' · pago' : ''}
@@ -219,7 +229,11 @@ function ItemList({ link }: { link: ClientLink }) {
         <strong>{money(item.amountCents)}</strong>
       </div>)}
     </div>)}
-    <div className="pay-items__row pay-items__total"><strong>Total</strong><strong>{money(link.totalCents)}</strong></div>
+    {paidGroups.map(({ project, paidCents, openCents }) => <div key={project} className="pay-items__row pay-items__summary">
+      <span>{project}: valor do projeto {money(paidCents + openCents)}<small>Já pago {money(paidCents)} · falta {money(openCents)}</small></span>
+    </div>)}
+    <div className="pay-items__row pay-items__total"><strong>{paidGroups.length ? 'Total a pagar agora' : 'Total'}</strong>
+      <strong>{money(link.totalCents)}</strong></div>
   </div>;
 }
 

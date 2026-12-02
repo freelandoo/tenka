@@ -697,15 +697,18 @@ export interface ClientLinkSummary {
 }
 
 /** Cobrança em aberto que não pode entrar num link novo, com o motivo. */
+/** Etapa já paga que a equipe pode mostrar no link (ex.: sinal de entrada). Só exibição. */
+export interface ClientLinkPaid { key: string; projectId: string; projectName: string; description: string;
+  amountCents: number; paidOn: string | null }
 export interface ClientLinkExcluded { projectName: string; description: string; amountCents: number; dueDate: string | null; reason: string }
 
 export const fetchClientLinkCandidates = (clientId: string) =>
-  apiRequest<{ items: ClientLinkCandidate[]; excluded: ClientLinkExcluded[]; cardFeeBps: number }>(
+  apiRequest<{ items: ClientLinkCandidate[]; excluded: ClientLinkExcluded[]; paid?: ClientLinkPaid[]; cardFeeBps: number }>(
     '/admin/finance/client-links/candidates', { query: { clientId } });
 export const fetchClientLinks = () =>
   apiRequest<{ links: ClientLinkSummary[] }>('/admin/finance/client-links').then((d) => d.links);
-export const createClientLink = (clientId: string, items: string[], maxInstallments: number) =>
+export const createClientLink = (clientId: string, items: string[], maxInstallments: number, paidItems: string[] = []) =>
   apiRequest<{ id: string; url: string }>('/admin/finance/client-links', { method: 'POST',
-    body: { clientId, items, maxInstallments } });
+    body: { clientId, items, maxInstallments, paidItems } });
 export const revokeClientLink = (id: string) =>
   apiRequest(`/admin/finance/client-links/${id}/revoke`, { method: 'POST' });

@@ -1,4 +1,4 @@
-import { listCandidates } from './candidates';
+import { listCandidates, listPaid } from './candidates';
 import { ClientLinkError, type Db, PAID_SUBSCRIPTION } from './model';
 
 export async function logEvent(db: Db, linkId: string, kind: string, detail: Record<string, unknown> = {}) {
@@ -55,7 +55,7 @@ async function revokeRegroupedLinks(db: Db, clientId: string, keys: string[], us
  * disponível agora (nenhum provedor cobrando, fora de outro link aberto).
  */
 export async function createClientLink(db: Db, clientId: string, keys: string[], userId: string | null, maxInstallments = 6,
-  opts: { regroup?: boolean } = {}) {
+  opts: { regroup?: boolean; paidKeys?: string[] } = {}) {
   // Serializa a criação por cliente: duas abas não colocam o mesmo item em dois links.
   const client = await db.query('select id from public.clients where id = $1 and archived_at is null for update', [clientId]);
   if (!client.rows[0]) throw new ClientLinkError('cliente-inexistente');
@@ -66,10 +66,14 @@ export async function createClientLink(db: Db, clientId: string, keys: string[],
   if (chosen.some((c) => c!.planInstallments)) maxInstallments = 1;
   const regrouped = await revokeRegroupedLinks(db, clientId, chosen.map((c) => c!.key), userId);
   const total = chosen.reduce((sum, c) => sum + c!.amountCents, 0);
+  // Já pagos para mostrar: só os do próprio cliente.
+  const paidAvailable = new Set((await listPaid(db, clientId)).map((p) => p.key));
+  const paidKeys = [...new Set(opts.paidKeys ?? [])];
+  if (paidKeys.some((key) => !paidAvailable.has(key))) throw new ClientLinkError('itens-indisponiveis');
   const { rows } = await db.query<{ id: string; token: string }>(
-    `insert into public.finance_client_links (client_id, total_cents, created_by, max_installments)
-     values ($1, $2, $3, $4) returning id, token`,
-    [clientId, total, userId, maxInstallments]);
+    `insert into public.finance_client_links (client_id, total_cents, created_by, max_installments, shown_paid_ids)
+     values ($1, $2, $3, $4, $5::uuid[]) returning id, token`,
+    [clientId, total, userId, maxInstallments, paidKeys.map((key) => key.slice(3))]);
   const link = rows[0]!;
   for (const item of chosen) {
     const c = item!;

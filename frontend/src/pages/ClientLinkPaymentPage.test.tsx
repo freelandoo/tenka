@@ -107,6 +107,21 @@ describe('página do link de cobrança do cliente', () => {
       'A partir de março/2027Só HospedagemR$ 60/mês']);
   });
 
+  it('já pago marcado pela equipe: aparece no projeto, com valor do projeto e quanto falta', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ...link, totalCents: 40000,
+      items: [{ description: 'MFE · Restante', label: 'Restante', project: 'MFE', kind: 'stage', dueDate: '2026-12-10',
+        period: null, amountCents: 34000, paid: false },
+      { description: 'MFE · Hospedagem 12/2026', label: 'Hospedagem 12/2026', project: 'MFE', kind: 'monthly',
+        dueDate: '2026-12-10', period: '2026-12', amountCents: 6000, paid: false }],
+      paidBefore: [{ project: 'MFE', label: 'Entrada', amountCents: 6000, paidOn: '2026-11-23' }] })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText(/✓ Entrada/)).toBeInTheDocument();
+    expect(screen.getByText('Já pago em 23/11/2026')).toBeInTheDocument();
+    expect(screen.getByText(/MFE: valor do projeto R\$ 400/)).toHaveTextContent('Já pago R$ 60 · falta R$ 340');
+    expect(screen.getByText('Total a pagar agora').parentElement).toHaveTextContent('R$ 400');
+  });
+
   it('cartão escolhido: passo 1 pagar o projeto e passo 2 ativar a hospedagem no cartão automático', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
       ...link, method: 'card', checkoutState: 'ready', checkoutUrl: 'https://mp.test/checkout/1', totalCents: 35782,

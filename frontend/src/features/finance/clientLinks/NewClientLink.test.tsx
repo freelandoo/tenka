@@ -11,7 +11,8 @@ vi.mock('../financeService', () => ({
     { key: 'pp:3', projectId: 'p', projectName: 'Site', kind: 'stage', description: 'Parcela 4/6',
       amountCents: 5666, dueDate: '2027-03-10', toCreate: false, planInstallments: 6 },
   ], excluded: [{ projectName: 'Site', description: 'Etapa 3', amountCents: 9000, dueDate: '2026-12-10',
-    reason: 'Já está em outro link aberto (revogue em Financeiro para reagrupar)' }] }),
+    reason: 'Já está em outro link aberto (revogue em Financeiro para reagrupar)' }],
+    paid: [{ key: 'pp:9', projectId: 'p', projectName: 'Site', description: 'Entrada', amountCents: 6000, paidOn: '2026-11-23' }] }),
   createClientLink: vi.fn(),
 }));
 vi.mock('../../clients/clientsService', () => ({ fetchClients: vi.fn().mockResolvedValue([]) }));
@@ -32,6 +33,8 @@ describe('montar cobrança com cliente fixo (Cobranças)', () => {
     expect(screen.getByText(/está no link de 01\/12\/2026, que será substituído/)).toBeInTheDocument();
     expect(screen.getByText(/Pix parcelado em 6x, escolhido pelo cliente/)).toBeInTheDocument();
     expect(screen.getByText(/Não entram aqui/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Site · Entrada/ })).not.toBeChecked();
+    expect(screen.getByText(/Pago em 23\/11\/2026/)).toBeInTheDocument();
     expect(screen.getByText(/Etapa 3/).closest('li')).toHaveTextContent(/outro link aberto/);
     // Prévia do cliente: Pix à vista R$ 1.500,00; cartão com 4,98% na etapa = R$ 1.578,62.
     expect(screen.getByText(/Pix à vista/)).toHaveTextContent(/1\.500,00/);
