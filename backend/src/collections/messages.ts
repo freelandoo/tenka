@@ -12,6 +12,9 @@ export interface CollectionItem {
   /** Mês a que a cobrança se refere (AAAA-MM): competência da mensalidade ou mês do vencimento. */
   period: string;
   url: string | null;
+  /** Etapa que o cliente ainda pode parcelar no link (até quantas vezes). */
+  splitMax?: number;
+  kind?: string;
 }
 
 /** Cobranças do mesmo mês e vencimento, para o cliente entender do que é cada uma. */
@@ -71,10 +74,30 @@ export function groupByMonth(items: CollectionItem[]): CollectionMonth[] {
  * Fim da mensagem. Link do cliente (/pagar/): a página mostra cada cobrança e
  * as formas de pagamento já calculadas, então a mensagem só convida a abrir.
  */
-function payLines(url: string): string[] {
+function payLines(url: string, items: CollectionItem[]): string[] {
   if (!url.includes('/pagar/')) return [`Para pagar: ${url}`];
-  return [`Para pagar, é só abrir o link: ${url}`,
-    'Lá você vê cada cobrança com o valor e escolhe como prefere pagar: Pix ou cartão de crédito (em até 6x).'];
+  const split = splitLines(items);
+  return [...split, `Para pagar, é só abrir o link: ${url}`,
+    `Lá você vê cada cobrança com o valor e escolhe como prefere pagar: ${split.length
+      ? 'Pix à vista, Pix parcelado ou cartão de crédito (em até 6x)' : 'Pix ou cartão de crédito (em até 6x)'}.`];
+}
+
+/**
+ * A oferta do parcelamento, com a conta feita: o projeto dividido no máximo de
+ * vezes + a mensalidade = quanto fica por mês, e depois só a mensalidade.
+ * Mesma divisão da página (o centavo que sobra vai na 1ª parcela).
+ */
+export function splitLines(items: CollectionItem[]): string[] {
+  const stages = items.filter((i) => i.splitMax);
+  if (!stages.length) return [];
+  const times = Math.min(...stages.map((i) => i.splitMax!), 6);
+  const stageCents = stages.reduce((sum, i) => sum + i.amountCents, 0);
+  const part = Math.floor(stageCents / times);
+  const monthly = items.filter((i) => i.kind === 'monthly').reduce((sum, i) => sum + i.amountCents, 0);
+  if (!monthly) return [`Se preferir, o projeto (${money(stageCents)}) pode ser dividido em até ${times}x de ${money(part)}.`];
+  return [`Se preferir parcelar: o projeto (${money(stageCents)}) em ${times}x de ${money(part)} + a mensalidade de ${money(monthly)}`
+    + ` = ${money(part + monthly)} por mês.`,
+  `Depois das ${times} parcelas, fica só a mensalidade: ${money(monthly)} por mês.`];
 }
 
 export function messageFor(clientName: string, items: CollectionItem[], today: string): string {
@@ -98,7 +121,7 @@ export function messageFor(clientName: string, items: CollectionItem[], today: s
     header,
     ...blocks,
     ...(items.length > 1 ? [`Total: ${money(total)}`] : []),
-    ...(urls.length === 1 ? payLines(urls[0]!) : []),
+    ...(urls.length === 1 ? payLines(urls[0]!, items) : []),
     ...(days < 0 ? ['Se já pagou, pode desconsiderar esta mensagem.'] : []),
   ].join('\n');
 }

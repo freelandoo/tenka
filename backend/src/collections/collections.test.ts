@@ -39,6 +39,18 @@ describe('régua de cobrança', () => {
     expect(mail.body.endsWith('Atenciosamente,\nEquipe Tenka')).toBe(true);
   });
 
+  it('link com etapa parcelável: a mensagem já traz o projeto em 6x + mensalidade por mês e o depois', () => {
+    const url = 'https://tenka.test/pagar/abc';
+    const text = messageFor('Rodrigo Machado', [
+      { description: 'Restante · MFE Refrigeração', amountCents: 34000, dueDate: '2026-12-02', period: '2026-12', url, splitMax: 6, kind: 'project' },
+      { description: 'Hospedagem · MFE Refrigeração', amountCents: 6000, dueDate: '2026-12-10', period: '2026-12', url, kind: 'monthly' },
+    ], '2026-12-02');
+    expect(text).toContain('Total: R$ 400,00');
+    expect(text).toContain('Se preferir parcelar: o projeto (R$ 340,00) em 6x de R$ 56,66 + a mensalidade de R$ 60,00 = R$ 116,66 por mês.');
+    expect(text).toContain('Depois das 6 parcelas, fica só a mensalidade: R$ 60,00 por mês.');
+    expect(text).toContain('Pix à vista, Pix parcelado ou cartão de crédito (em até 6x)');
+  });
+
   it('texto fixo por etapa, agrupado por mês, com um link só no fim quando todos usam o mesmo', () => {
     const items = [
       { description: 'Mensalidade · Site', amountCents: 10000, dueDate: '2026-12-01', period: '2026-12', url: 'https://t/pagar/a' },
@@ -199,6 +211,8 @@ describe('Atendimento → Cobranças', () => {
     expect(entry.message).toContain(`Para pagar, é só abrir o link: https://`);
     expect(entry.message).toContain(`/pagar/${link.token}`);
     expect(entry.message.split('/pagar/')).toHaveLength(2);
+    // Etapas que ainda podem ser parceladas no link: a mensagem já traz a conta.
+    expect(entry.message).toContain('Se preferir, o projeto (R$ 750,00) pode ser dividido em até 6x de R$ 125,00.');
   });
 
   it('histórico do cliente: cobranças por vencimento, canal, ordem e pagamento', async () => {
