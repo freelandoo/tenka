@@ -16,10 +16,12 @@ export interface Participant {
   /** Equipe: nome do usuário, se houver, e se foi marcado à mão. */
   teamName: string | null;
   teamSource: 'manual' | 'automatico' | null;
+  /** Cliente: representante cadastrado (id para remover), se for. */
+  representative: { id: string; role: string } | null;
 }
 
 export interface ConversationDetails {
-  project: { id: string; name: string; status: string; clientName: string } | null;
+  project: { id: string; name: string; status: string; clientId: string | null; clientName: string } | null;
   participants: Participant[];
   /** 'whatsapp' = lista completa da Evolution; 'mensagens' = só quem já escreveu. */
   source: 'whatsapp' | 'mensagens' | 'conversa';
@@ -43,8 +45,12 @@ export async function conversationDetails(
          join public.profiles p on p.id = s.user_id where s.verified_at is not null`),
     db.query<{ connected_number: string }>('select connected_number from public.wa_instances'),
     conv.project_id
-      ? db.query<{ id: string; name: string; status: string; client_name: string; phones: string[] }>(
-        `select p.id, p.name, p.status, coalesce(c.name, nullif(p.client_name, ''), p.name) as client_name,
+      ? db.query<{ id: string; name: string; status: string; client_id: string | null; client_name: string;
+          phones: string[]; reps: { id: string; name: string; role: string; member_key: string }[] }>(
+        `select p.id, p.name, p.status, p.client_id, coalesce(c.name, nullif(p.client_name, ''), p.name) as client_name,
+                coalesce((select json_agg(json_build_object('id', r.id, 'name', r.name, 'role', r.role,
+                                 'member_key', r.member_key))
+                            from public.client_representatives r where r.client_id = c.id), '[]') as reps,
                 array_remove(array[p.client_phone, c.phone] || array(
                   select s.client_phone from public.projects s
                    where c.id is not null and s.client_id = c.id), null) as phones
@@ -62,6 +68,7 @@ export async function conversationDetails(
   const tenkaKeys = new Set(tenka.rows.map((r) => memberKey(r.connected_number)).filter(Boolean));
   const linked = project.rows[0];
   const clientKeys = new Set((linked?.phones ?? []).map(memberKey).filter(Boolean));
+  const repByKey = new Map((linked?.reps ?? []).map((r) => [r.member_key, r]));
   const nameByKey = new Map(names.rows.map((r) => [memberKey(r.sender_phone), r.sender_name]));
 
   const phones = conv.is_group ? (groupPhones ?? names.rows.map((r) => r.sender_phone)) : [conv.phone];
@@ -73,20 +80,24 @@ export async function conversationDetails(
     seen.add(key);
     const teamEntry = teamByKey.get(key);
     const role: Participant['role'] = tenkaKeys.has(key) ? 'tenka'
-      : teamEntry ? 'equipe' : clientKeys.has(key) ? 'cliente' : 'desconhecido';
+      : teamEntry ? 'equipe' : clientKeys.has(key) || repByKey.has(key) ? 'cliente' : 'desconhecido';
+    const rep = role === 'cliente' ? repByKey.get(key) : undefined;
     const name = conv.is_group ? nameByKey.get(key) : conv.push_name;
     participants.push({
       phone, memberKey: key, role,
-      label: role === 'tenka' ? 'Número da Tenka' : teamEntry?.name || name || formatPhone(phone),
+      label: role === 'tenka' ? 'Número da Tenka' : teamEntry?.name || rep?.name || name || formatPhone(phone),
       teamName: teamEntry?.name ?? null,
       teamSource: teamEntry?.source ?? null,
+      representative: rep ? { id: rep.id, role: rep.role } : null,
     });
   }
   const order = { tenka: 0, equipe: 1, cliente: 2, desconhecido: 3 };
   participants.sort((a, b) => order[a.role] - order[b.role] || a.label.localeCompare(b.label));
 
   return {
-    project: linked ? { id: linked.id, name: linked.name, status: linked.status, clientName: linked.client_name } : null,
+    project: linked ? {
+      id: linked.id, name: linked.name, status: linked.status, clientId: linked.client_id, clientName: linked.client_name,
+    } : null,
     participants,
     source: !conv.is_group ? 'conversa' : groupPhones ? 'whatsapp' : 'mensagens',
   };

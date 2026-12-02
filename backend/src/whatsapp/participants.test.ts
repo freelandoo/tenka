@@ -26,6 +26,8 @@ it('classifica Tenka, equipe (manual e automática), cliente e desconhecido', as
       create table public.wa_team_numbers (member_key text primary key, phone text, profile_id uuid);
       create table public.personal_report_settings (user_id uuid, phone text, verified_at timestamptz);
       create table public.wa_instances (connected_number text);
+      create table public.client_representatives (id uuid, client_id uuid, name text, role text, member_key text);
+      insert into public.client_representatives values ('${id(7)}', '${id(90)}', 'Dona Ana', 'dona', '1144443333');
       insert into public.profiles values ('${id(1)}', 'Alex'), ('${id(2)}', 'Bia');
       insert into public.clients values ('${id(90)}', 'MFE Refrigeração', '(11) 95555-4444');
       insert into public.projects values ('${id(5)}', 'Site MFE', 'em_andamento', '${id(90)}', '', '');
@@ -38,13 +40,14 @@ it('classifica Tenka, equipe (manual e automática), cliente e desconhecido', as
     `);
     const details = await conversationDetails(db as unknown as Pool,
       { id: id(9), is_group: true, phone: '', push_name: 'Tenka x MFE', project_id: id(5) },
-      ['5511900001111', '5511966665555', '551133332222', '5511955554444', '5511977778888']);
+      ['5511900001111', '5511966665555', '551133332222', '5511955554444', '5511977778888', '5511944443333']);
     expect(details.source).toBe('whatsapp');
-    expect(details.project).toEqual({ id: id(5), name: 'Site MFE', status: 'em_andamento', clientName: 'MFE Refrigeração' });
+    expect(details.project).toEqual({ id: id(5), name: 'Site MFE', status: 'em_andamento', clientId: id(90), clientName: 'MFE Refrigeração' });
     expect(details.participants.map((p) => [p.label, p.role, p.teamSource])).toEqual([
       ['Número da Tenka', 'tenka', null],
       ['Alex', 'equipe', 'manual'],
       ['Bia', 'equipe', 'automatico'],
+      ['Dona Ana', 'cliente', null],
       ['Rodrigo Machado', 'cliente', null],
       ['Fulano', 'desconhecido', null],
     ]);

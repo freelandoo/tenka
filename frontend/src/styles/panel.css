@@ -4157,6 +4157,15 @@ a.fees__billing-icon { text-decoration: none; }
 }
 .conv-person > .panel-btn { grid-column: 1 / -1; justify-self: start; }
 .conv-person__mark { grid-column: 1 / -1; display: grid; gap: 10px; }
+.conv-drawer__link { display: flex; gap: 8px; align-items: center; }
+.conv-drawer__link .panel-select { flex: 1; min-width: 0; }
+
+/* ---- Representantes do cliente ---- */
+.rep-form { display: grid; gap: 10px; }
+.rep-form__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.rep-form__actions { display: flex; gap: 8px; justify-content: flex-end; }
+.client-reps { display: grid; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--panel-line); }
+.followup-link { display: grid; gap: 14px; }
 
 /* ---- Histórico de cobranças (Atendimento → Cobranças) ---- */
 .collection-client {

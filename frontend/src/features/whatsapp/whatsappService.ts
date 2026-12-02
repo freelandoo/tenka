@@ -101,10 +101,11 @@ export interface ConversationParticipant {
   role: 'tenka' | 'equipe' | 'cliente' | 'desconhecido';
   teamName: string | null;
   teamSource: 'manual' | 'automatico' | null;
+  representative: { id: string; role: string } | null;
 }
 
 export interface ConversationDetails {
-  project: { id: string; name: string; status: string; clientName: string } | null;
+  project: { id: string; name: string; status: string; clientId: string | null; clientName: string } | null;
   participants: ConversationParticipant[];
   source: 'whatsapp' | 'mensagens' | 'conversa';
 }
@@ -119,4 +120,33 @@ export function markTeamNumber(phone: string, profileId: string | null): Promise
 
 export function unmarkTeamNumber(memberKey: string): Promise<void> {
   return apiRequest(`/whatsapp/team-numbers/${encodeURIComponent(memberKey)}`, { method: 'DELETE' });
+}
+
+/** Vincula, troca ou desfaz (null) o projeto de uma conversa. */
+export function setConversationProject(conversationId: string, projectId: string | null): Promise<void> {
+  return apiRequest(`/whatsapp/conversations/${conversationId}/project`, { method: 'PUT', body: { projectId } });
+}
+
+/** Número que fala pelo cliente além do cadastro (backend/src/modules/conversationLinks.ts). */
+export interface Representative {
+  id: string;
+  name: string;
+  role: string;
+  phone: string;
+  memberKey: string;
+}
+
+export async function fetchRepresentatives(clientId: string): Promise<Representative[]> {
+  const data = await apiRequest<{ representatives: Representative[] }>(`/clients/${clientId}/representatives`);
+  return data.representatives;
+}
+
+export function addRepresentative(
+  clientId: string, input: { phone: string; name: string; role: string },
+): Promise<{ id: string; linkedConversations: number }> {
+  return apiRequest(`/clients/${clientId}/representatives`, { method: 'POST', body: input });
+}
+
+export function removeRepresentative(clientId: string, representativeId: string): Promise<void> {
+  return apiRequest(`/clients/${clientId}/representatives/${representativeId}`, { method: 'DELETE' });
 }

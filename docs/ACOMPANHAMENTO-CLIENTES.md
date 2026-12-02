@@ -168,3 +168,36 @@ Cada mensagem de grupo guarda o telefone de quem escreveu
 (`wa_messages.sender_phone`); mensagens anteriores a isso não têm autor e
 seguem contando como do cliente. Número da equipe também nunca serve para
 vincular grupo a projeto.
+
+## Representantes do cliente e vínculo manual
+
+Nem sempre quem fala pelo cliente é o telefone do cadastro (ex.: a dona da
+empresa num grupo, enquanto o cadastro tem o telefone comercial). Esses números
+são **representantes** do cliente — tabela `client_representatives`, ligada ao
+cliente (vale para todos os projetos dele).
+
+- Representante conta como **cliente** em tudo do atendimento: vincula conversa
+  individual e grupo (ingestão e sync de 3 h), gera "cliente aguardando" e
+  aparece como "Cliente · papel" no drawer da conversa.
+- **Cobrança não usa representante**: continua só no telefone do cadastro.
+- Exige cliente cadastrado; projeto sem cliente só aceita o vínculo manual da
+  conversa.
+- Mesmo número em dois clientes é ambíguo: não vincula nada sozinho.
+- Número da equipe não pode ser representante.
+- Remover representante não desfaz vínculos já feitos.
+
+Ordem do processo:
+
+1. **Automático**: telefone do projeto, do cadastro ou de um representante.
+2. **Acompanhamento → "Sem conversa vinculada" → Vincular**: informar o número
+   (vira representante e já vincula a conversa dele; grupos entram na sync
+   disparada na hora) ou escolher uma conversa/grupo sem projeto.
+3. **Atendimento → drawer da conversa**: pessoa "Não identificado" →
+   **"É do cliente"** (escolhe o projeto/cliente; se a conversa não tem projeto,
+   é vinculada junto). O drawer também vincula, troca (com confirmação) e
+   desvincula o projeto da conversa — o automático nunca troca vínculo.
+4. **Cliente → Cadastro → Representantes no WhatsApp**: lista, adiciona e remove.
+
+Rotas: `GET/POST /clients/:id/representatives`,
+`DELETE /clients/:id/representatives/:id`, `PUT /whatsapp/conversations/:id/project`
+(`backend/src/modules/conversationLinks.ts`).

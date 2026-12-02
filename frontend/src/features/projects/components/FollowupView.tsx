@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, MessageCircle, Pause, PhoneCall, Play } from 'lucide-react';
+import { ChevronDown, Link2, MessageCircle, Pause, PhoneCall, Play } from 'lucide-react';
 import { apiRequest } from '../../../lib/api/client';
 import { subscribeRealtime } from '../../../lib/api/events';
 import { useToast } from '../../panel/ToastContext';
+import { FollowupLinkDialog } from './FollowupLinkDialog';
 
 /** Espelha backend/src/followup/followup.ts. Regras: docs/ACOMPANHAMENTO-CLIENTES.md. */
 export type FollowupBand = 'sem_conversa' | 'em_dia' | 'chegando' | 'contatar' | 'urgente' | 'agora' | 'critico';
 export interface FollowupItem {
   projectId: string;
   projectName: string;
+  clientId: string | null;
   clientName: string;
   phase: 'producao' | 'entregue';
   band: FollowupBand;
@@ -51,6 +53,7 @@ export function FollowupView({ onOpenProject, onOpenConversation }: FollowupView
   const [erro, setErro] = useState(false);
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [busy, setBusy] = useState<string | null>(null);
+  const [linking, setLinking] = useState<FollowupItem | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -104,12 +107,18 @@ export function FollowupView({ onOpenProject, onOpenConversation }: FollowupView
         <span className="followup__band">{item.paused ? 'Pausado' : BAND_LABEL[item.band]}</span>
         <span className="followup__when">
           {item.band === 'sem_conversa'
-            ? 'Vincula sozinho pelo telefone do cliente, na conversa ou no grupo'
+            ? 'Vincula sozinho pelo telefone do cliente ou de um representante'
             : elapsedLabel(item)}
         </span>
         {item.clientWaiting && <span className="followup__waiting">Cliente aguardando resposta</span>}
       </div>
       <span className="followup__actions">
+        {item.band === 'sem_conversa' && (
+          <button type="button" className="panel-btn panel-btn--sm" onClick={() => setLinking(item)}
+            title="Informar o número de quem fala pelo cliente ou escolher a conversa">
+            <Link2 size={14} aria-hidden="true" /> Vincular
+          </button>
+        )}
         {item.conversationId && (
           <button type="button" className="panel-btn panel-btn--sm"
             onClick={() => onOpenConversation(item.conversationId!)}>
@@ -166,6 +175,11 @@ export function FollowupView({ onOpenProject, onOpenConversation }: FollowupView
           </summary>
           <ul className="followup__rows">{paused.map(row)}</ul>
         </details>
+      )}
+
+      {linking && (
+        <FollowupLinkDialog item={linking} onClose={() => setLinking(null)}
+          onLinked={() => { setLinking(null); void load(); }} />
       )}
     </section>
   );

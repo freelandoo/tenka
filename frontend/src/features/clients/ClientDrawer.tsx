@@ -24,6 +24,7 @@ import { useToast } from '../panel/ToastContext';
 import { subscribeRealtime } from '../../lib/api/events';
 import * as service from './clientsService';
 import { CostList } from './CostList';
+import { RepresentativesSection } from './RepresentativesSection';
 import { isClientDocumentMissing } from './clientHealth';
 
 interface ClientDrawerProps {
@@ -148,7 +149,10 @@ export function ClientDrawer({
           </div>
         )
       ) : (
-        <ClientForm client={client} isAdmin={isAdmin} onChanged={onChanged} />
+        <>
+          <ClientForm client={client} isAdmin={isAdmin} onChanged={onChanged} />
+          {isAdmin && <RepresentativesSection clientId={client.id} />}
+        </>
       )}
     </PanelOverlay>
   );

@@ -19,6 +19,15 @@ export const MEMBER_KEY_SQL = (col: string) => `(select case
   end from (select regexp_replace(coalesce(${col}, ''), '[^0-9]', '', 'g') as d) n)`;
 
 /**
+ * Representantes que vinculam sozinhos: (client_id, member_key) de números
+ * cadastrados em um cliente só. Número em dois clientes é ambíguo e fica
+ * de fora — o vínculo dele é manual. Subconsulta SQL.
+ */
+export const REPRESENTATIVE_KEYS_SQL = `select r.client_id, r.member_key from public.client_representatives r
+  where not exists (select 1 from public.client_representatives o
+                     where o.member_key = r.member_key and o.client_id <> r.client_id)`;
+
+/**
  * Chaves (DDD + 8) de quem é da Tenka: números marcados como equipe, números
  * verificados no resumo pessoal e o próprio número conectado. Subconsulta SQL.
  */

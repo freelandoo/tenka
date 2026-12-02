@@ -15,6 +15,7 @@ import { leadRoutes } from './modules/leads';
 import { costRoutes } from './modules/costs';
 import { eventRoutes } from './modules/events';
 import { whatsappRoutes } from './modules/whatsapp';
+import { conversationLinkRoutes } from './modules/conversationLinks';
 import { webhookRoutes } from './modules/webhooks';
 import { meetingRoutes } from './modules/meetings';
 import { financeRoutes } from './modules/finance';
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   await app.register(costRoutes);
   await app.register(eventRoutes);
   await app.register(whatsappRoutes);
+  await app.register(conversationLinkRoutes);
   await app.register(reminderRoutes);
   await app.register(personalReportRoutes);
   await app.register(followupRoutes);

@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { localDate } from '../reminders/preview';
-import { MEMBER_KEY_SQL, TEAM_KEYS_SQL } from '../whatsapp/memberKey';
+import { MEMBER_KEY_SQL, REPRESENTATIVE_KEYS_SQL, TEAM_KEYS_SQL } from '../whatsapp/memberKey';
 
 /** Regras em docs/ACOMPANHAMENTO-CLIENTES.md. */
 export type Phase = 'producao' | 'entregue';
@@ -40,6 +40,7 @@ export function bandFor(phase: Phase, elapsed: number, clientWaiting: boolean): 
 export interface FollowupRow {
   project_id: string;
   project_name: string;
+  client_id: string | null;
   client_key: string;
   client_name: string;
   status: string;
@@ -57,6 +58,8 @@ export interface FollowupRow {
 export interface FollowupItem {
   projectId: string;
   projectName: string;
+  /** Cliente cadastrado: é a quem se adicionam representantes. */
+  clientId: string | null;
   clientName: string;
   phase: Phase;
   band: Band;
@@ -89,7 +92,7 @@ export function classify(row: FollowupRow, now: Date): FollowupItem {
     ? 'sem_conversa'
     : bandFor(phase, elapsed, clientWaiting);
   return {
-    projectId: row.project_id, projectName: row.project_name, clientName: row.client_name,
+    projectId: row.project_id, projectName: row.project_name, clientId: row.client_id, clientName: row.client_name,
     phase, band, elapsed, lastContactAt, clientWaiting,
     conversationId: row.conversation_id, paused: row.paused,
   };
@@ -131,13 +134,15 @@ const OURS = `(m.direction = 'out' or (m.sender_phone <> ''
 export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string | null): Promise<FollowupRow[]> {
   // O contato é com o CLIENTE: conversas e contatos manuais de qualquer projeto
   // do mesmo cliente contam. Conversa vale por vínculo direto (inclui grupos)
-  // ou pelo telefone do projeto/cadastro (últimos 8 dígitos).
+  // ou pelo telefone do projeto/cadastro/representante (últimos 8 dígitos).
   // Cliente ou projeto arquivado não entra.
   const { rows } = await db.query<FollowupRow>(
     `with team as (${TEAM_KEYS_SQL}), visible as (
        select p.*, c.name as registered_name,
               right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8) as project_key,
-              right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8) as client_key_phone
+              right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8) as client_key_phone,
+              array(select right(rk.member_key, 8) from (${REPRESENTATIVE_KEYS_SQL}) rk
+                     where rk.client_id = p.client_id) as rep_keys
          from public.projects p
          left join public.clients c on c.id = p.client_id
         where p.archived_at is null and c.archived_at is null
@@ -153,11 +158,12 @@ export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string 
          join public.wa_conversations w
            on w.project_id in (select f.sibling_id from family f where f.project_id = v.id)
            or (not w.is_group and length(w.phone) >= 8
-               and right(w.phone, 8) in (nullif(v.project_key, ''), nullif(v.client_key_phone, ''))
+               and (right(w.phone, 8) in (nullif(v.project_key, ''), nullif(v.client_key_phone, ''))
+                    or right(w.phone, 8) = any(v.rep_keys))
                and length(right(w.phone, 8)) = 8)
         where not w.is_internal
      )
-     select v.id as project_id, v.name as project_name,
+     select v.id as project_id, v.name as project_name, v.client_id::text as client_id,
             coalesce(v.client_id::text, nullif(v.project_key, ''), v.id::text) as client_key,
             coalesce(v.registered_name, nullif(v.client_name, ''), v.name) as client_name,
             v.status, v.followup_paused as paused, v.created_at,

@@ -10,7 +10,7 @@ import type { PoolClient } from 'pg';
 import { getPool, withActor } from '../db/pool';
 import { env } from '../env';
 import { isGroupJid, phoneFromJid, phoneKey } from './phone';
-import { MEMBER_KEY_SQL, TEAM_KEYS_SQL, memberKey } from './memberKey';
+import { MEMBER_KEY_SQL, REPRESENTATIVE_KEYS_SQL, TEAM_KEYS_SQL, memberKey } from './memberKey';
 
 export { memberKey };
 import type { MediaType } from './payload';
@@ -169,8 +169,10 @@ export async function projectIdByPhone(
     `select p.id from public.projects p
        left join public.clients c on c.id = p.client_id
       where p.archived_at is null and c.archived_at is null
-        and $1 in (right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8),
-                   right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8))
+        and ($1 in (right(regexp_replace(p.client_phone, '[^0-9]', '', 'g'), 8),
+                    right(regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g'), 8))
+             or exists (select 1 from (${REPRESENTATIVE_KEYS_SQL}) rk
+                         where rk.client_id = c.id and right(rk.member_key, 8) = $1))
       order by (p.status = 'finalizado'), p.created_at desc limit 1`,
     [key],
   );
@@ -201,7 +203,9 @@ export async function projectForGroupMember(
        from public.projects p
        left join public.clients c on c.id = p.client_id
       where p.archived_at is null and c.archived_at is null
-        and $1 in (${MEMBER_KEY_SQL('p.client_phone')}, ${MEMBER_KEY_SQL('c.phone')})
+        and ($1 in (${MEMBER_KEY_SQL('p.client_phone')}, ${MEMBER_KEY_SQL('c.phone')})
+             or exists (select 1 from (${REPRESENTATIVE_KEYS_SQL}) rk
+                         where rk.client_id = c.id and rk.member_key = $1))
       order by (p.status = 'finalizado'), p.created_at desc limit 1`,
     [key],
   );

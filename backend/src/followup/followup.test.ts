@@ -60,6 +60,8 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0067_client_followup.sql'), 'utf8'));
     await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0075_wa_team_numbers.sql'), 'utf8')
       .replace(/references public\.profiles \(id\) on delete set null/g, ''));
+    await db.exec(readFileSync(resolve(process.cwd(), 'migrations/0080_client_representatives.sql'), 'utf8')
+      .replace(/references public\.\w+ \(id\) on delete (set null|cascade)/g, ''));
     await db.exec(`
       insert into public.clients (id, name, phone, archived_at) values
         ('${id(90)}', 'Cliente A', '', null), ('${id(91)}', 'Cliente L', '', null),
@@ -135,6 +137,25 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
     await db.query(`insert into public.project_assignees values ($1, $2)`, [id(3), id(99)]);
     const mine = await fetchFollowupRows(db as unknown as Pool, id(99));
     expect(mine.map((r) => r.project_name)).toEqual(['Site B']);
+
+    // Representante: a conversa individual dele conta para o cliente.
+    await db.exec(`
+      insert into public.clients (id, name, phone) values ('${id(95)}', 'Cliente K', '');
+      insert into public.projects (id, name, status, client_id, client_phone, followup_paused) values
+        ('${id(21)}', 'Site K', 'em_andamento', '${id(95)}', '', false);
+      insert into public.client_representatives (client_id, phone, member_key) values
+        ('${id(95)}', '5511977776666', '1177776666');
+      insert into public.wa_conversations (id, phone) values ('${id(18)}', '5511977776666');
+      insert into public.wa_messages (conversation_id, direction, sent_at) values
+        ('${id(18)}', 'out', '2026-12-01T12:00Z');
+    `);
+    const siteK = async () => buildList(await fetchFollowupRows(db as unknown as Pool, null), new Date('2026-12-01T15:00Z'))
+      .find((i) => i.projectName === 'Site K')!;
+    expect([(await siteK()).band, (await siteK()).clientId]).toEqual(['em_dia', id(95)]);
+    // O mesmo número em outro cliente fica ambíguo: não vincula sozinho.
+    await db.exec(`insert into public.client_representatives (client_id, phone, member_key) values
+      ('${id(90)}', '5511977776666', '1177776666')`);
+    expect((await siteK()).band).toBe('sem_conversa');
   } finally {
     await db.close();
   }

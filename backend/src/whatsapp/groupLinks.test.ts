@@ -27,6 +27,8 @@ it('acha o projeto pelo telefone do projeto ou do cliente e não troca vínculo'
       create table public.clients (id uuid primary key, phone text not null default '', archived_at timestamptz);
       create table public.projects (id uuid primary key, client_id uuid, client_phone text not null default '',
         status text not null, archived_at timestamptz, created_at timestamptz not null default now());
+      create table public.client_representatives (client_id uuid, member_key text);
+      insert into public.client_representatives values ('${id(90)}', '3197776666');
       create table public.wa_conversations (id uuid primary key, project_id uuid,
         is_internal boolean not null default false);
       insert into public.clients values ('${id(90)}', '(21) 98888-7777', null), ('${id(91)}', '11 97777-0000', now());
@@ -51,6 +53,10 @@ it('acha o projeto pelo telefone do projeto ou do cliente e não troca vínculo'
     expect(await projectForGroupMember(client, '5531988887777')).toBeNull();
     expect(await projectForGroupMember(client, '552188887777')).toEqual({ projectId: id(2), owner: id(90) });
     expect(await projectForGroupMember(client, '5511999991234')).toEqual({ projectId: id(3), owner: id(3) });
+
+    // Representante do cliente vincula conversa individual e grupo.
+    expect(await projectIdByPhone(client, '5531997776666')).toBe(id(2));
+    expect(await projectForGroupMember(client, '553197776666')).toEqual({ projectId: id(2), owner: id(90) });
 
     expect(await linkConversationIfFree(client, id(10), id(2))).toBe(true);
     expect(await linkConversationIfFree(client, id(11), id(2))).toBe(false);
