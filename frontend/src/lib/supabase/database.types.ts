@@ -94,6 +94,10 @@ export interface ProjectRow {
 /** Linhas da grade de diárias: o dia é planejado em cima e executado embaixo. */
 export type DailyRowKey = 'planejamento' | 'execucao';
 
+export type DailyRepeatRule =
+  | { frequency: 'weekly'; weekdays: number[]; endsOn: string | null }
+  | { frequency: 'monthly'; monthDay: number; endsOn: string | null };
+
 export interface DailyTaskRow {
   id: string;
   title: string;
@@ -110,6 +114,14 @@ export interface DailyTaskRow {
    * um perfil não pode apagar o registro do trabalho já feito.
    */
   assignee_id: string | null;
+  /** Horário opcional `HH:MM:SS` (coluna `time`, hora local de SP). */
+  start_time: string | null;
+  /** Série de repetição (migration 0078); null para post-it avulso. */
+  series_id: string | null;
+  /** Dia previsto pela regra; mover o post-it muda `day`, não este. */
+  series_day: string | null;
+  /** Regra atual da série, quando houver (vem do GET /dailies). */
+  repeat?: DailyRepeatRule | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

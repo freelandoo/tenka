@@ -1,5 +1,6 @@
 import { apiRequest } from '../../../lib/api/client';
 import type {
+  DailyRepeatRule,
   DailyRowKey,
   DailyTaskRow,
   PostItColorKey,
@@ -13,7 +14,15 @@ export interface CreateDailyTaskInput {
   rowKey: DailyRowKey;
   projectId: string | null;
   assigneeId: string | null;
+  /** `HH:MM` ou null. */
+  startTime: string | null;
+  /** Com regra, cria a série a partir de `day` (sempre em Planejamento). */
+  repeat: DailyRepeatRule | null;
 }
+
+export type UpdateDailySeriesInput = Omit<CreateDailyTaskInput, 'day' | 'rowKey' | 'repeat'> & {
+  repeat: DailyRepeatRule;
+};
 
 export interface UpdateDailyTaskInput {
   title?: string;
@@ -21,6 +30,7 @@ export interface UpdateDailyTaskInput {
   color_key?: PostItColorKey;
   project_id?: string | null;
   assignee_id?: string | null;
+  start_time?: string | null;
 }
 
 /**
@@ -52,8 +62,17 @@ export async function updateDailyTask(id: string, patch: UpdateDailyTaskInput): 
   await apiRequest(`/dailies/${id}`, { method: 'PATCH', body: patch });
 }
 
-export async function deleteDailyTask(id: string): Promise<void> {
-  await apiRequest(`/dailies/${id}`, { method: 'DELETE' });
+/** "Esta e as próximas": regrava a série a partir desta ocorrência. */
+export async function updateDailySeries(id: string, input: UpdateDailySeriesInput): Promise<void> {
+  await apiRequest(`/dailies/${id}/series`, { method: 'PUT', body: input });
+}
+
+/** `series` encerra a repetição a partir desta ocorrência. */
+export async function deleteDailyTask(id: string, scope: 'one' | 'series' = 'one'): Promise<void> {
+  await apiRequest(`/dailies/${id}`, {
+    method: 'DELETE',
+    query: { scope: scope === 'series' ? 'series' : undefined },
+  });
 }
 
 /**

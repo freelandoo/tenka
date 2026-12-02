@@ -1,6 +1,7 @@
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { Repeat } from 'lucide-react';
 import type { DailyTaskRow } from '../../../lib/supabase/database.types';
 import { postItPhysicality } from '../../projects/colors';
 
@@ -66,7 +67,8 @@ export function DailyPostIt({
       className={`postit postit--daily${isOverdue ? ' postit--overdue' : ''}${
         isDragging ? ' postit--dragging' : ''
       }`}
-      aria-label={`${task.title}.${isOverdue ? ' Atrasado.' : ''} Responsável: ${
+      aria-label={`${task.title}.${task.start_time ? ` Às ${task.start_time.slice(0, 5)}.` : ''}${
+        task.series_id ? ' Repete.' : ''}${isOverdue ? ' Atrasado.' : ''} Responsável: ${
         assigneeName ?? 'não definido'
       }. Enter abre a edição; Espaço inicia o arraste.`}
       aria-roledescription="post-it arrastável"
@@ -83,9 +85,22 @@ export function DailyPostIt({
       {isOverdue && (
         <span className="postit__overdue-pin" aria-hidden="true" title="Planejamento atrasado" />
       )}
+      <DailyPostItWhen task={task} />
       <span className="postit__name">{task.title}</span>
       <DailyPostItMeta projectName={projectName} assigneeName={assigneeName} />
     </div>
+  );
+}
+
+/** Horário e marca de repetição, acima do título; some quando não há nenhum. */
+function DailyPostItWhen({ task }: { task: DailyTaskRow }) {
+  const time = task.start_time?.slice(0, 5) ?? null;
+  if (!time && !task.series_id) return null;
+  return (
+    <span className="postit__when">
+      {time && <span>{time}</span>}
+      {task.series_id && <Repeat size={10} aria-label="Repete" />}
+    </span>
   );
 }
 
@@ -129,6 +144,7 @@ export function DailyPostItOverlay({
       style={{ '--postit-tilt': `${phys.tilt}deg` } as CSSProperties}
     >
       {isOverdue && <span className="postit__overdue-pin" aria-hidden="true" />}
+      <DailyPostItWhen task={task} />
       <span className="postit__name">{task.title}</span>
       <DailyPostItMeta projectName={projectName} assigneeName={assigneeName} />
     </div>

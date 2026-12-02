@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LoaderCircle, Trash2 } from 'lucide-react';
 import type {
@@ -13,9 +13,15 @@ import { PostItColorPicker } from '../../projects/components/PostItColorPicker';
 import { PanelOverlay } from '../../panel/PanelOverlay';
 import { useToast } from '../../panel/ToastContext';
 import * as service from '../services/dailiesService';
-import { dailyTaskFormSchema, type DailyTaskFormValues } from '../schemas';
+import { dailyScheduleFormSchema, toRepeatRule, type DailyScheduleFormValues } from '../schemas';
+import { DailyRepeatFields } from './DailyRepeatFields';
 import { DAILY_ROW_LABELS } from '../hooks/useDailies';
-import { formatDayShort } from '../weeks';
+import { formatDayShort, parseISODate } from '../weeks';
+
+/** Segunda = 1 … domingo = 7, como no Postgres (`isodow`). */
+function isoWeekday(day: string): number {
+  return parseISODate(day).getUTCDay() || 7;
+}
 
 interface DailyFormModalProps {
   /** null → criação na célula (day, rowKey); post-it → edição. */
@@ -46,42 +52,71 @@ export function DailyFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const isEdit = task !== null;
+  // Repetição nasce em Planejamento; um post-it já repetido pode mudar a regra.
+  const series = isEdit && task.series_id && task.repeat ? task.repeat : null;
+  const canRepeat = isEdit ? series !== null : rowKey === 'planejamento';
+  const ruleDay = task?.series_day ?? day;
 
   const {
     register,
     handleSubmit,
     control,
     formState: { errors },
-  } = useForm<DailyTaskFormValues>({
-    resolver: zodResolver(dailyTaskFormSchema),
-    defaultValues: isEdit
-      ? {
-          title: task.title,
-          description: task.description,
-          colorKey: task.color_key,
-          projectId: task.project_id ?? '',
-          assigneeId: task.assignee_id ?? '',
-        }
-      : {
-          title: '',
-          description: '',
-          colorKey: 'amarelo',
-          projectId: '',
-          // Colar um post-it para si mesmo é o caso comum; trocar é um clique.
-          assigneeId: currentUserId ?? '',
-        },
+  } = useForm<DailyScheduleFormValues>({
+    resolver: zodResolver(dailyScheduleFormSchema),
+    defaultValues: {
+      ...(isEdit
+        ? {
+            title: task.title,
+            description: task.description,
+            colorKey: task.color_key,
+            projectId: task.project_id ?? '',
+            assigneeId: task.assignee_id ?? '',
+            startTime: task.start_time?.slice(0, 5) ?? '',
+          }
+        : {
+            title: '',
+            description: '',
+            colorKey: 'amarelo',
+            projectId: '',
+            // Colar um post-it para si mesmo é o caso comum; trocar é um clique.
+            assigneeId: currentUserId ?? '',
+            startTime: '',
+          }),
+      repeatMode: series?.frequency ?? 'none',
+      weekdays: series?.frequency === 'weekly' ? series.weekdays : [isoWeekday(ruleDay)],
+      monthDay: series?.frequency === 'monthly' ? series.monthDay : Number(ruleDay.slice(8, 10)),
+      endsOn: series?.endsOn ?? '',
+      scope: 'one',
+    },
   });
+  const [repeatMode, scope] = useWatch({ control, name: ['repeatMode', 'scope'] });
+  const applyToSeries = series !== null && scope === 'series';
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     try {
-      if (isEdit) {
+      const startTime = values.startTime === '' ? null : values.startTime;
+      const repeat = toRepeatRule(values);
+      if (isEdit && applyToSeries && repeat) {
+        await service.updateDailySeries(task.id, {
+          title: values.title,
+          description: values.description,
+          colorKey: values.colorKey as PostItColorKey,
+          projectId: values.projectId === '' ? null : values.projectId,
+          assigneeId: values.assigneeId === '' ? null : values.assigneeId,
+          startTime,
+          repeat,
+        });
+        toast('success', 'Repetição atualizada a partir deste dia.');
+      } else if (isEdit) {
         await service.updateDailyTask(task.id, {
           title: values.title,
           description: values.description,
           color_key: values.colorKey as PostItColorKey,
           project_id: values.projectId === '' ? null : values.projectId,
           assignee_id: values.assigneeId === '' ? null : values.assigneeId,
+          start_time: startTime,
         });
         toast('success', 'Post-it atualizado.');
       } else {
@@ -93,8 +128,11 @@ export function DailyFormModal({
           rowKey,
           projectId: values.projectId === '' ? null : values.projectId,
           assigneeId: values.assigneeId === '' ? null : values.assigneeId,
+          startTime,
+          repeat,
         });
-        toast('success', `Post-it colado em ${DAILY_ROW_LABELS[rowKey]} de ${formatDayShort(day)}.`);
+        if (repeat) toast('success', 'Repetição criada. Os próximos post-its já aparecem no mural.');
+        else toast('success', `Post-it colado em ${DAILY_ROW_LABELS[rowKey]} de ${formatDayShort(day)}.`);
       }
       onSaved();
       onClose();
@@ -112,8 +150,8 @@ export function DailyFormModal({
     if (!task) return;
     setDeleting(true);
     try {
-      await service.deleteDailyTask(task.id);
-      toast('success', 'Post-it removido.');
+      await service.deleteDailyTask(task.id, applyToSeries ? 'series' : 'one');
+      toast('success', applyToSeries ? 'Repetição encerrada a partir deste dia.' : 'Post-it removido.');
       onSaved();
       onClose();
     } catch (error) {
@@ -183,6 +221,42 @@ export function DailyFormModal({
         </div>
 
         <div className="panel-field">
+          <label htmlFor="daily-start-time">Horário (opcional)</label>
+          <input
+            id="daily-start-time"
+            type="time"
+            className="panel-input daily-time"
+            aria-invalid={Boolean(errors.startTime)}
+            {...register('startTime')}
+          />
+          {errors.startTime && <p className="panel-field__error">{errors.startTime.message}</p>}
+        </div>
+
+        {series && (
+          <fieldset className="panel-field daily-scope">
+            <legend>Aplicar a</legend>
+            <div className="daily-scope__options">
+              <label className="panel-checkbox">
+                <input type="radio" value="one" {...register('scope')} /> Só este dia
+              </label>
+              <label className="panel-checkbox">
+                <input type="radio" value="series" {...register('scope')} /> Este e os próximos
+              </label>
+            </div>
+          </fieldset>
+        )}
+
+        {canRepeat && (!series || applyToSeries) && (
+          <DailyRepeatFields
+            control={control}
+            register={register}
+            errors={errors}
+            repeatMode={repeatMode}
+            allowNone={!series}
+          />
+        )}
+
+        <div className="panel-field">
           <label htmlFor="daily-description">Detalhes</label>
           <textarea
             id="daily-description"
@@ -225,7 +299,7 @@ export function DailyFormModal({
               ) : (
                 <Trash2 size={15} aria-hidden="true" />
               )}
-              Remover
+              {applyToSeries ? 'Parar de repetir' : 'Remover'}
             </button>
           )}
           <button type="button" className="panel-btn" onClick={onClose} disabled={busy}>
@@ -233,7 +307,7 @@ export function DailyFormModal({
           </button>
           <button type="submit" className="panel-btn panel-btn--primary" disabled={busy}>
             {submitting && <LoaderCircle size={15} aria-hidden="true" style={{ animation: 'panel-spin 900ms linear infinite' }} />}
-            {isEdit ? 'Salvar' : 'Colar post-it'}
+            {isEdit ? 'Salvar' : repeatMode !== 'none' ? 'Criar repetição' : 'Colar post-it'}
           </button>
         </div>
       </form>

@@ -1,0 +1,79 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeDb, getPool, withActor } from '../db/pool';
+import { createSeries, endSeriesFrom, generateOccurrences, updateSeriesFrom } from './dailySeries';
+
+// Só roda contra um Postgres local descartável (mesma trava dos testes financeiros).
+const databaseUrl = process.env.DATABASE_URL ?? '';
+const enabled = process.env.TENKA_MONTHLY_DB_TEST === '1'
+  && /^postgres(?:ql)?:\/\/[^@]+@(?:localhost|127\.0\.0\.1):\d+\/tenka_t(?:est)?$/.test(databaseUrl);
+
+const fields = (title: string) => ({
+  title, description: '', colorKey: 'azul', projectId: null, assigneeId: null, startTime: '10:00',
+});
+
+async function days(seriesId: string): Promise<string[]> {
+  const { rows } = await getPool().query<{ day: string }>(
+    'select day::text from public.daily_tasks where series_id = $1 order by day', [seriesId]);
+  return rows.map((r) => r.day);
+}
+
+describe.skipIf(!enabled)('repetição dos post-its no Postgres', () => {
+  let userId: string;
+
+  beforeAll(async () => {
+    const { rows } = await getPool().query<{ id: string }>(
+      "insert into public.users (email) values ('serie-' || gen_random_uuid() || '@t.local') returning id");
+    userId = rows[0]!.id;
+    await getPool().query(
+      `insert into public.profiles (id, name) values ($1, 'Teste série')
+       on conflict (id) do update set name = excluded.name, active = true`, [userId]);
+  });
+
+  afterAll(async () => {
+    await getPool().query('delete from public.daily_task_series where created_by = $1', [userId]);
+    await getPool().query('delete from public.daily_tasks where created_by = $1', [userId]);
+    await getPool().query('delete from public.users where id = $1', [userId]);
+    await closeDb();
+  });
+
+  it('gera seg/qua sem duplicar e não recria ocorrência removida', async () => {
+    // 2027-01-04 é segunda-feira.
+    const id = await withActor(userId, (db) =>
+      createSeries(db, fields('Reunião'), { frequency: 'weekly', weekdays: [3, 1], endsOn: null }, '2027-01-04'));
+    await generateOccurrences('2027-01-17');
+    await generateOccurrences('2027-01-17');
+    expect(await days(id)).toEqual(['2027-01-04', '2027-01-06', '2027-01-11', '2027-01-13']);
+
+    await getPool().query("delete from public.daily_tasks where series_id = $1 and day = '2027-01-06'", [id]);
+    await generateOccurrences('2027-01-20');
+    expect(await days(id)).toEqual(['2027-01-04', '2027-01-11', '2027-01-13', '2027-01-18', '2027-01-20']);
+  });
+
+  it('mensal no dia 31 cai no último dia de fevereiro', async () => {
+    const id = await withActor(userId, (db) =>
+      createSeries(db, fields('Fechamento'), { frequency: 'monthly', monthDay: 31, endsOn: null }, '2027-01-01'));
+    await generateOccurrences('2027-03-31');
+    expect(await days(id)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+  });
+
+  it('"esta e as próximas" troca a regra e preserva o que já foi executado', async () => {
+    const id = await withActor(userId, (db) =>
+      createSeries(db, fields('Relatório'), { frequency: 'weekly', weekdays: [1], endsOn: null }, '2027-01-04'));
+    await generateOccurrences('2027-01-31');
+    const { rows } = await getPool().query<{ id: string; day: string }>(
+      'select id, day::text from public.daily_tasks where series_id = $1 order by day', [id]);
+    // 25/01 já executada; a edição parte de 11/01.
+    await getPool().query("update public.daily_tasks set row_key = 'execucao' where id = $1", [rows[3]!.id]);
+    await withActor(userId, (db) =>
+      updateSeriesFrom(db, rows[1]!.id, fields('Relatório v2'), { frequency: 'weekly', weekdays: [5], endsOn: null }));
+    await generateOccurrences('2027-01-31');
+    expect(await days(id)).toEqual(['2027-01-04', '2027-01-15', '2027-01-22', '2027-01-25', '2027-01-29']);
+
+    await withActor(userId, (db) => endSeriesFrom(db, rows[0]!.id));
+    const left = await getPool().query('select 1 from public.daily_task_series where id = $1', [id]);
+    expect(left.rowCount).toBe(0);
+    // A executada sobrevive, desvinculada da série removida.
+    const done = await getPool().query("select 1 from public.daily_tasks where id = $1 and row_key = 'execucao'", [rows[3]!.id]);
+    expect(done.rowCount).toBe(1);
+  });
+});

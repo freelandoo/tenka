@@ -2203,6 +2203,73 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   transform-origin: top;
 }
 
+/* ---- horário e repetição do post-it de diária ---- */
+/* A linha extra empurra o título; o rodapé é absoluto e precisa do espaço. */
+.postit--daily:has(.postit__when) { padding-bottom: 26px; }
+.postit__when {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 3px;
+  font-family: var(--panel-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--postit-ink);
+  opacity: 0.8;
+}
+
+/* ---- formulário: horário e repetição ---- */
+.daily-time { max-width: 140px; }
+.daily-scope, .daily-repeat { border: 0; padding: 0; margin: 0; min-width: 0; }
+.daily-scope legend, .daily-repeat legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-family: var(--panel-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--panel-text-dim);
+}
+.daily-scope__options { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.daily-repeat { gap: 10px; }
+.daily-repeat__days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.daily-repeat__week { display: flex; gap: 4px; }
+.daily-repeat__day {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-line);
+  background: transparent;
+  color: var(--panel-text-dim);
+  font-family: var(--panel-mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.daily-repeat__day:hover { border-color: var(--panel-accent); color: var(--panel-text); }
+.daily-repeat__day[aria-pressed='true'] {
+  background: var(--panel-accent);
+  border-color: var(--panel-accent);
+  color: #fff;
+}
+.daily-repeat__presets { display: flex; gap: 4px; }
+.panel-field > .daily-repeat__inline {
+  font-family: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--panel-text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13.5px;
+}
+.daily-repeat__inline .panel-field__hint { flex-basis: 100%; margin: 0; }
+.daily-repeat__month-day { width: 80px; }
+.daily-repeat__ends { max-width: 180px; }
+
 /* ---- rodapé do post-it de diária: responsável + projeto ----
    O .postit__company nasceu solto e absoluto no post-it do Kanban. Aqui ele
    divide a linha com o responsável, então dentro do rodapé ele volta ao fluxo
