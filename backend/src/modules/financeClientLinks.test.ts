@@ -344,6 +344,26 @@ describe('link de cobrança do cliente', () => {
     expect(reviews.rows[0]!.total).toBe(2);
   });
 
+  it('mudar o valor da mensalidade reflete no mês em aberto e nos links ainda sem escolha (nunca no que já foi escolhido)', async () => {
+    const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
+      .map((c: { key: string }) => c.key);
+    const created = await create([`pp:${stageId}`, keys.find((k) => k.startsWith('sub:'))!]);
+    const token = tokenOf(created.json().url);
+    await state.db.query('update project_subscriptions set amount_cents = 6000 where id = $1', [subscriptionId]);
+    const page = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    expect(page.items.find((i: { kind: string }) => i.kind === 'monthly').amountCents).toBe(6000);
+    expect(page.totalCents).toBe(27000 + 6000);
+    const month = await state.db.query<{ amount_cents: number }>('select amount_cents from subscription_payments where subscription_id = $1', [subscriptionId]);
+    expect(month.rows.map((r) => Number(r.amount_cents))).toEqual([6000]);
+
+    // Escolhido (Pix gerado): o valor fica como foi emitido.
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'pix' } });
+    await state.db.query('update project_subscriptions set amount_cents = 7000 where id = $1', [subscriptionId]);
+    const after = await state.db.query<{ amount_cents: number }>('select amount_cents from subscription_payments where subscription_id = $1', [subscriptionId]);
+    expect(after.rows.map((r) => Number(r.amount_cents))).toEqual([6000]);
+    expect((await app.inject({ url: `/finance/client-links/${token}` })).json().totalCents).toBe(33000);
+  });
+
   it('cartão: se a assinatura não começa no mês do link, a mensalidade fica no checkout (nada some)', async () => {
     const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
       .map((c: { key: string }) => c.key);

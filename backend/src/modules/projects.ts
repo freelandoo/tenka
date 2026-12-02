@@ -705,8 +705,10 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
           } else {
             await client.query(
               `update public.project_subscriptions
-                  set amount_cents = $2, due_day = $3, status = 'inactive',
-                      hosting_status = 'pending_delivery', cancelled_at = null,
+                  set amount_cents = $2, due_day = $3, status = case when tracking_only and status = 'active' then status else 'inactive' end,
+                      -- Em acompanhamento e ativa: mudar o valor não desliga a cobrança dos próximos meses.
+                      hosting_status = case when tracking_only and status = 'active' then hosting_status else 'pending_delivery' end,
+                      cancelled_at = null,
                       sync_error = null
                 where id = $1`,
               [current.id, monthlyFeeCents, dueDay],

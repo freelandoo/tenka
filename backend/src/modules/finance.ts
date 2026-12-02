@@ -988,14 +988,19 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
           await client.query(
             `update public.project_subscriptions
                 set amount_cents = $2, due_day = $3,
-                    service_name = coalesce($4, service_name), status = 'inactive',
-                    hosting_status = 'pending_delivery', cancelled_at = null, sync_error = null
+                    service_name = coalesce($4, service_name),
+                    status = case when tracking_only and status = 'active' then status else 'inactive' end,
+                    -- Em acompanhamento e ativa: mudar o valor não desliga a cobrança dos próximos meses.
+                    hosting_status = case when tracking_only and status = 'active' then hosting_status else 'pending_delivery' end,
+                    cancelled_at = null, sync_error = null
               where project_id = $1`,
             [id, parsed.data.amountCents, parsed.data.dueDay, parsed.data.serviceName ?? null],
           );
           await client.query(
             `update public.projects
-                set monthly_fee_cents = $2, due_day = $3, subscription_active = false
+                set monthly_fee_cents = $2, due_day = $3,
+                    subscription_active = exists (select 1 from public.project_subscriptions ps
+                      where ps.project_id = $1 and ps.tracking_only and ps.status = 'active')
               where id = $1`,
             [id, parsed.data.amountCents, parsed.data.dueDay],
           );
