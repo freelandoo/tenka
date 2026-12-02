@@ -297,7 +297,17 @@
 .pay-steps span { color: inherit; opacity: 0.85; }
 
 /* "O que acontece agora" e quadro mês a mês */
-.pay-now { margin: 0; padding: 12px 14px; border-left: 3px solid var(--tf-acc); background: color-mix(in srgb, var(--tf-acc) 8%, transparent); line-height: 1.55; }
+.pay-now { display: grid; gap: 8px; padding: 12px 14px; border-left: 3px solid var(--tf-acc); background: color-mix(in srgb, var(--tf-acc) 8%, transparent); line-height: 1.5; }
+.pay-now > strong { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tf-acc); }
+.pay-now dl { display: grid; gap: 8px; margin: 0; }
+.pay-now dl > div { display: grid; grid-template-columns: 92px 1fr; gap: 10px; }
+.pay-now dt { font-weight: 700; }
+.pay-now dd { margin: 0; }
+.pay-option b small { display: block; font-size: 11px; font-weight: 400; opacity: 0.75; }
+.pay-choice__count { display: grid; gap: 8px; }
+.pay-choice__count [role="group"] { display: flex; flex-wrap: wrap; gap: 8px; }
+.pay-count { display: grid; justify-items: center; gap: 2px; min-width: 88px; }
+.pay-count small { font-size: 11px; letter-spacing: 0; text-transform: none; }
 .pay-plan { display: grid; gap: 8px; }
 .pay-plan > strong { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tf-acc); }
 .pay-plan ol { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--tf-faint); }

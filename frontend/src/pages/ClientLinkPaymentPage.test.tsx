@@ -49,16 +49,17 @@ describe('página do link de cobrança do cliente', () => {
       <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('Como funciona')).toBeInTheDocument();
     expect(screen.getByText(/Hospedagem: R\$ 60 por mês\. Vence todo dia 10/)).toBeInTheDocument();
-    expect(screen.getByText(/Você paga 1 Pix de R\$ 710/)).toBeInTheDocument();
+    expect(screen.getByText('1 Pix de R$ 710. Projeto R$ 650 + Hospedagem 12/2026 R$ 60.')).toBeInTheDocument();
+    expect(screen.getByText('Só Hospedagem: R$ 60 por mês, todo dia 10.')).toBeInTheDocument();
     expect(screen.getByText('Mensalidade de dezembro/2026 · vence 10/12/2026')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Pix à vista/ }).closest('label')).toHaveTextContent("R$ 710");
     fireEvent.click(screen.getByRole('button', { name: 'Dia 20' }));
     const card = screen.getByRole('radio', { name: /Cartão de crédito/ });
     expect(card.closest('label')).toHaveTextContent(/R\$ 744,07/);
-    expect(card.closest('label')).toHaveTextContent(/mensalidade sem taxa/);
+    expect(card.closest('label')).toHaveTextContent(/só sobre o projeto/);
     fireEvent.click(card);
     expect(screen.getByRole('option', { name: '1ª de R$ 124,02 + 5x de R$ 124,01' })).toBeInTheDocument();
-    expect(screen.getByText(/Você paga tudo agora, no cartão:\s+R\$ 744,07/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$ 744,07 no cartão, tudo junto/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox', { name: /Simular parcelas/ }), { target: { value: '6' } });
     const months = screen.getByRole('list', { name: 'Quanto você paga em cada mês' }).querySelectorAll('li');
     expect(months).toHaveLength(7);
@@ -92,15 +93,17 @@ describe('página do link de cobrança do cliente', () => {
     render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
       <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('Site 3D — Restante')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: /Pix parcelado/ }));
-    fireEvent.change(screen.getByRole('combobox', { name: /Quantas parcelas/ }), { target: { value: '3' } });
+    const split = screen.getByRole('radio', { name: /Pix parcelado/ });
+    expect(split.closest('label')).toHaveTextContent(/R\$ 173,33por mês, em 3x/);
+    fireEvent.click(split);
+    fireEvent.click(screen.getByRole('button', { name: /^3x/ }));
+    expect(screen.getByText('R$ 173,33 por mês: parcela do projeto R$ 113,33 + Hospedagem R$ 60.')).toBeInTheDocument();
     const months = (await screen.findByRole('list', { name: 'Quanto você paga em cada mês' })).querySelectorAll('li');
     expect([...months].map((m) => m.textContent)).toEqual([
       'Dezembro/2026Parcela 1/3 no Pix R$ 113,34 + Hospedagem 12/2026 R$ 60R$ 173,34',
       'Janeiro/2027Parcela 2/3 no Pix R$ 113,33 + Hospedagem R$ 60R$ 173,33',
       'Fevereiro/2027Parcela 3/3 no Pix R$ 113,33 + Hospedagem R$ 60R$ 173,33',
       'A partir de março/2027Só HospedagemR$ 60/mês']);
-    expect(screen.getByText(/fica fora das parcelas, com Pix próprio/)).toBeInTheDocument();
   });
 
   it('Pix parcelado: mostra as parcelas, o Pix da que está pronta e quando sai o das próximas', async () => {
