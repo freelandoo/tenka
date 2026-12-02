@@ -16,6 +16,7 @@ function task(id: string, day: string, row_key: DailyTaskRow['row_key']): DailyT
     start_time: null,
     series_id: null,
     series_day: null,
+    reminder_offsets: [],
     created_by: null,
     created_at: '2026-08-01T00:00:00Z',
     updated_at: '2026-08-01T00:00:00Z',

@@ -16,6 +16,8 @@ export interface CreateDailyTaskInput {
   assigneeId: string | null;
   /** `HH:MM` ou null. */
   startTime: string | null;
+  /** Minutos antes do horário; [] = sem aviso. */
+  reminderOffsets: number[];
   /** Com regra, cria a série a partir de `day` (sempre em Planejamento). */
   repeat: DailyRepeatRule | null;
 }
@@ -31,6 +33,7 @@ export interface UpdateDailyTaskInput {
   project_id?: string | null;
   assignee_id?: string | null;
   start_time?: string | null;
+  reminder_offsets?: number[];
 }
 
 /**
@@ -50,6 +53,12 @@ export async function fetchRange(
     },
   });
   return data.tasks;
+}
+
+/** Ids de quem tem WhatsApp verificado e pode receber aviso (sem o número). */
+export async function fetchReminderRecipients(): Promise<Set<string>> {
+  const data = await apiRequest<{ userIds: string[] }>('/dailies/reminder-recipients');
+  return new Set(data.userIds);
 }
 
 /** Criação via RPC: a posição final é calculada sob lock da célula. */

@@ -2269,6 +2269,32 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 .daily-repeat__inline .panel-field__hint { flex-basis: 100%; margin: 0; }
 .daily-repeat__month-day { width: 80px; }
 .daily-repeat__ends { max-width: 180px; }
+.daily-reminders { display: grid; gap: 8px; }
+.daily-reminders__list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.daily-reminders__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-line);
+  font-size: 12.5px;
+  color: var(--panel-text);
+}
+.daily-reminders__chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--panel-text-dim);
+  cursor: pointer;
+}
+.daily-reminders__chip button:hover { background: rgba(255, 255, 255, 0.08); color: var(--panel-text); }
+.daily-reminders__unit { width: auto; }
+.panel-field__hint.daily-reminders__warn { color: #ff9c72; }
 
 /* ---- rodapé do post-it de diária: responsável + projeto ----
    O .postit__company nasceu solto e absoluto no post-it do Kanban. Aqui ele

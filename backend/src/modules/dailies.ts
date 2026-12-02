@@ -9,6 +9,8 @@ import {
   endSeriesFrom,
   generateOccurrences,
   isoDay,
+  reminderOffsetsSchema,
+  uniqueOffsets,
   repeatSchema,
   timeSchema,
   updateSeriesFrom,
@@ -18,6 +20,7 @@ import {
 // agenda da semana é operação, não some no portal do cliente por acidente.
 const DAILY_PATCH_COLS = [
   'title', 'description', 'color_key', 'project_id', 'assignee_id', 'start_time',
+  'reminder_offsets',
 ] as const;
 
 const createSchema = z.object({
@@ -29,6 +32,7 @@ const createSchema = z.object({
   projectId: z.string().uuid().nullable().default(null),
   assigneeId: z.string().uuid().nullable().default(null),
   startTime: timeSchema,
+  reminderOffsets: reminderOffsetsSchema,
   /** Com regra, o post-it vira série: as ocorrências vão sempre para Planejamento. */
   repeat: repeatSchema.nullable().default(null),
 });
@@ -85,11 +89,11 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
           [i.title, i.day, i.rowKey, i.colorKey, i.description, i.projectId, i.assigneeId],
         );
         const created = (rows[0] as { id: string }).id;
-        if (i.startTime) {
-          await client.query('update public.daily_tasks set start_time = $2 where id = $1', [
-            created,
-            i.startTime,
-          ]);
+        if (i.startTime || i.reminderOffsets.length) {
+          await client.query(
+            'update public.daily_tasks set start_time = $2, reminder_offsets = $3::smallint[] where id = $1',
+            [created, i.startTime, uniqueOffsets(i.reminderOffsets)],
+          );
         }
         return created;
       });
@@ -101,7 +105,13 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch('/dailies/:id', staffOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const patch = buildPatch(DAILY_PATCH_COLS, (req.body ?? {}) as Record<string, unknown>);
+    const body = { ...((req.body ?? {}) as Record<string, unknown>) };
+    if (body.reminder_offsets !== undefined) {
+      const offsets = reminderOffsetsSchema.safeParse(body.reminder_offsets);
+      if (!offsets.success) return reply.code(400).send({ error: 'invalid-body' });
+      body.reminder_offsets = uniqueOffsets(offsets.data);
+    }
+    const patch = buildPatch(DAILY_PATCH_COLS, body);
     if (!patch) return reply.code(400).send({ error: 'nada-a-atualizar' });
     try {
       await withActor(req.userId!, (client) =>
@@ -163,6 +173,13 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       return sendDbError(err, reply);
     }
+  });
+
+  // Quem pode receber aviso: só ids de quem tem número verificado (sem expor o número).
+  app.get('/dailies/reminder-recipients', staffOnly, async (_req, reply) => {
+    const { rows } = await getPool().query<{ user_id: string }>(
+      'select user_id from public.personal_report_settings where verified_at is not null and phone is not null');
+    return reply.send({ userIds: rows.map((r) => r.user_id) });
   });
 
   // Estatísticas do mês (a agregação em si roda no frontend — teamService).

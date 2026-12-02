@@ -9,6 +9,7 @@ const enabled = process.env.TENKA_MONTHLY_DB_TEST === '1'
 
 const fields = (title: string) => ({
   title, description: '', colorKey: 'azul', projectId: null, assigneeId: null, startTime: '10:00',
+  reminderOffsets: [10, 60],
 });
 
 async function days(seriesId: string): Promise<string[]> {
@@ -61,6 +62,9 @@ describe.skipIf(!enabled)('repetição dos post-its no Postgres', () => {
       createSeries(db, fields('Fechamento'), { frequency: 'monthly', monthDay: 31, endsOn: null }, '2027-01-01'));
     await generateOccurrences('2027-03-31');
     expect(await days(id)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+    const offsets = await getPool().query<{ reminder_offsets: number[] }>(
+      'select reminder_offsets from public.daily_tasks where series_id = $1 limit 1', [id]);
+    expect(offsets.rows[0]!.reminder_offsets).toEqual([60, 10]);
   });
 
   it('"esta e as próximas" troca a regra e preserva o que já foi executado', async () => {

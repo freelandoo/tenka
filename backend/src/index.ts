@@ -41,6 +41,7 @@ import { followupRoutes } from './followup/routes';
 import { collectionRoutes } from './collections/routes';
 import { groupLinkJob } from './whatsapp/groupLinks';
 import { personalReportWorker } from './personalReports/worker';
+import { dailyReminderWorker } from './dailyReminders/worker';
 
 const app = Fastify({
   logger: { level: env.nodeEnv === 'production' ? 'info' : 'debug' },
@@ -122,6 +123,7 @@ async function main(): Promise<void> {
     financeWorker.start();
     reminderWorker.start((err) => app.log.error({ err }, 'Falha no worker de lembretes internos'));
     personalReportWorker.start((err) => app.log.error({ err }, 'Falha no worker de resumos pessoais'));
+    dailyReminderWorker.start((err) => app.log.error({ err }, 'Falha no worker de avisos das diárias'));
     groupLinkJob.start((err) => app.log.warn({ err }, 'Falha ao vincular grupos do WhatsApp aos projetos'));
     // Loja (Mercado Pago): independente do Asaas; só liga com o MP configurado.
     storeReconcileJob.start(app);
@@ -162,6 +164,7 @@ for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     financeWorker.stop();
     reminderWorker.stop();
     personalReportWorker.stop();
+    dailyReminderWorker.stop();
     groupLinkJob.stop();
     reconciliationJob.stop();
     storeReconcileJob.stop();

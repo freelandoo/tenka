@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LoaderCircle, Trash2 } from 'lucide-react';
@@ -13,7 +13,14 @@ import { PostItColorPicker } from '../../projects/components/PostItColorPicker';
 import { PanelOverlay } from '../../panel/PanelOverlay';
 import { useToast } from '../../panel/ToastContext';
 import * as service from '../services/dailiesService';
-import { dailyScheduleFormSchema, toRepeatRule, type DailyScheduleFormValues } from '../schemas';
+import {
+  dailyScheduleFormSchema,
+  reminderModeOf,
+  reminderOffsetsFor,
+  toRepeatRule,
+  type DailyScheduleFormValues,
+} from '../schemas';
+import { DailyReminderFields } from './DailyReminderFields';
 import { DailyRepeatFields } from './DailyRepeatFields';
 import { DAILY_ROW_LABELS } from '../hooks/useDailies';
 import { formatDayShort, parseISODate } from '../weeks';
@@ -87,10 +94,21 @@ export function DailyFormModal({
       weekdays: series?.frequency === 'weekly' ? series.weekdays : [isoWeekday(ruleDay)],
       monthDay: series?.frequency === 'monthly' ? series.monthDay : Number(ruleDay.slice(8, 10)),
       endsOn: series?.endsOn ?? '',
+      reminderMode: reminderModeOf(task?.reminder_offsets ?? []),
+      reminderOffsets: task?.reminder_offsets ?? [],
       scope: 'one',
     },
   });
-  const [repeatMode, scope] = useWatch({ control, name: ['repeatMode', 'scope'] });
+  const [repeatMode, scope, reminderMode, startTimeValue, assigneeId] = useWatch({
+    control,
+    name: ['repeatMode', 'scope', 'reminderMode', 'startTime', 'assigneeId'],
+  });
+  const [recipients, setRecipients] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (reminderMode === 'none' || recipients) return;
+    service.fetchReminderRecipients().then(setRecipients).catch(() => undefined);
+  }, [reminderMode, recipients]);
+  const assigneeName = profiles.find((p) => p.id === assigneeId)?.name ?? null;
   const applyToSeries = series !== null && scope === 'series';
 
   const onSubmit = handleSubmit(async (values) => {
@@ -98,6 +116,7 @@ export function DailyFormModal({
     try {
       const startTime = values.startTime === '' ? null : values.startTime;
       const repeat = toRepeatRule(values);
+      const reminderOffsets = reminderOffsetsFor(values);
       if (isEdit && applyToSeries && repeat) {
         await service.updateDailySeries(task.id, {
           title: values.title,
@@ -106,6 +125,7 @@ export function DailyFormModal({
           projectId: values.projectId === '' ? null : values.projectId,
           assigneeId: values.assigneeId === '' ? null : values.assigneeId,
           startTime,
+          reminderOffsets,
           repeat,
         });
         toast('success', 'Repetição atualizada a partir deste dia.');
@@ -117,6 +137,7 @@ export function DailyFormModal({
           project_id: values.projectId === '' ? null : values.projectId,
           assignee_id: values.assigneeId === '' ? null : values.assigneeId,
           start_time: startTime,
+          reminder_offsets: reminderOffsets,
         });
         toast('success', 'Post-it atualizado.');
       } else {
@@ -129,6 +150,7 @@ export function DailyFormModal({
           projectId: values.projectId === '' ? null : values.projectId,
           assigneeId: values.assigneeId === '' ? null : values.assigneeId,
           startTime,
+          reminderOffsets,
           repeat,
         });
         if (repeat) toast('success', 'Repetição criada. Os próximos post-its já aparecem no mural.');
@@ -231,6 +253,15 @@ export function DailyFormModal({
           />
           {errors.startTime && <p className="panel-field__error">{errors.startTime.message}</p>}
         </div>
+
+        <DailyReminderFields
+          control={control}
+          register={register}
+          reminderMode={reminderMode}
+          hasTime={startTimeValue !== ''}
+          assigneeName={assigneeName}
+          assigneeReachable={recipients && assigneeId ? recipients.has(assigneeId) : null}
+        />
 
         {series && (
           <fieldset className="panel-field daily-scope">

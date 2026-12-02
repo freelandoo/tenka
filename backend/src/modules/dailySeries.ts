@@ -12,6 +12,8 @@ const MAX_AHEAD_DAYS = 180;
 const MAX_BEHIND_DAYS = 31;
 
 export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Minutos antes do horário; até 4 avisos, no máximo 1 dia antes. */
+export const reminderOffsetsSchema = z.array(z.number().int().min(1).max(1440)).max(4).default([]);
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
 
 export const repeatSchema = z.discriminatedUnion('frequency', [
@@ -36,6 +38,7 @@ export interface SeriesFields {
   projectId: string | null;
   assigneeId: string | null;
   startTime: string | null;
+  reminderOffsets: number[];
 }
 
 function ruleColumns(rule: RepeatRule) {
@@ -43,6 +46,11 @@ function ruleColumns(rule: RepeatRule) {
     weekdays: rule.frequency === 'weekly' ? [...new Set(rule.weekdays)].sort((a, b) => a - b) : [],
     monthDay: rule.frequency === 'monthly' ? rule.monthDay : null,
   };
+}
+
+/** Sem repetidos e do mais distante para o mais próximo (60, 10). */
+export function uniqueOffsets(offsets: number[]): number[] {
+  return [...new Set(offsets)].sort((a, b) => b - a);
 }
 
 /** Gera ocorrências até `until`, limitado a hoje + MAX_AHEAD_DAYS (fuso de SP). */
@@ -82,15 +90,17 @@ export async function createSeries(
   const { rows } = await db.query<{ id: string }>(
     `insert into public.daily_task_series
        (title, description, color_key, project_id, assignee_id, start_time,
-        frequency, weekdays, month_day, starts_on, ends_on, generated_until, created_by)
+        frequency, weekdays, month_day, starts_on, ends_on, generated_until, created_by,
+        reminder_offsets)
      values (trim($1), $2, $3, $4, coalesce($5, public.current_user_id()), $6,
              $7, $8::smallint[], $9, $10::date, $11,
              -- Não gera passado distante: uma data antiga criaria milhares de post-its.
              greatest($10::date - 1, timezone('America/Sao_Paulo', now())::date - $12::int),
-             public.current_user_id())
+             public.current_user_id(), $13::smallint[])
      returning id`,
     [fields.title, fields.description, fields.colorKey, fields.projectId, fields.assigneeId,
-     fields.startTime, rule.frequency, weekdays, monthDay, startsOn, rule.endsOn, MAX_BEHIND_DAYS],
+     fields.startTime, rule.frequency, weekdays, monthDay, startsOn, rule.endsOn, MAX_BEHIND_DAYS,
+     uniqueOffsets(fields.reminderOffsets)],
   );
   return rows[0]!.id;
 }
@@ -133,11 +143,12 @@ export async function updateSeriesFrom(
     `update public.daily_task_series
         set title = trim($2), description = $3, color_key = $4, project_id = $5,
             assignee_id = $6, start_time = $7, frequency = $8, weekdays = $9::smallint[],
-            month_day = $10, ends_on = $11,
+            month_day = $10, ends_on = $11, reminder_offsets = $13::smallint[],
             generated_until = $12::date - 1
       where id = $1`,
     [seriesId, fields.title, fields.description, fields.colorKey, fields.projectId,
-     fields.assigneeId, fields.startTime, rule.frequency, weekdays, monthDay, rule.endsOn, from],
+     fields.assigneeId, fields.startTime, rule.frequency, weekdays, monthDay, rule.endsOn, from,
+     uniqueOffsets(fields.reminderOffsets)],
   );
 }
 

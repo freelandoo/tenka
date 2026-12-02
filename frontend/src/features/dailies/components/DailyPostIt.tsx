@@ -1,7 +1,7 @@
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Repeat } from 'lucide-react';
+import { Bell, Repeat } from 'lucide-react';
 import type { DailyTaskRow } from '../../../lib/supabase/database.types';
 import { postItPhysicality } from '../../projects/colors';
 
@@ -95,11 +95,13 @@ export function DailyPostIt({
 /** Horário e marca de repetição, acima do título; some quando não há nenhum. */
 function DailyPostItWhen({ task }: { task: DailyTaskRow }) {
   const time = task.start_time?.slice(0, 5) ?? null;
+  const alerts = time !== null && task.reminder_offsets?.length > 0;
   if (!time && !task.series_id) return null;
   return (
     <span className="postit__when">
       {time && <span>{time}</span>}
       {task.series_id && <Repeat size={10} aria-label="Repete" />}
+      {alerts && <Bell size={10} aria-label="Com aviso" />}
     </span>
   );
 }

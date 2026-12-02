@@ -120,6 +120,8 @@ export interface DailyTaskRow {
   series_id: string | null;
   /** Dia previsto pela regra; mover o post-it muda `day`, não este. */
   series_day: string | null;
+  /** Minutos antes do horário para avisar o responsável no WhatsApp (0079). */
+  reminder_offsets: number[];
   /** Regra atual da série, quando houver (vem do GET /dailies). */
   repeat?: DailyRepeatRule | null;
   created_by: string | null;

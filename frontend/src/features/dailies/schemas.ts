@@ -28,13 +28,38 @@ export const dailyScheduleFormSchema = dailyTaskFormSchema
     weekdays: z.array(z.number().int().min(1).max(7)),
     monthDay: z.number({ message: 'Dia entre 1 e 31.' }).int().min(1, 'Dia entre 1 e 31.').max(31, 'Dia entre 1 e 31.'),
     endsOn: z.string(),
+    reminderMode: z.enum(['none', 'important', 'custom']),
+    /** Minutos antes do horário, já resolvidos a partir do modo. */
+    reminderOffsets: z.array(z.number().int().min(1).max(1440)).max(4, 'No máximo 4 avisos.'),
     /** Só vale para post-it repetido: "só esta" ou "esta e as próximas". */
     scope: z.enum(['one', 'series']),
   })
   .refine((v) => v.repeatMode !== 'weekly' || v.weekdays.length > 0, {
     path: ['weekdays'],
     message: 'Escolha pelo menos um dia.',
+  })
+  .refine((v) => reminderOffsetsFor(v).length === 0 || v.startTime !== '', {
+    path: ['startTime'],
+    message: 'Avisos precisam de um horário.',
   });
+
+/** "Importante" avisa 1 h e 10 min antes. */
+export const IMPORTANT_OFFSETS = [60, 10];
+
+export function reminderOffsetsFor(values: {
+  reminderMode: 'none' | 'important' | 'custom';
+  reminderOffsets: number[];
+}): number[] {
+  if (values.reminderMode === 'important') return IMPORTANT_OFFSETS;
+  if (values.reminderMode === 'custom') return values.reminderOffsets;
+  return [];
+}
+
+export function reminderModeOf(offsets: number[]): 'none' | 'important' | 'custom' {
+  if (!offsets.length) return 'none';
+  const sorted = [...offsets].sort((a, b) => b - a);
+  return sorted.join() === IMPORTANT_OFFSETS.join() ? 'important' : 'custom';
+}
 
 export type DailyScheduleFormValues = z.infer<typeof dailyScheduleFormSchema>;
 
