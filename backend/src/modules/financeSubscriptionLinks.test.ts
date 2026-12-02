@@ -135,7 +135,7 @@ describe('mensalidade no link Tenka', () => {
     expect(again.json().missing).not.toContain('email');
   });
 
-  it('mês reservado pelo link de cobrança do cliente: só sai de "em aberto" quando o cliente ativa o cartão', async () => {
+  it('mês reservado pelo link de cobrança do cliente: só sai de "em aberto" quando o Mercado Pago autoriza o cartão', async () => {
     const key = await link();
     const first = await state.db.query<{ first_due_date: string }>(
       'select first_due_date::text from finance_subscription_links where token = $1', [key]);
@@ -149,8 +149,11 @@ describe('mensalidade no link Tenka', () => {
       [clientLink.rows[0]!.id, JSON.stringify({ token: key, paymentIds: [month.rows[0]!.id] })]);
     const chosen = await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });
     expect(chosen.statusCode, chosen.body).toBe(200);
-    const status = await state.db.query<{ status: string }>('select status from subscription_payments where id = $1', [month.rows[0]!.id]);
-    expect(status.rows[0]!.status).toBe('cancelled');
+    const status = () => state.db.query<{ status: string }>('select status from subscription_payments where id = $1', [month.rows[0]!.id]);
+    // Escolheu cartão mas ainda não autorizou no Mercado Pago: o mês segue em aberto.
+    expect((await status()).rows[0]!.status).toBe('pending');
+    await applyMpSubscriptionPreapproval({ id: 'mp-sub-1', status: 'authorized' });
+    expect((await status()).rows[0]!.status).toBe('cancelled');
     await state.db.exec('delete from finance_client_link_events; delete from finance_client_links;');
   });
 

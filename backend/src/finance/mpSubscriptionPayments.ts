@@ -1,5 +1,6 @@
 import { getPool, withActor } from '../db/pool';
 import { followingMonthlyDueDate } from './dueDate';
+import { cancelReservedMonths } from './clientLinks/recurring';
 import { reaisToCents, type MercadoPagoApi, type MpAuthorizedPayment,
   type MpPayment, type MpPreapproval } from '../payments/mercadopago';
 
@@ -12,9 +13,9 @@ function subscriptionId(reference: unknown): string | null {
 
 export async function applyMpSubscriptionPreapproval(pre: MpPreapproval): Promise<boolean> {
   const id = subscriptionId(pre.external_reference);
-  const found = await getPool().query<{ id: string; subscription_id: string; project_id: string;
+  const found = await getPool().query<{ id: string; token: string; subscription_id: string; project_id: string;
     mp_preapproval_id: string | null }>(
-    `select l.id, l.subscription_id, ps.project_id, l.mp_preapproval_id
+    `select l.id, l.token, l.subscription_id, ps.project_id, l.mp_preapproval_id
        from public.finance_subscription_links l
        join public.project_subscriptions ps on ps.id = l.subscription_id
       where l.revoked_at is null
@@ -44,6 +45,8 @@ export async function applyMpSubscriptionPreapproval(pre: MpPreapproval): Promis
             hosting_status = case when hosting_status = 'legacy' then hosting_status else 'authorized' end
           where id = $1`, [link.subscription_id]);
       await db.query('update public.projects set subscription_active = true where id = $1', [link.project_id]);
+      // Mês reservado pelo link de cobrança do cliente: agora a assinatura cobra, sai de "em aberto".
+      await cancelReservedMonths(db, link.token);
     } else if (['cancelled', 'paused'].includes(status)) {
       await db.query(
         `update public.project_subscriptions set status = $2, app_managed = false,

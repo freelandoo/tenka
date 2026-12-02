@@ -187,3 +187,28 @@ export async function cardRecurrence(db: Db, linkId: string) {
   return rows.map((r) => ({ url: `/mensalidade/${r.token}`, description: r.description, amountCents: Number(r.amount_cents),
     firstDue: r.first_due_date, chosen: r.method === 'card' }));
 }
+
+/**
+ * Meses que o link de cobrança do cliente reservou para o link de mensalidade
+ * `token` (ver moveMonthlyToCardRecurrence) e que nada mais está cobrando.
+ * Pix: são cancelados ao escolher (o 1º Pix da mensalidade cobra o mês).
+ * Cartão: só quando o Mercado Pago autoriza a assinatura (antes da 1ª cobrança);
+ * se o cliente desistir no meio, o mês segue em aberto.
+ */
+const RESERVED_MONTHS = `select sp.id from public.subscription_payments sp
+  where sp.id in (select jsonb_array_elements_text(e.detail->'paymentIds')::uuid
+                    from public.finance_client_link_events e
+                   where e.kind = 'card_recurring' and e.detail->>'token' = $1)
+    and sp.status in ('pending','overdue') and sp.asaas_payment_id is null and sp.mp_payment_id is null
+    and not exists (select 1 from public.finance_client_link_items i join public.finance_client_links l on l.id = i.link_id
+                     where i.subscription_payment_id = sp.id and l.status = 'open')
+    and not exists (select 1 from public.client_billing_batch_items bi
+                     where bi.subscription_payment_id = sp.id and bi.status = 'active')`;
+
+export async function reservedMonths(db: Db, token: string): Promise<string[]> {
+  return (await db.query<{ id: string }>(RESERVED_MONTHS, [token])).rows.map((r) => r.id);
+}
+
+export async function cancelReservedMonths(db: Db, token: string): Promise<void> {
+  await db.query(`update public.subscription_payments set status = 'cancelled' where id in (${RESERVED_MONTHS})`, [token]);
+}
