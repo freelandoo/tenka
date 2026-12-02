@@ -26,6 +26,7 @@ import AdminFinancePage from './admin/AdminFinancePage';
 import AdminSitePage from './admin/AdminSitePage';
 import AdminStorePage from './admin/AdminStorePage';
 import AdminSettingsPage from './admin/AdminSettingsPage';
+import AdminAuditPage from './admin/AdminAuditPage';
 import '../../styles/panel.css';
 
 /** Manda cada papel para a sua porta de entrada (cliente ≠ equipe). */
@@ -188,6 +189,14 @@ export default function PanelRoutes() {
               element={
                 <RequireAdmin>
                   <AdminSettingsPage />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="admin/configuracoes/registro-de-auditoria"
+              element={
+                <RequireAdmin>
+                  <AdminAuditPage />
                 </RequireAdmin>
               }
             />

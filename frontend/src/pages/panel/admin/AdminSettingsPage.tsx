@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarCheck, MessageSquare } from 'lucide-react';
+import { ArrowRight, CalendarCheck, ClipboardList, MessageSquare } from 'lucide-react';
 import { fetchStatus, type WhatsappStatus } from '../../../features/whatsapp/whatsappService';
 import {
   fetchGoogleStatus,
@@ -121,6 +121,22 @@ export default function AdminSettingsPage() {
               {google?.email ? ` (${google.email})` : ''}. A autorização é feita a partir do
               agendamento de uma reunião.
             </p>
+          </article>
+
+          <article className="panel-card">
+            <div className="panel-card__head">
+              <h3 className="panel-card__title">
+                <ClipboardList size={16} aria-hidden="true" />
+                Registro de auditoria
+              </h3>
+            </div>
+            <p className="panel-card__text">
+              Consulte ações manuais e automáticas, entregas, falhas e objetos criados na plataforma.
+            </p>
+            <Link to="/painel/admin/configuracoes/registro-de-auditoria" className="panel-btn">
+              Abrir registro
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
           </article>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { withActor } from '../db/pool';
+import { getPool, withActor } from '../db/pool';
 import { nextServiceDueDate, type ServiceFrequency } from './recurringService';
 import { queueClientBillingBatchOperation } from './queue';
 
@@ -24,7 +24,10 @@ const WINDOW = "(timezone('America/Sao_Paulo', now())::date + 7)";
  * ponto de serialização — duas execuções concorrentes não geram duas cobranças.
  */
 export async function scheduleMonthlyCharge(): Promise<boolean> {
-  return withActor(null, async (client) => {
+  const runId = randomUUID();
+  let attempted: { clientId: string; dueDate: string; billingType: string } | null = null;
+  try {
+  return await withActor(null, async (client) => {
     const target = await client.query<{ client_id: string; next_due_date: string; billing_type: string }>(
       `select client_id, next_due_date, billing_type from (
          select p.client_id, ps.next_due_date,
@@ -71,11 +74,14 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
     );
     const picked = target.rows[0];
     if (!picked) return false;
+    attempted = { clientId: picked.client_id, dueDate: picked.next_due_date,
+      billingType: picked.billing_type };
 
     // Serializa por cliente: outra execução concorrente pula este e segue.
     const lock = await client.query(
       'select id from public.clients where id = $1 for update skip locked', [picked.client_id]);
     if (!lock.rows[0]) return false;
+    await client.query("select set_config('app.audit_run_id', $1, true)", [runId]);
 
     const dueDate = picked.next_due_date;
     const billingType = picked.billing_type;
@@ -196,7 +202,18 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
       );
     }
 
-    if (items.length === 0) return true;
+    if (items.length === 0) {
+      await client.query(
+        `insert into public.audit_events
+           (area, action, entity_type, origin, status, quantity, expected_quantity,
+            correlation_id, operation_key, metadata)
+         values ('financeiro', 'monthly_generation_run', 'client_billing_batches',
+           'system', 'skipped', 0, $1, $2, $3,
+           jsonb_build_object('dueDate', $4::date, 'billingType', $5::text))`,
+        [subs.rows.length + svcs.rows.length, runId,
+          `billing:${picked.client_id}:${dueDate}:${billingType}`, dueDate, billingType]);
+      return true;
+    }
 
     const batchId = randomUUID();
     const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0);
@@ -220,6 +237,29 @@ export async function scheduleMonthlyCharge(): Promise<boolean> {
       client, items[0]!.projectId, batchId,
       { scheduledSubscriptionIds, scheduledServiceIds }, 'Cobrança recorrente automática');
     if (!queued) throw new Error('Falha ao enfileirar cobrança recorrente.');
+    await client.query(
+      `insert into public.audit_events
+         (area, action, entity_type, entity_id, origin, status, quantity,
+          expected_quantity, correlation_id, operation_key, metadata)
+       values ('financeiro', 'monthly_generation_run', 'client_billing_batches', $1,
+         'system', 'success', $2, $3, $4, $5,
+         jsonb_build_object('dueDate', $6::date, 'billingType', $7::text))`,
+      [batchId, items.length, subs.rows.length + svcs.rows.length, runId,
+        `billing:${picked.client_id}:${dueDate}:${billingType}`, dueDate, billingType]);
     return true;
   });
+  } catch (error) {
+    const failed = attempted as { clientId: string; dueDate: string; billingType: string } | null;
+    await getPool().query(
+      `insert into public.audit_events
+         (area, action, entity_type, origin, status, quantity, correlation_id,
+          operation_key, error_code, metadata)
+       values ('financeiro', 'monthly_generation_run', 'client_billing_batches',
+         'system', 'failed', 0, $1, $2, 'monthly-generation-failed',
+         jsonb_build_object('dueDate', $3::date, 'billingType', $4::text))`,
+      [runId, failed ? `billing:${failed.clientId}:${failed.dueDate}:${failed.billingType}` : null,
+        failed?.dueDate ?? null, failed?.billingType ?? null],
+    ).catch(() => {});
+    throw error;
+  }
 }

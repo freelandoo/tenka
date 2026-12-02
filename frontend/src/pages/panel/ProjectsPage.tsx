@@ -51,7 +51,8 @@ export default function ProjectsPage() {
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [notesId, setNotesId] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>('kanban');
+  const [aba, setAba] = useState<Aba>(() =>
+    new URLSearchParams(location.search).get('aba') === 'diarias' ? 'diarias' : 'kanban');
   // O Acompanhamento mudou para o Atendimento; links antigos dos relatórios
   // (`?aba=acompanhamento`) continuam chegando lá.
   useEffect(() => {

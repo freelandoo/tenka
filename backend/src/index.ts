@@ -42,6 +42,7 @@ import { collectionRoutes } from './collections/routes';
 import { groupLinkJob } from './whatsapp/groupLinks';
 import { personalReportWorker } from './personalReports/worker';
 import { dailyReminderWorker } from './dailyReminders/worker';
+import { auditEventRoutes } from './modules/auditEvents';
 
 const app = Fastify({
   logger: { level: env.nodeEnv === 'production' ? 'info' : 'debug' },
@@ -90,6 +91,7 @@ async function main(): Promise<void> {
   // Loja pública: catálogo (L1). Independente do financeiro do Asaas.
   await app.register(storeRoutes);
   await app.register(storeAdminRoutes);
+  await app.register(auditEventRoutes);
   // Webhook da Evolution: não passa por auth de painel (valida x-webhook-secret).
   await app.register(webhookRoutes);
 

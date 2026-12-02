@@ -123,7 +123,7 @@ export async function storeAdminRoutes(app: FastifyInstance): Promise<void> {
     const parsed = productInputSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'dados-invalidos', issues: parsed.error.flatten().fieldErrors });
     try {
-      const product = await createCustomProduct(getPool(), parsed.data);
+      const product = await withActor(req.userId!, (db) => createCustomProduct(db, parsed.data));
       req.log.info({ product: product.slug, admin: req.userId }, 'loja.produto.criado');
       return reply.code(201).send({ product });
     } catch (err) {
@@ -137,7 +137,7 @@ export async function storeAdminRoutes(app: FastifyInstance): Promise<void> {
     const parsed = productPatchSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'dados-invalidos', issues: parsed.error.flatten().fieldErrors });
     try {
-      const product = await updateCustomProduct(getPool(), id, parsed.data);
+      const product = await withActor(req.userId!, (db) => updateCustomProduct(db, id, parsed.data));
       if (!product) return reply.code(404).send({ error: 'produto-nao-encontrado' });
       return { product };
     } catch (err) {
@@ -148,7 +148,7 @@ export async function storeAdminRoutes(app: FastifyInstance): Promise<void> {
   app.delete('/admin/store/products/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'produto-nao-encontrado' });
-    const r = await deleteCustomProduct(getPool(), id);
+    const r = await withActor(req.userId!, (db) => deleteCustomProduct(db, id));
     if (r === 'not-found') return reply.code(404).send({ error: 'produto-nao-encontrado' });
     if (r === 'has-orders') return reply.code(409).send({ error: 'produto-com-pedidos' });
     return reply.code(204).send();
@@ -160,7 +160,8 @@ export async function storeAdminRoutes(app: FastifyInstance): Promise<void> {
     const parsed = clientLinkSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'dados-invalidos' });
     try {
-      const link = await getOrCreateClientLink(getPool(), parsed.data.clientId, parsed.data.slugs);
+      const link = await withActor(req.userId!, (db) =>
+        getOrCreateClientLink(db, parsed.data.clientId, parsed.data.slugs));
       return reply.code(201).send({ id: link.id, token: link.token, slugs: link.slugs });
     } catch (err) {
       if ((err as { code?: string }).code === '23503') return reply.code(404).send({ error: 'cliente-nao-encontrado' });
@@ -171,7 +172,7 @@ export async function storeAdminRoutes(app: FastifyInstance): Promise<void> {
   app.post('/admin/store/client-links/:id/rotate', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'link-nao-encontrado' });
-    const link = await rotateClientLink(getPool(), id);
+    const link = await withActor(req.userId!, (db) => rotateClientLink(db, id));
     if (!link) return reply.code(404).send({ error: 'link-nao-encontrado' });
     return { id: link.id, token: link.token, slugs: link.slugs };
   });
@@ -179,7 +180,9 @@ export async function storeAdminRoutes(app: FastifyInstance): Promise<void> {
   app.delete('/admin/store/client-links/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!UUID.test(id)) return reply.code(404).send({ error: 'link-nao-encontrado' });
-    if (!(await revokeClientLink(getPool(), id))) return reply.code(404).send({ error: 'link-nao-encontrado' });
+    if (!(await withActor(req.userId!, (db) => revokeClientLink(db, id)))) {
+      return reply.code(404).send({ error: 'link-nao-encontrado' });
+    }
     return reply.code(204).send();
   });
 }

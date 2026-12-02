@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { getPool } from '../db/pool';
+import { getPool, withActor } from '../db/pool';
 
 // Repetição dos post-its da diária (migration 0078). A regra mora em
 // daily_task_series; as ocorrências são post-its comuns gerados sob demanda
@@ -60,11 +61,33 @@ export function uniqueOffsets(offsets: number[]): number[] {
 
 /** Gera ocorrências até `until`, limitado a hoje + MAX_AHEAD_DAYS (fuso de SP). */
 export async function generateOccurrences(until: string): Promise<void> {
-  await getPool().query(
-    `select public.generate_daily_task_occurrences(
-       least($1::date, timezone('America/Sao_Paulo', now())::date + $2::int))`,
-    [until, MAX_AHEAD_DAYS],
-  );
+  const runId = randomUUID();
+  try {
+    await withActor(null, async (db) => {
+      await db.query("select set_config('app.audit_run_id', $1, true)", [runId]);
+      const { rows } = await db.query<{ count: number }>(
+        `select public.generate_daily_task_occurrences(
+           least($1::date, timezone('America/Sao_Paulo', now())::date + $2::int)) as count`,
+        [until, MAX_AHEAD_DAYS],
+      );
+      const count = rows[0]?.count ?? 0;
+      if (count > 0) {
+        await db.query(
+          `insert into public.audit_events
+             (area, action, entity_type, origin, status, quantity, correlation_id, metadata)
+           values ('diarias', 'generation_run', 'daily_task_series', 'system', 'success', $1, $2,
+             jsonb_build_object('until', $3::date))`, [count, runId, until]);
+      }
+    });
+  } catch (error) {
+    await getPool().query(
+      `insert into public.audit_events
+         (area, action, entity_type, origin, status, quantity, correlation_id, error_code, metadata)
+       values ('diarias', 'generation_run', 'daily_task_series', 'system', 'failed', 0, $1,
+         'generation-failed', jsonb_build_object('until', $2::date))`, [runId, until],
+    ).catch(() => {});
+    throw error;
+  }
 }
 
 async function assertAssignee(db: PoolClient, assigneeId: string | null): Promise<void> {
