@@ -8,20 +8,22 @@ import { getPool } from '../db/pool';
 
 /** Até onde o mural gera ocorrências à frente, por mais longe que se navegue. */
 const MAX_AHEAD_DAYS = 180;
+/** Ocorrências mais antigas que isto não são geradas ao criar a série. */
+const MAX_BEHIND_DAYS = 31;
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
 
 export const repeatSchema = z.discriminatedUnion('frequency', [
   z.object({
     frequency: z.literal('weekly'),
     weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
-    endsOn: day.nullable().default(null),
+    endsOn: isoDay.nullable().default(null),
   }),
   z.object({
     frequency: z.literal('monthly'),
     monthDay: z.number().int().min(1).max(31),
-    endsOn: day.nullable().default(null),
+    endsOn: isoDay.nullable().default(null),
   }),
 ]);
 
@@ -82,10 +84,13 @@ export async function createSeries(
        (title, description, color_key, project_id, assignee_id, start_time,
         frequency, weekdays, month_day, starts_on, ends_on, generated_until, created_by)
      values (trim($1), $2, $3, $4, coalesce($5, public.current_user_id()), $6,
-             $7, $8::smallint[], $9, $10::date, $11, $10::date - 1, public.current_user_id())
+             $7, $8::smallint[], $9, $10::date, $11,
+             -- Não gera passado distante: uma data antiga criaria milhares de post-its.
+             greatest($10::date - 1, timezone('America/Sao_Paulo', now())::date - $12::int),
+             public.current_user_id())
      returning id`,
     [fields.title, fields.description, fields.colorKey, fields.projectId, fields.assigneeId,
-     fields.startTime, rule.frequency, weekdays, monthDay, startsOn, rule.endsOn],
+     fields.startTime, rule.frequency, weekdays, monthDay, startsOn, rule.endsOn, MAX_BEHIND_DAYS],
   );
   return rows[0]!.id;
 }

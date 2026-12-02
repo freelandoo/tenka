@@ -49,6 +49,13 @@ describe.skipIf(!enabled)('repetição dos post-its no Postgres', () => {
     expect(await days(id)).toEqual(['2027-01-04', '2027-01-11', '2027-01-13', '2027-01-18', '2027-01-20']);
   });
 
+  it('início muito antigo não gera o passado inteiro', async () => {
+    const id = await withActor(userId, (db) =>
+      createSeries(db, fields('Antiga'), { frequency: 'weekly', weekdays: [1, 2, 3, 4, 5, 6, 7], endsOn: null }, '1990-01-01'));
+    await generateOccurrences('2026-12-31');
+    expect((await days(id)).length).toBeLessThanOrEqual(31 + 31);
+  });
+
   it('mensal no dia 31 cai no último dia de fevereiro', async () => {
     const id = await withActor(userId, (db) =>
       createSeries(db, fields('Fechamento'), { frequency: 'monthly', monthDay: 31, endsOn: null }, '2027-01-01'));
