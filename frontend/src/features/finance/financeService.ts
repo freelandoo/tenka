@@ -692,9 +692,12 @@ export interface ClientLinkSummary {
   events: ClientLinkEvent[];
 }
 
+/** Cobrança em aberto que não pode entrar num link novo, com o motivo. */
+export interface ClientLinkExcluded { projectName: string; description: string; amountCents: number; dueDate: string | null; reason: string }
+
 export const fetchClientLinkCandidates = (clientId: string) =>
-  apiRequest<{ items: ClientLinkCandidate[] }>('/admin/finance/client-links/candidates', { query: { clientId } })
-    .then((d) => d.items);
+  apiRequest<{ items: ClientLinkCandidate[]; excluded: ClientLinkExcluded[]; cardFeeBps: number }>(
+    '/admin/finance/client-links/candidates', { query: { clientId } });
 export const fetchClientLinks = () =>
   apiRequest<{ links: ClientLinkSummary[] }>('/admin/finance/client-links').then((d) => d.links);
 export const createClientLink = (clientId: string, items: string[], maxInstallments: number) =>

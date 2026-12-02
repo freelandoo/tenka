@@ -24,10 +24,42 @@ describe('página do link de cobrança do cliente', () => {
       <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
     expect(await screen.findByText('Hidrovap · Etapa 2')).toBeInTheDocument();
     expect(screen.getByText('Total').parentElement).toHaveTextContent(/390/);
-    fireEvent.click(screen.getByRole('button', { name: 'Pix à vista' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar Pix à vista' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/finance/client-links/abc/choose'),
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ method: 'pix' }) })));
     expect(await screen.findByRole('button', { name: /Copiar código Pix/ })).toBeInTheDocument();
+  });
+
+  it('primeira tela: como funciona, itens por projeto, valores de cada forma, dia do vencimento e cartão automático', async () => {
+    const full = { ...link, totalCents: 71000,
+      items: [{ description: 'RH · Etapa final', label: 'Etapa final', project: 'RH', kind: 'stage', dueDate: '2026-12-10',
+        period: null, amountCents: 65000, paid: false },
+      { description: 'RH · Hospedagem 12/2026', label: 'Hospedagem 12/2026', project: 'RH', kind: 'monthly',
+        dueDate: '2026-12-10', period: '2026-12', amountCents: 6000, paid: false }],
+      options: { pix: { totalCents: 71000 }, pixInstallments: [],
+        card: { feeBps: 498, feeCents: 3407, totalCents: 74407, installments: [
+          { count: 1, firstCents: 74407, otherCents: 74407, totalCents: 74407 },
+          { count: 6, firstCents: 12402, otherCents: 12401, totalCents: 74407 }] } },
+      nextMonths: { monthly: [{ project: 'RH', name: 'Hospedagem', amountCents: 6000 }], services: [],
+        dueDay: 10, dayFixed: false, days: [5, 10, 15, 20] } };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(full)));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByText('Como funciona')).toBeInTheDocument();
+    expect(screen.getByText(/Hospedagem \(R\$ 60\/mês\) vence todo dia 10/)).toBeInTheDocument();
+    expect(screen.getByText('Mensalidade de dezembro/2026 · vence 10/12/2026')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Pix à vista/ }).closest('label')).toHaveTextContent("R$ 710");
+    fireEvent.click(screen.getByRole('button', { name: 'Dia 20' }));
+    const card = screen.getByRole('radio', { name: /Cartão de crédito/ });
+    expect(card.closest('label')).toHaveTextContent(/R\$ 744,07/);
+    expect(card.closest('label')).toHaveTextContent(/mensalidade sem taxa/);
+    fireEvent.click(card);
+    expect(screen.getByRole('option', { name: '1ª de R$ 124,02 + 5x de R$ 124,01' })).toBeInTheDocument();
+    expect(screen.getByText(/cobrança automática das\s+próximas mensalidades no cartão, todo dia 20/)).toBeInTheDocument();
+    expect(screen.getByText(/mande uma mensagem no nosso grupo/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar para o cartão' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/abc/choose'),
+      expect.objectContaining({ body: JSON.stringify({ method: 'card', dueDay: 20 }) })));
   });
 
   it('Pix parcelado: mostra as parcelas, o Pix da que está pronta e quando sai o das próximas', async () => {
@@ -79,7 +111,7 @@ describe('página do link de cobrança do cliente', () => {
     fireEvent.click(screen.getByRole('button', { name: /Voltar e escolher outra forma/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/finance/client-links/abc/reset-method'),
       expect.objectContaining({ method: 'POST' })));
-    expect(await screen.findByRole('button', { name: 'Pix à vista' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Gerar Pix à vista' })).toBeInTheDocument();
   });
 
   it('Pix pronto: pode voltar para escolher cartão', async () => {
@@ -91,6 +123,6 @@ describe('página do link de cobrança do cliente', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Voltar e escolher outra forma \(cartão\)/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/reset-method'),
       expect.objectContaining({ method: 'POST' })));
-    expect(await screen.findByRole('button', { name: 'Cartão de crédito' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: /Cartão de crédito/ })).toBeInTheDocument();
   });
 });

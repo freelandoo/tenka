@@ -2,6 +2,7 @@ import { SITE_URL } from '../../store/checkout';
 import { createMonthlyTenkaLink } from '../monthlyLinks';
 import { logEvent } from './lifecycle';
 import { ClientLinkError, type Db } from './model';
+import { INSTALLMENT_DAYS } from './installments';
 
 /**
  * "Próximos meses" no link do cliente, depois que ele pagou: para a
@@ -67,4 +68,59 @@ export async function enableServicePixEachDue(db: Db, token: string, serviceId: 
     `update public.client_services set tracking_only = false, billing_type = 'PIX'
       where id = $1 and status = 'active' and tracking_only returning name`, [serviceId]);
   if (rows[0]) await logEvent(db, link.id, 'service_pix', { serviceId, name: rows[0].name });
+}
+
+/**
+ * Mensalidades do link ainda em "só acompanhamento": são as que ganham a
+ * escolha dos próximos meses depois do pagamento, e o dia de vencimento que o
+ * cliente escolhe vale para elas.
+ */
+const TRACKED_MONTHLY = `select distinct ps.id, coalesce(nullif(ps.service_name, ''), 'Mensalidade') as name,
+    ps.amount_cents, ps.due_day, p.name as project_name
+  from public.finance_client_link_items i
+  join public.subscription_payments sp on sp.id = i.subscription_payment_id and sp.client_service_id is null
+  join public.project_subscriptions ps on ps.id = sp.subscription_id
+  join public.projects p on p.id = ps.project_id
+  where i.link_id = $1 and ps.tracking_only and ps.status = 'active' and ps.frequency = 'monthly'`;
+
+/**
+ * Cliente com vencimento central (`client_recurring_billing_settings`): o
+ * agendador só gera a mensalidade quando o dia bate com o central, então o
+ * dia não pode ser trocado por aqui.
+ */
+const centralDueDay = async (db: Db, clientId: string) => (await db.query<{ due_day: number }>(
+  'select due_day from public.client_recurring_billing_settings where client_id = $1', [clientId])).rows[0]?.due_day ?? null;
+
+/** Antes de pagar: o que se repete nos próximos meses e em que dia vence. */
+export async function nextMonthsPreview(db: Db, linkId: string) {
+  const [monthly, services, client] = await Promise.all([
+    db.query<{ id: string; name: string; amount_cents: number; due_day: number; project_name: string }>(TRACKED_MONTHLY, [linkId]),
+    db.query<{ name: string; frequency: string; amount_cents: number }>(
+      `select distinct cs.id, cs.name, cs.frequency, cs.amount_cents
+         from public.finance_client_link_items i
+         join public.subscription_payments sp on sp.id = i.subscription_payment_id
+         join public.client_services cs on cs.id = sp.client_service_id
+        where i.link_id = $1 and cs.status = 'active' and cs.frequency <> 'once'`, [linkId]),
+    db.query<{ client_id: string }>('select client_id from public.finance_client_links where id = $1', [linkId]),
+  ]);
+  if (!monthly.rows.length && !services.rows.length) return null;
+  const central = await centralDueDay(db, client.rows[0]!.client_id);
+  return {
+    monthly: monthly.rows.map((r) => ({ project: r.project_name, name: r.name, amountCents: Number(r.amount_cents) })),
+    services: services.rows.map((r) => ({ name: r.name, frequency: r.frequency, amountCents: Number(r.amount_cents) })),
+    /** Dia atual da mensalidade; `dayFixed` quando vem do vencimento central do cliente. */
+    dueDay: central ?? monthly.rows[0]?.due_day ?? null,
+    dayFixed: central !== null || !monthly.rows.length,
+    days: [...INSTALLMENT_DAYS],
+  };
+}
+
+/** Grava o dia escolhido pelo cliente nas mensalidades do link (só as em acompanhamento, sem vencimento central). */
+export async function applyNextDueDay(db: Db, linkId: string, clientId: string, day: number) {
+  if (!INSTALLMENT_DAYS.includes(day as 5)) throw new ClientLinkError('dia-invalido');
+  if (await centralDueDay(db, clientId) !== null) return;
+  const { rows } = await db.query<{ id: string }>(
+    `update public.project_subscriptions set due_day = $2
+      where id in (select id from (${TRACKED_MONTHLY}) t) and due_day <> $2 returning id`, [linkId, day]);
+  if (rows.length) await logEvent(db, linkId, 'due_day', { day, subscriptions: rows.map((r) => r.id) });
 }

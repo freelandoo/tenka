@@ -8,7 +8,10 @@ import { queueClientBillingBatchOperation } from '../queue';
 import { monthAvailable, stageAvailable } from './availability';
 import { chooseInstallments, INSTALLMENT_DAYS, ISSUE_DAYS_BEFORE } from './installments';
 import { logEvent, refreshClientLink } from './lifecycle';
-import { recurringOptions } from './recurring';
+import { applyNextDueDay, nextMonthsPreview, recurringOptions } from './recurring';
+import { CARD_MAX_INSTALLMENTS, paymentOptions } from './paymentOptions';
+import { readCardFeeBps } from '../../db/settings';
+import { feeLabel, grossUp } from '../../store/cart';
 import { ClientLinkError, type Db, PAID_SUBSCRIPTION } from './model';
 import type { z } from 'zod';
 
@@ -31,8 +34,12 @@ interface LinkRow {
 async function linkItems(db: Db, linkId: string) {
   const { rows } = await db.query<{ id: string; project_id: string; project_payment_id: string | null;
     subscription_payment_id: string | null; description: string; amount_cents: number; paid: boolean; payable: boolean;
-    due_date: string | null; payment_url: string | null; pix_payload: string | null }>(
+    due_date: string | null; payment_url: string | null; pix_payload: string | null; project_name: string;
+    kind: 'stage' | 'monthly' | 'service'; period: string | null }>(
     `select i.id, i.project_id, i.project_payment_id, i.subscription_payment_id, i.description, i.amount_cents,
+            p.name as project_name, to_char(sp.competence, 'YYYY-MM') as period,
+            case when i.project_payment_id is not null then 'stage'
+                 when sp.client_service_id is not null then 'service' else 'monthly' end as kind,
             coalesce(pp.due_date, sp.due_date)::text as due_date, nullif(pp.payment_url, '') as payment_url,
             nullif(pp.pix_payload, '') as pix_payload,
             coalesce(case when i.project_payment_id is not null then pp.status = 'paid'
@@ -42,6 +49,7 @@ async function linkItems(db: Db, linkId: string) {
               else ${monthAvailable('$1', 'l.billing_batch_id')} end, false) as payable
        from public.finance_client_link_items i
        join public.finance_client_links l on l.id = i.link_id
+       join public.projects p on p.id = i.project_id
        left join public.project_payments pp on pp.id = i.project_payment_id
        left join public.subscription_payments sp on sp.id = i.subscription_payment_id
       where i.link_id = $1 order by coalesce(pp.due_date, sp.due_date) nulls first, i.description`, [linkId, PAID_SUBSCRIPTION]);
@@ -61,19 +69,29 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
   await refreshClientLink(db, link.id);
   const fresh = (await db.query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [link.id])).rows[0]!;
   const items = await linkItems(db, link.id);
+  // Pix parcelado: só para etapas de um mesmo projeto, até o máximo definido pela equipe.
+  const splittable = fresh.max_installments >= 2 && items.every((i) => i.project_payment_id)
+    && new Set(items.map((i) => i.project_id)).size === 1;
+  const prefix = (i: { project_name: string }) => `${i.project_name} · `;
   return {
     client: fresh.client_name,
-    items: items.map((i) => ({ description: i.description, amountCents: Number(i.amount_cents), paid: i.paid })),
+    items: items.map((i) => ({ description: i.description, amountCents: Number(i.amount_cents), paid: i.paid,
+      project: i.project_name, kind: i.kind, dueDate: i.due_date, period: i.period,
+      label: i.description.startsWith(prefix(i)) ? i.description.slice(prefix(i).length) : i.description })),
     totalCents: Number(fresh.total_cents),
+    /** Formas de pagamento já calculadas (antes da escolha). */
+    options: !fresh.method && fresh.status === 'open'
+      ? paymentOptions(items.map((i) => ({ amountCents: Number(i.amount_cents), kind: i.kind })),
+        await readCardFeeBps(), splittable ? fresh.max_installments : 1) : null,
+    /** Como ficam os próximos meses (mensalidade e serviços do link) e o dia de vencimento. */
+    nextMonths: fresh.status === 'open' && !fresh.method ? await nextMonthsPreview(db, fresh.id) : null,
     status: fresh.status,
     method: fresh.method,
     checkoutState: fresh.checkout_state,
     pix: fresh.method === 'pix' && (fresh.pix_url || fresh.pix_payload)
       ? { paymentUrl: fresh.pix_url || null, pixPayload: fresh.pix_payload || null } : null,
     checkoutUrl: fresh.method === 'card' && fresh.status === 'open' ? fresh.mp_checkout_url : null,
-    // Pix parcelado: só para etapas de um mesmo projeto, até o máximo definido pela equipe.
-    installments: !fresh.method && fresh.status === 'open' && fresh.max_installments >= 2
-      && items.every((i) => i.project_payment_id) && new Set(items.map((i) => i.project_id)).size === 1
+    installments: !fresh.method && fresh.status === 'open' && splittable
       ? { max: fresh.max_installments, days: [...INSTALLMENT_DAYS] } : null,
     /** Pix parcelado escolhido: cada parcela com vencimento, situação e o Pix quando já gerado. */
     schedule: fresh.installments ? items.map((i) => ({ description: i.description, dueDate: i.due_date,
@@ -95,7 +113,8 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
  * A escolha não muda depois; para outra forma, a equipe gera outro link.
  */
 export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix' | 'card',
-  contact: z.infer<typeof contactInput>, plan?: { installments: number; day: number }): Promise<{ linkId: string; createCheckout: boolean }> {
+  contact: z.infer<typeof contactInput>, plan?: { installments: number; day: number },
+  dueDay?: number): Promise<{ linkId: string; createCheckout: boolean }> {
   const found = await db.query<LinkRow>(`${LINK_SELECT} where l.token = $1 for update of l`, [token]);
   let link = found.rows[0];
   if (!link || link.status !== 'open') throw new ClientLinkError('link-indisponivel');
@@ -109,6 +128,8 @@ export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix
   }
   const items = await linkItems(db, link.id);
   if (items.some((i) => !i.payable)) throw new ClientLinkError('itens-alterados');
+  // Dia de vencimento das próximas mensalidades, escolhido pelo cliente na mesma tela.
+  if (dueDay !== undefined) await applyNextDueDay(db, link.id, link.client_id, dueDay);
 
   if (method === 'pix') {
     if (!(link.cpf_cnpj ?? '').replace(/\D/g, '')) throw new ClientLinkError('cpf-cnpj-obrigatorio');
@@ -145,7 +166,7 @@ export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix
   if (!link.client_email?.trim()) throw new ClientLinkError('email-obrigatorio');
   await db.query(`update public.finance_client_links set method = 'card', checkout_state = 'open', chosen_at = now()
     where id = $1`, [link.id]);
-  await logEvent(db, link.id, 'chosen', { method: 'card' });
+  await logEvent(db, link.id, 'chosen', { method: 'card', feeCents: cardFeeCents(items, await readCardFeeBps()) });
   return { linkId: link.id, createCheckout: true };
 }
 
@@ -254,6 +275,12 @@ async function resetPixChoice(db: Db, link: LinkRow, api: Pick<typeof asaas, 'ge
     asaasPaymentId: batch.asaas_payment_id });
 }
 
+/** Taxa do cartão do link: só sobre as etapas (avulso); mensalidade e serviço saem cheios. */
+function cardFeeCents(items: Array<{ project_payment_id: string | null; amount_cents: number }>, bps: number) {
+  const stages = items.filter((i) => i.project_payment_id).reduce((sum, i) => sum + Number(i.amount_cents), 0);
+  return grossUp(stages, bps) - stages;
+}
+
 /** Checkout do Mercado Pago com todos os itens; o cliente escolhe as parcelas (juros por conta dele). */
 export async function createClientLinkCheckout(linkId: string): Promise<void> {
   const claimed = await getPool().query<LinkRow>(
@@ -262,12 +289,17 @@ export async function createClientLinkCheckout(linkId: string): Promise<void> {
   if (!claimed.rows[0]) return;
   const link = (await getPool().query<LinkRow>(`${LINK_SELECT} where l.id = $1`, [linkId])).rows[0]!;
   const items = await linkItems(getPool(), linkId);
+  const feeBps = await readCardFeeBps();
+  const feeCents = cardFeeCents(items, feeBps);
   const backUrl = `${SITE_URL}/pagar/${link.token}`;
   const notify = notificationUrl();
   try {
     const preference = await createPreference({
-      items: items.map((i) => ({ id: i.id, title: i.description.slice(0, 250), quantity: 1,
+      items: [...items.map((i) => ({ id: i.id, title: i.description.slice(0, 250), quantity: 1,
         unit_price: centsToReais(Number(i.amount_cents)), currency_id: 'BRL' })),
+      // Taxa do cartão como linha própria, só sobre as etapas (mesma regra da Loja).
+      ...(feeCents > 0 ? [{ id: 'taxa-cartao', title: feeLabel(feeBps), quantity: 1,
+        unit_price: centsToReais(feeCents), currency_id: 'BRL' }] : [])],
       external_reference: `finance-client-link:${linkId}`,
       payer: { name: link.client_name, email: link.client_email },
       back_urls: { success: backUrl, failure: backUrl, pending: backUrl },
@@ -275,7 +307,7 @@ export async function createClientLinkCheckout(linkId: string): Promise<void> {
       ...(notify ? { notification_url: notify } : {}),
       payment_methods: {
         excluded_payment_types: [{ id: 'bank_transfer' }, { id: 'ticket' }, { id: 'debit_card' }, { id: 'prepaid_card' }],
-        installments: 12,
+        installments: CARD_MAX_INSTALLMENTS,
       },
       statement_descriptor: 'TENKA',
     }, await checkoutKey(linkId));

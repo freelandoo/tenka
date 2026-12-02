@@ -8,7 +8,7 @@
  *   recurring  — depois de pago: como cobrar os próximos meses (mensalidade e serviços);
  *   monthly    — link do mês gerado 7 dias antes do vencimento (envio manual pela equipe).
  */
-export { listCandidates } from './candidates';
+export { listCandidates, listExcluded } from './candidates';
 export { createClientLink, refreshClientLink, revokeClientLink } from './lifecycle';
 export { chooseClientLinkMethod, createClientLinkCheckout, publicClientLink, resetClientLinkMethod } from './checkout';
 export { applyMpClientLinkPayment, reconcileMpClientLinks } from './mpPayment';

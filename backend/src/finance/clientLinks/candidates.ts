@@ -62,3 +62,31 @@ export async function listCandidates(db: Db, clientId: string): Promise<Candidat
       amountCents: Number(r.amount_cents), dueDate: r.next_due_date, toCreate: true })),
   ];
 }
+
+const inOpenLink = (column: string, ref: string) => `exists (select 1 from public.finance_client_link_items i
+  join public.finance_client_links l on l.id = i.link_id where i.${column} = ${ref} and l.status = 'open')`;
+
+/**
+ * Cobranças em aberto do cliente que NÃO podem entrar num link novo, com o
+ * motivo: a equipe vê o que ficou de fora em vez de achar que sumiu.
+ */
+export async function listExcluded(db: Db, clientId: string) {
+  const { rows } = await db.query<{ project_name: string; description: string; amount_cents: number;
+    due_date: string | null; in_link: boolean }>(
+    `select p.name as project_name, pp.name as description, pp.amount_cents, pp.due_date::text as due_date,
+            ${inOpenLink('project_payment_id', 'pp.id')} as in_link
+       from public.project_payments pp join public.projects p on p.id = pp.project_id
+      where p.client_id = $1 and p.archived_at is null and pp.status in ('pending','overdue') and pp.amount_cents > 0
+        and not ${stageAvailable('null', 'null')}
+     union all
+     select p.name, coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') || ' ' || to_char(sp.competence, 'MM/YYYY'),
+            sp.amount_cents, sp.due_date::text, ${inOpenLink('subscription_payment_id', 'sp.id')}
+       from public.subscription_payments sp join public.projects p on p.id = sp.project_id
+       left join public.client_services cs on cs.id = sp.client_service_id
+       left join public.project_subscriptions ps on ps.id = sp.subscription_id
+      where p.client_id = $1 and p.archived_at is null and sp.status in ('pending','overdue') and not ${monthAvailable('null', 'null')}
+      order by 4 nulls last, 1`, [clientId]);
+  return rows.map((r) => ({ projectName: r.project_name, description: r.description, amountCents: Number(r.amount_cents),
+    dueDate: r.due_date, reason: r.in_link ? 'Já está em outro link aberto (revogue em Financeiro para reagrupar)'
+      : 'Já emitida no Asaas, no Mercado Pago ou numa cobrança consolidada' }));
+}

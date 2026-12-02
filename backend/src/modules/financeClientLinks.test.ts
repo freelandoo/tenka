@@ -90,6 +90,9 @@ describe('link de cobrança do cliente', () => {
     expect(keys).toContain(`pp:${stageId}`);
     expect(keys.some((k: string) => k.startsWith(`sub:${subscriptionId}:`))).toBe(true);
     expect(keys.filter((k: string) => k.startsWith('pp:'))).toHaveLength(1);
+    const listed = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json();
+    expect(listed.excluded).toMatchObject([{ projectName: 'Site', description: 'Emitida', amountCents: 3000 }]);
+    expect(listed.excluded[0].reason).toMatch(/Já emitida/);
     const monthKey = keys.find((k: string) => k.startsWith('sub:'));
     const created = await create([`pp:${stageId}`, monthKey]);
     expect(created.statusCode, created.body).toBe(201);
@@ -118,6 +121,38 @@ describe('link de cobrança do cliente', () => {
     const events = await state.db.query<{ kind: string }>(
       'select kind from finance_client_link_events where link_id = $1 order by created_at', [created.json().id]);
     expect(events.rows.map((e) => e.kind)).toEqual(['created', 'opened', 'chosen']);
+  });
+
+  it('página mostra itens por projeto, formas já calculadas e os próximos meses; cartão leva a taxa só na etapa', async () => {
+    const candidates = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items;
+    const monthKey = candidates.find((c: { key: string }) => c.key.startsWith('sub:')).key;
+    const created = await create([`pp:${stageId}`, monthKey]);
+    const token = tokenOf(created.json().url);
+    const page = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    expect(page.items.find((i: { kind: string }) => i.kind === 'stage')).toMatchObject({ project: 'Site', label: 'Etapa 2' });
+    expect(page.options.card).toMatchObject({ feeBps: 498, feeCents: 1416, totalCents: 38416 });
+    expect(page.options.pixInstallments).toEqual([]);
+    expect(page.nextMonths).toMatchObject({ dueDay: 10, dayFixed: false,
+      monthly: [{ project: 'Site', name: 'Hospedagem', amountCents: 10000 }] });
+
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card', dueDay: 20 } });
+    const [preference] = state.createPreference.mock.calls.at(-1) as unknown as [{ items: Array<{ id: string; unit_price: number }>;
+      payment_methods: { installments: number } }];
+    expect(preference.items.find((i) => i.id === 'taxa-cartao')?.unit_price).toBe(14.16);
+    expect(preference.payment_methods.installments).toBe(6);
+    const sub = await state.db.query<{ due_day: number }>('select due_day from project_subscriptions where id = $1', [subscriptionId]);
+    expect(sub.rows[0]!.due_day).toBe(20);
+  });
+
+  it('vencimento central do cliente: o dia não muda pelo link', async () => {
+    await state.db.query(`insert into client_recurring_billing_settings (client_id, due_day, billing_type) values ($1, 10, 'PIX')`, [clientId]);
+    const candidates = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items;
+    const created = await create([candidates.find((c: { key: string }) => c.key.startsWith('sub:')).key]);
+    const token = tokenOf(created.json().url);
+    expect((await app.inject({ url: `/finance/client-links/${token}` })).json().nextMonths).toMatchObject({ dueDay: 10, dayFixed: true });
+    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card', dueDay: 20 } });
+    const sub = await state.db.query<{ due_day: number }>('select due_day from project_subscriptions where id = $1', [subscriptionId]);
+    expect(sub.rows[0]!.due_day).toBe(10);
   });
 
   it('cartão: checkout com os itens e, aprovado, todos os itens ficam pagos', async () => {

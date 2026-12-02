@@ -249,3 +249,41 @@
 @media (prefers-reduced-motion: reduce) {
   .pay-progress > span { transition: none; }
 }
+
+/* Página do link de cobrança do cliente (/pagar/:token): como funciona, itens e formas de pagamento. */
+.pay-how { margin: 20px 0 0; padding: 16px 18px; border: 1px solid var(--tf-faint); border-left: 3px solid var(--tf-acc); }
+.pay-how strong { display: block; margin-bottom: 8px; color: var(--tf-acc); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
+.pay-how ol { display: grid; gap: 6px; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.pay-items { padding: 8px 0 0; }
+.pay-items__group { display: grid; padding: 12px 0 4px; border-bottom: 1px solid var(--tf-faint); }
+.pay-items__project { color: var(--tf-dim); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+.pay-items__row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; }
+.pay-items__row span { display: grid; gap: 2px; }
+.pay-items__row strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pay-items__total { padding-top: 14px; font-size: 18px; }
+.pay-choice { display: grid; gap: 16px; margin-top: 8px; }
+.pay-choice__day { display: grid; gap: 8px; }
+.pay-choice__day > span, .pay-choice__options legend { color: var(--tf-acc); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
+.pay-choice__day div { display: flex; flex-wrap: wrap; gap: 8px; }
+.pay-choice__day button[aria-pressed='false'] { opacity: 0.55; }
+.pay-choice__options { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.pay-choice__options legend { margin-bottom: 8px; padding: 0; }
+.pay-option { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--tf-faint); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.pay-option[data-selected='true'] { border-color: var(--tf-acc); }
+.pay-option input { accent-color: var(--tf-acc); }
+.pay-option span { display: grid; gap: 2px; min-width: 0; }
+.pay-option small { color: var(--tf-dim); font-size: 12px; line-height: 1.4; }
+.pay-option b { font-family: var(--tf-display); font-size: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pay-choice__detail { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--tf-faint); }
+.pay-choice__detail label { display: grid; gap: 4px; font-size: 13px; }
+.pay-choice__detail select, .pay-choice__detail input { min-height: 38px; padding: 6px 8px; border: 1px solid var(--tf-faint); border-radius: 0; background: var(--tf-bg); color: var(--tf-ink); font: inherit; }
+.pay-choice__detail ol { margin: 0; padding-left: 20px; font-variant-numeric: tabular-nums; }
+.pay-choice__detail small, .pay-choice__note { margin: 0; color: var(--tf-dim); font-size: 12px; line-height: 1.5; }
+.pay-choice__perk { margin: 0; font-size: 13px; line-height: 1.5; }
+.pay-choice__go { justify-self: start; }
+@media (max-width: 520px) {
+  .pay-option { grid-template-columns: auto 1fr; }
+  .pay-option b { grid-column: 2; }
+  .pay-choice__go { justify-self: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .pay-option { transition: none; } }

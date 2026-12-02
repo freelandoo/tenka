@@ -12,9 +12,19 @@ interface Pix { paymentUrl: string | null; pixPayload: string | null }
 interface Installment { number: number; dueDate: string; amountCents: number }
 
 /** Link de cobrança com várias cobranças do cliente (resposta de /finance/client-links/:token). */
+interface Split { count: number; firstCents: number; otherCents: number; totalCents: number }
+
 interface ClientLink {
   client: string;
-  items: Array<{ description: string; amountCents: number; paid: boolean }>;
+  items: Array<{ description: string; amountCents: number; paid: boolean; project?: string; label?: string;
+    kind?: 'stage' | 'monthly' | 'service'; dueDate?: string | null; period?: string | null }>;
+  /** Formas de pagamento já calculadas pelo servidor (antes da escolha). */
+  options?: { pix: { totalCents: number }; pixInstallments: Split[];
+    card: { feeBps: number; feeCents: number; totalCents: number; installments: Split[] } } | null;
+  /** O que se repete nos próximos meses e em que dia vence. */
+  nextMonths?: { monthly: Array<{ project: string; name: string; amountCents: number }>;
+    services: Array<{ name: string; frequency: string; amountCents: number }>;
+    dueDay: number | null; dayFixed: boolean; days: number[] } | null;
   totalCents: number;
   status: 'open' | 'paid' | 'revoked';
   method: 'pix' | 'card' | null;
@@ -81,6 +91,57 @@ function PreparingBar({ label, startedAt }: { label: string; startedAt: number |
 }
 
 const date = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '—');
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto',
+  'setembro', 'outubro', 'novembro', 'dezembro'];
+const monthName = (period: string) => `${MONTHS[Number(period.slice(5, 7)) - 1]}/${period.slice(0, 4)}`;
+const money = (cents: number) => `R$ ${formatCents(cents)}`;
+/** "6x de R$ 118,33" ou "1ª de R$ 118,35 + 5x de R$ 118,33" quando sobra centavo. */
+const splitText = (s: Split) => s.count === 1 ? `1x de ${money(s.totalCents)}`
+  : s.firstCents === s.otherCents ? `${s.count}x de ${money(s.otherCents)}`
+    : `1ª de ${money(s.firstCents)} + ${s.count - 1}x de ${money(s.otherCents)}`;
+const percent = (bps: number) => (bps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+
+/** Itens agrupados por projeto, com o mês de referência, o vencimento e o total. */
+function ItemList({ link }: { link: ClientLink }) {
+  const groups = new Map<string, ClientLink['items']>();
+  for (const item of link.items) groups.set(item.project ?? '', [...(groups.get(item.project ?? '') ?? []), item]);
+  return <div className="lj-order__charges pay-items">
+    {[...groups].map(([project, items]) => <div key={project} className="pay-items__group">
+      {project && <span className="pay-items__project">{project}</span>}
+      {items.map((item) => <div key={item.description} className="pay-items__row">
+        <span>
+          {item.label ?? item.description}{item.paid ? ' · pago' : ''}
+          {(item.period || item.dueDate) && <small>
+            {item.kind === 'monthly' && item.period ? `Mensalidade de ${monthName(item.period)}`
+              : item.kind === 'service' && item.period ? `Serviço · ${monthName(item.period)}` : ''}
+            {item.kind !== 'stage' && item.period && item.dueDate ? ' · ' : ''}
+            {item.dueDate ? `vence ${date(item.dueDate)}` : ''}</small>}
+        </span>
+        <strong>{money(item.amountCents)}</strong>
+      </div>)}
+    </div>)}
+    <div className="pay-items__row pay-items__total"><strong>Total</strong><strong>{money(link.totalCents)}</strong></div>
+  </div>;
+}
+
+/** Passo a passo do topo: o cliente entende o que vai acontecer antes de escolher. */
+function HowItWorks({ link, day }: { link: ClientLink; day: number | null }) {
+  const next = link.nextMonths;
+  const recurring = [...(next?.monthly ?? []).map((m) => `${m.name} (${money(m.amountCents)}/mês)`),
+    ...(next?.services ?? []).map((s) => `${s.name} (${money(s.amountCents)})`)];
+  return <section className="pay-how" aria-labelledby="pay-how-title">
+    <strong id="pay-how-title">Como funciona</strong>
+    <ol>
+      <li>Confira abaixo o que está sendo cobrado e o total.</li>
+      <li>{link.options?.pixInstallments.length ? 'Escolha o dia do vencimento e como prefere pagar: Pix à vista, Pix parcelado ou cartão.'
+        : next && !next.dayFixed ? 'Escolha o dia do vencimento e como prefere pagar: Pix ou cartão.'
+          : 'Escolha como prefere pagar: Pix ou cartão.'} Os valores de cada opção já aparecem calculados.</li>
+      <li>Pague por aqui mesmo. A confirmação aparece nesta página.</li>
+      {recurring.length > 0 && <li>Nos próximos meses, {recurring.join(', ')}
+        {day ? ` vence todo dia ${day}` : ' continua'}. No cartão a cobrança é automática; no Pix você recebe o Pix a cada vencimento.</li>}
+    </ol>
+  </section>;
+}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}/finance/client-links/${path}`,
@@ -137,6 +198,8 @@ function NextMonths({ token, recurring, onChanged, onError }: {
         : <button className="tf-btn" type="button" disabled={busy}
           onClick={() => void act('service-pix', { serviceId: s.serviceId })}>Receber o Pix a cada vencimento</button>}
     </div>)}
+    {recurring.monthly.length > 0 && <small>No cartão a cobrança é automática todo mês. Para desativar, é só mandar uma
+      mensagem no nosso grupo do WhatsApp e a gente desativa na hora.</small>}
   </div>;
 }
 
@@ -148,10 +211,11 @@ export default function ClientLinkPaymentPage() {
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [cpfCnpj, setCpfCnpj] = useState('');
-  const [splitOpen, setSplitOpen] = useState(false);
   const [count, setCount] = useState(2);
-  const [day, setDay] = useState(10);
+  const [day, setDay] = useState<number | null>(null);
   const [preview, setPreview] = useState<Installment[] | null>(null);
+  const [option, setOption] = useState<'pix' | 'split' | 'card'>('pix');
+  const [cardCount, setCardCount] = useState(1);
 
   const [resetting, setResetting] = useState(false);
   const [choosing, setChoosing] = useState<'pix' | 'card' | null>(null);
@@ -173,18 +237,22 @@ export default function ClientLinkPaymentPage() {
   }, [refresh, preparing]);
 
   // Prévia do calendário a cada mudança de parcelas ou dia (mesma regra do servidor).
+  // Dia já definido (vencimento central ou atual da mensalidade) vem selecionado; senão, 10.
+  const chosenDay = day ?? link?.nextMonths?.dueDay ?? 10;
+  const splitOpen = option === 'split';
   useEffect(() => {
     if (!splitOpen) return;
-    call<{ schedule: Installment[] }>(`${encodeURIComponent(token)}/installments?count=${count}&day=${day}`)
+    call<{ schedule: Installment[] }>(`${encodeURIComponent(token)}/installments?count=${count}&day=${chosenDay}`)
       .then((data) => setPreview(data.schedule)).catch(() => setPreview(null));
-  }, [splitOpen, count, day, token]);
+  }, [splitOpen, count, chosenDay, token]);
 
   const choose = async (method: 'pix' | 'card', plan?: { installments: number; day: number }) => {
     setBusy(true); setError(''); setChoosing(plan ? null : method);
     if (!plan) setPrepStart(Date.now());
     try {
       const next = await call<ClientLink>(`${encodeURIComponent(token)}/choose`, { method: 'POST', body: JSON.stringify({
-        method, ...plan, ...(email.trim() ? { email: email.trim() } : {}), ...(cpfCnpj.trim() ? { cpfCnpj: cpfCnpj.trim() } : {}) }) });
+        method, ...plan, ...(email.trim() ? { email: email.trim() } : {}), ...(cpfCnpj.trim() ? { cpfCnpj: cpfCnpj.trim() } : {}),
+        ...(link?.nextMonths && !link.nextMonths.dayFixed ? { dueDay: chosenDay } : {}) }) });
       setLink(next);
       if (method === 'card' && next.checkoutUrl) window.location.assign(next.checkoutUrl);
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Não foi possível preparar o pagamento.'); }
@@ -221,14 +289,10 @@ export default function ClientLinkPaymentPage() {
             {s.paid ? <small>Pago</small> : s.pix ? <PixActions pix={s.pix} />
               : <small>Pix disponível a partir de {date(s.pixFrom)}{s === next ? ' · esta página avisa quando estiver pronto' : ''}</small>}
           </div>)}
-        </div> : <div className="lj-order__charges" style={{ padding: 24, display: 'grid', gap: 8 }}>
-          {link.items.map((item) => <div key={item.description} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-            <span>{item.description}{item.paid ? ' · pago' : ''}</span><strong>R$ {formatCents(item.amountCents)}</strong>
-          </div>)}
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid currentColor', paddingTop: 8 }}>
-            <strong>Total</strong><strong>R$ {formatCents(link.totalCents)}</strong>
-          </div>
-        </div>}
+        </div> : <>
+          {link.status === 'open' && !link.method && <HowItWorks link={link} day={link.nextMonths ? chosenDay : null} />}
+          <ItemList link={link} />
+        </>}
 
         {link.status === 'paid' && link.recurring && (link.recurring.monthly.length > 0 || link.recurring.services.length > 0)
           && <NextMonths token={token} recurring={link.recurring} onChanged={() => void refresh()} onError={setError} />}
@@ -237,42 +301,78 @@ export default function ClientLinkPaymentPage() {
           : link.status === 'revoked' ? <p role="status">Este link não está mais disponível. Fale com a equipe TENKA.</p>
             : choosing ? <PreparingBar startedAt={prepStart}
               label={choosing === 'pix' ? 'Gerando seu Pix…' : 'Preparando o pagamento com cartão…'} />
-            : !link.method ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
-              {link.missing.length > 0 && <div style={{ display: 'grid', gap: 10 }}>
+            : !link.method ? <div className="pay-choice">
+              {(link.installments || (link.nextMonths && !link.nextMonths.dayFixed)) ? <div className="pay-choice__day">
+                <span>Dia do vencimento{link.nextMonths ? ' (vale para os próximos meses)' : ''}</span>
+                <div role="group" aria-label="Dia do vencimento">
+                  {(link.nextMonths?.days ?? link.installments?.days ?? []).map((d) => <button key={d} type="button" className="tf-btn"
+                    aria-pressed={chosenDay === d} onClick={() => setDay(d)}>Dia {d}</button>)}
+                </div>
+              </div> : link.nextMonths?.dueDay ? <p className="pay-choice__note">
+                As próximas mensalidades vencem todo dia {link.nextMonths.dueDay}.</p> : null}
+
+              <fieldset className="pay-choice__options">
+                <legend>Como você prefere pagar?</legend>
+                <label className="pay-option" data-selected={option === 'pix'}>
+                  <input type="radio" name="pay" checked={option === 'pix'} onChange={() => setOption('pix')} />
+                  <span><strong>Pix à vista</strong><small>Um Pix só, com tudo acima.</small></span>
+                  <b>{money(link.options?.pix.totalCents ?? link.totalCents)}</b>
+                </label>
+                {link.installments && link.options && link.options.pixInstallments.length > 0
+                  && <label className="pay-option" data-selected={option === 'split'}>
+                    <input type="radio" name="pay" checked={option === 'split'} onChange={() => setOption('split')} />
+                    <span><strong>Pix parcelado, sem acréscimo</strong>
+                      <small>{splitText(link.options.pixInstallments.find((s) => s.count === count) ?? link.options.pixInstallments[0]!)}
+                        {' '}· todo dia {chosenDay}</small></span>
+                    <b>{money(link.totalCents)}</b>
+                  </label>}
+                <label className="pay-option" data-selected={option === 'card'}>
+                  <input type="radio" name="pay" checked={option === 'card'} onChange={() => setOption('card')} />
+                  <span><strong>Cartão de crédito{link.nextMonths?.monthly.length ? ' · mais prático' : ''}</strong>
+                    <small>{link.options?.card.feeCents
+                      ? `Inclui a taxa do cartão (${percent(link.options.card.feeBps)}%) de ${money(link.options.card.feeCents)}, só sobre as etapas${link.items.some((i) => i.kind && i.kind !== 'stage') ? '; mensalidade sem taxa' : ''}.`
+                      : 'Sem taxa do cartão.'} Em até 6x.</small></span>
+                  <b>{money(link.options?.card.totalCents ?? link.totalCents)}</b>
+                </label>
+              </fieldset>
+
+              {option === 'split' && link.installments && link.options && <div className="pay-choice__detail">
+                <label>Quantas parcelas?
+                  <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+                    {link.options.pixInstallments.map((s) => <option key={s.count} value={s.count}>
+                      {splitText(s)} · total {money(s.totalCents)}</option>)}
+                  </select></label>
+                {preview && <ol>{preview.map((p) => <li key={p.number}>{date(p.dueDate)} · {money(p.amountCents)}</li>)}</ol>}
+                <small>O Pix de cada parcela aparece nesta mesma página 7 dias antes do vencimento.</small>
+              </div>}
+
+              {option === 'card' && link.options && <div className="pay-choice__detail">
+                <label>Simular parcelas
+                  <select value={cardCount} onChange={(e) => setCardCount(Number(e.target.value))}>
+                    {link.options.card.installments.map((s) => <option key={s.count} value={s.count}>{splitText(s)}</option>)}
+                  </select></label>
+                <small>Prévia sem juros. Se o parcelamento tiver juros, o Mercado Pago mostra o valor final antes de você confirmar.</small>
+                {link.nextMonths && link.nextMonths.monthly.length > 0 && <p className="pay-choice__perk">
+                  <strong>Por que o cartão é mais prático:</strong> depois deste pagamento você ativa a cobrança automática das
+                  próximas mensalidades no cartão, todo dia {chosenDay}. Não precisa lembrar nem pagar Pix todo mês.
+                </p>}
+                <p className="pay-choice__note">Quer desativar a cobrança automática? É simples: mande uma mensagem no nosso grupo
+                  do WhatsApp e a gente desativa na hora.</p>
+              </div>}
+
+              {link.missing.length > 0 && <div className="pay-choice__detail">
                 <p>Para concluir, complete seus dados. A equipe TENKA confere antes de atualizar seu cadastro.</p>
-                {link.missing.includes('email') && <label style={{ display: 'grid', gap: 4 }}>E-mail (para pagar com cartão)
+                {link.missing.includes('email') && option === 'card' && <label>E-mail (para pagar com cartão)
                   <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
-                {link.missing.includes('document') && <label style={{ display: 'grid', gap: 4 }}>CPF ou CNPJ (para pagar com Pix)
+                {link.missing.includes('document') && option !== 'card' && <label>CPF ou CNPJ (para pagar com Pix)
                   <input inputMode="numeric" value={cpfCnpj} onChange={(e) => setCpfCnpj(e.target.value)} /></label>}
               </div>}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('pix')}>Pix à vista</button>
-                {link.installments && <button className="tf-btn" type="button" disabled={busy}
-                  onClick={() => setSplitOpen(!splitOpen)}>Pix parcelado</button>}
-                <button className="tf-btn" type="button" disabled={busy} onClick={() => void choose('card')}>Cartão de crédito</button>
-              </div>
-              <small>No cartão você escolhe as parcelas no Mercado Pago; o parcelamento pode ter juros.</small>
 
-              {splitOpen && link.installments && <div className="lj-order__charges" style={{ padding: 20, display: 'grid', gap: 12 }}>
-                <label style={{ display: 'grid', gap: 4 }}>Quantas parcelas?
-                  <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
-                    {Array.from({ length: link.installments.max - 1 }, (_, i) => i + 2)
-                      .map((n) => <option key={n} value={n}>{n}x de R$ {formatCents(Math.floor(link.totalCents / n))}</option>)}
-                  </select></label>
-                <div style={{ display: 'grid', gap: 6 }}>
-                  <span>Qual dia do mês para pagar?</span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {link.installments.days.map((d) => <button key={d} type="button" className="tf-btn"
-                      aria-pressed={day === d} style={{ opacity: day === d ? 1 : 0.55 }} onClick={() => setDay(d)}>Dia {d}</button>)}
-                  </div>
-                </div>
-                {preview && <ol style={{ margin: 0, paddingLeft: 20 }}>
-                  {preview.map((p) => <li key={p.number}>{date(p.dueDate)} · R$ {formatCents(p.amountCents)}</li>)}
-                </ol>}
-                <small>O Pix de cada parcela aparece nesta mesma página 7 dias antes do vencimento.</small>
-                <button className="tf-btn" type="button" disabled={busy || !preview}
-                  onClick={() => void choose('pix', { installments: count, day })}>Confirmar Pix em {count}x</button>
-              </div>}
+              <button className="tf-btn pay-choice__go" type="button" disabled={busy || (option === 'split' && !preview)}
+                onClick={() => void (option === 'card' ? choose('card')
+                  : option === 'split' ? choose('pix', { installments: count, day: chosenDay }) : choose('pix'))}>
+                {option === 'card' ? 'Continuar para o cartão' : option === 'split' ? `Confirmar Pix em ${count}x` : 'Gerar Pix à vista'}
+              </button>
             </div>
               : link.method === 'pix' && !link.schedule ? (link.pix ? <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
                 <p>Pague o total com Pix. A confirmação aparece aqui automaticamente.</p>

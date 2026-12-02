@@ -3,6 +3,7 @@ import { fetchClients } from '../../clients/clientsService';
 import { formatCurrencyFromCents, formatDate } from '../../panel/format';
 import { useToast } from '../../panel/ToastContext';
 import * as finance from '../financeService';
+import { grossUp } from '../../../store/catalog';
 
 const ERRORS: Record<string, string> = {
   'itens-indisponiveis': 'Uma das cobranças mudou ou entrou em outro link. Atualize a lista.',
@@ -25,16 +26,18 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
   const [clients, setClients] = useState<Array<{ id: string; name: string }>>([]);
   const [clientId, setClientId] = useState(fixedClient?.id ?? '');
   const [candidates, setCandidates] = useState<finance.ClientLinkCandidate[] | null>(null);
+  const [excluded, setExcluded] = useState<finance.ClientLinkExcluded[]>([]);
+  const [feeBps, setFeeBps] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [maxInstallments, setMaxInstallments] = useState(6);
 
   useEffect(() => { if (!fixedClient) fetchClients().then(setClients).catch(() => {}); }, [fixedClient]);
   useEffect(() => {
-    setSelected(new Set()); setCandidates(null);
+    setSelected(new Set()); setCandidates(null); setExcluded([]);
     if (!clientId) return;
-    finance.fetchClientLinkCandidates(clientId).then((items) => {
-      setCandidates(items);
+    finance.fetchClientLinkCandidates(clientId).then(({ items, excluded: out, cardFeeBps }) => {
+      setCandidates(items); setExcluded(out); setFeeBps(cardFeeBps);
       if (preselectUntil) {
         setSelected(new Set(items.filter((c) => c.dueDate && c.dueDate <= preselectUntil).map((c) => c.key)));
       }
@@ -46,7 +49,13 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
     for (const item of candidates ?? []) groups.set(item.projectName, [...(groups.get(item.projectName) ?? []), item]);
     return [...groups];
   }, [candidates]);
-  const total = (candidates ?? []).filter((c) => selected.has(c.key)).reduce((sum, c) => sum + c.amountCents, 0);
+  const chosen = (candidates ?? []).filter((c) => selected.has(c.key));
+  const total = chosen.reduce((sum, c) => sum + c.amountCents, 0);
+  // Mesma regra da página do cliente: taxa do cartão só nas etapas; Pix parcelado só com etapas de um projeto.
+  const stages = chosen.filter((c) => c.kind === 'stage').reduce((sum, c) => sum + c.amountCents, 0);
+  const cardTotal = total + grossUp(stages, feeBps) - stages;
+  const splittable = maxInstallments >= 2 && chosen.length > 0 && chosen.every((c) => c.kind === 'stage')
+    && new Set(chosen.map((c) => c.projectId)).size === 1;
 
   const toggle = (key: string) => setSelected((current) => {
     const next = new Set(current);
@@ -92,6 +101,16 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
       </label>)}
     </fieldset>)}
 
+    {excluded.length > 0 && <div style={{ display: 'grid', gap: 4 }}>
+      <strong style={{ fontSize: 13 }}>Não entram aqui ({excluded.length})</strong>
+      <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
+        {excluded.map((item, index) => <li key={index}>
+          {item.projectName} · {item.description} · {formatCurrencyFromCents(item.amountCents)}
+          {item.dueDate ? ` · vence ${formatDate(item.dueDate)}` : ''}
+          <br /><small style={{ color: 'var(--panel-text-dim)' }}>{item.reason}</small></li>)}
+      </ul>
+    </div>}
+
     <label className="panel-field" style={{ maxWidth: 320 }}>Pix parcelado: até quantas vezes?
       <select className="panel-select" value={maxInstallments} onChange={(e) => setMaxInstallments(Number(e.target.value))}>
         <option value={1}>Sem parcelamento</option>
@@ -99,6 +118,15 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
       </select>
       <small style={{ color: 'var(--panel-text-dim)' }}>Só vale quando todos os itens são etapas do mesmo projeto. O cliente escolhe as parcelas e o dia (5, 10, 15 ou 20).</small>
     </label>
+
+    {total > 0 && <div style={{ display: 'grid', gap: 2 }}>
+      <strong style={{ fontSize: 13 }}>O cliente vai ver</strong>
+      <small>Pix à vista: {formatCurrencyFromCents(total)}</small>
+      {splittable && <small>Pix em {maxInstallments}x: 1ª de {formatCurrencyFromCents(total - Math.floor(total / maxInstallments) * (maxInstallments - 1))}
+        {' '}+ {maxInstallments - 1}x de {formatCurrencyFromCents(Math.floor(total / maxInstallments))}</small>}
+      <small>Cartão até 6x: {formatCurrencyFromCents(cardTotal)}
+        {cardTotal > total ? ` (taxa do cartão só nas etapas)` : ' (sem taxa)'}</small>
+    </div>}
 
     <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
       <strong>{selected.size} item(ns) · {formatCurrencyFromCents(total)}</strong>

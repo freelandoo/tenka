@@ -9,10 +9,11 @@ import {
   chooseClientLinkMethod, resetClientLinkMethod, ClientLinkError, createClientLink, createClientLinkCheckout, createLinkBody,
   enableServicePixEachDue, startMonthlyRecurrence,
   INSTALLMENT_DAYS, installmentSchedule, todayInSaoPaulo,
-  listCandidates, publicClientLink, refreshClientLink, revokeClientLink,
+  listCandidates, listExcluded, publicClientLink, refreshClientLink, revokeClientLink,
 } from '../finance/clientLinks';
 import { financeWorker } from '../finance/worker';
 import { mpConfig } from '../payments/mercadopago';
+import { readCardFeeBps } from '../db/settings';
 import { SITE_URL } from '../store/checkout';
 
 const uuid = z.string().uuid();
@@ -28,7 +29,8 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
   app.get('/admin/finance/client-links/candidates', adminOnly, async (req, reply) => {
     const clientId = uuid.safeParse((req.query as { clientId?: string }).clientId);
     if (!clientId.success) return reply.code(400).send({ error: 'dados-invalidos' });
-    return { items: await listCandidates(getPool(), clientId.data) };
+    const [items, excluded] = await Promise.all([listCandidates(getPool(), clientId.data), listExcluded(getPool(), clientId.data)]);
+    return { items, excluded, cardFeeBps: await readCardFeeBps() };
   });
 
   app.post('/admin/finance/client-links', adminOnly, async (req, reply) => {
@@ -153,16 +155,18 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
   app.post('/finance/client-links/:token/choose', async (req, reply) => {
     const parsed = token.safeParse((req.params as { token: string }).token);
     const body = z.object({ method: z.enum(['pix', 'card']),
-      installments: z.number().int().min(2).max(12).optional(), day: z.number().int().optional() })
+      installments: z.number().int().min(2).max(12).optional(), day: z.number().int().optional(),
+      /** Dia de vencimento das próximas mensalidades (5, 10, 15 ou 20). */
+      dueDay: z.number().int().optional() })
       .merge(contactInput).safeParse(req.body);
     if (!parsed.success) return reply.code(404).send({ error: 'link-invalido' });
     if (!body.success) return reply.code(400).send({ error: 'metodo-invalido' });
     if (body.data.method === 'pix' && !hasAsaas) return reply.code(503).send({ error: 'pix-indisponivel' });
     if (body.data.method === 'card' && !mpConfig()) return reply.code(503).send({ error: 'cartao-indisponivel' });
     try {
-      const { method, installments, day, ...contact } = body.data;
+      const { method, installments, day, dueDay, ...contact } = body.data;
       const plan = method === 'pix' && installments ? { installments, day: day ?? 0 } : undefined;
-      const chosen = await withActor(null, (db) => chooseClientLinkMethod(db, parsed.data, method, contact, plan));
+      const chosen = await withActor(null, (db) => chooseClientLinkMethod(db, parsed.data, method, contact, plan, dueDay));
       if (method === 'pix') financeWorker.kick();
       if (chosen.createCheckout) await createClientLinkCheckout(chosen.linkId);
       return await withActor(null, (db) => publicClientLink(db, parsed.data, false));
