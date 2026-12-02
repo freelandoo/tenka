@@ -135,6 +135,25 @@ describe('mensalidade no link Tenka', () => {
     expect(again.json().missing).not.toContain('email');
   });
 
+  it('mês reservado pelo link de cobrança do cliente: só sai de "em aberto" quando o cliente ativa o cartão', async () => {
+    const key = await link();
+    const first = await state.db.query<{ first_due_date: string }>(
+      'select first_due_date::text from finance_subscription_links where token = $1', [key]);
+    const month = await state.db.query<{ id: string }>(
+      `insert into subscription_payments (project_id, subscription_id, competence, amount_cents, due_date, status, source)
+       values ($1, $2, date_trunc('month', $3::date)::date, 10000, $3::date, 'pending', 'manual') returning id`,
+      [projectId, subscriptionId, first.rows[0]!.first_due_date]);
+    const clientLink = await state.db.query<{ id: string }>(
+      `insert into finance_client_links (client_id, total_cents) select client_id, 10000 from projects where id = $1 returning id`, [projectId]);
+    await state.db.query(`insert into finance_client_link_events (link_id, kind, detail) values ($1, 'card_recurring', $2::jsonb)`,
+      [clientLink.rows[0]!.id, JSON.stringify({ token: key, paymentIds: [month.rows[0]!.id] })]);
+    const chosen = await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    const status = await state.db.query<{ status: string }>('select status from subscription_payments where id = $1', [month.rows[0]!.id]);
+    expect(status.rows[0]!.status).toBe('cancelled');
+    await state.db.exec('delete from finance_client_link_events; delete from finance_client_links;');
+  });
+
   it('troca cartão por Pix após confirmar cancelamento e mantém avisos antigos fora da recorrência nova', async () => {
     const key = await link();
     await app.inject({ method: 'POST', url: `/finance/subscription-links/${key}/choose`, payload: { method: 'card' } });

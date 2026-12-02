@@ -178,7 +178,8 @@ describe('link de cobrança do cliente', () => {
     expect(after.cardRecurring[0].firstDue.slice(0, 7)).toBe(monthKey.split(':')[2]);
     const month = await state.db.query<{ status: string }>(
       `select status from subscription_payments where subscription_id = $1`, [subscriptionId]);
-    expect(month.rows.map((r) => r.status)).toEqual(['cancelled']);
+    // Continua em aberto até o cliente ativar o cartão automático (não some se ele não ativar).
+    expect(month.rows.map((r) => r.status)).toEqual(['pending']);
     expect((await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` })).json().error)
       .toBe('troca-indisponivel');
   });

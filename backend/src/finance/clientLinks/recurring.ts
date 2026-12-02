@@ -130,8 +130,10 @@ export async function applyNextDueDay(db: Db, linkId: string, clientId: string, 
  * mensalidade sai do pagamento de agora e passa a ser cobrada no cartão
  * automático (assinatura do Mercado Pago pela página da mensalidade), já a
  * partir do mês que estava no link. O resto (etapas, serviços) segue no
- * checkout, em até 6x. Os meses que estavam no link ficam cancelados como
- * "vão no cartão automático".
+ * checkout, em até 6x. Os meses que estavam no link continuam em aberto (fora
+ * do link) até o cliente ativar na página da mensalidade: só então são
+ * cancelados (ver financeSubscriptionLinks). Se ele não ativar, seguem em
+ * aberto e aparecem na cobrança, nada fica sem cobrar.
  *
  * Só quando sobra algo para o checkout e a assinatura começa no mês mais
  * antigo do link; senão volta atrás (savepoint) e o checkout leva tudo, como antes.
@@ -143,10 +145,13 @@ export async function moveMonthlyToCardRecurrence(db: Db, linkId: string,
   const monthly = items.filter((i) => i.card_recurring && i.subscription_payment_id);
   if (!monthly.length || monthly.length === items.length) return;
   await db.query('savepoint card_recurrence');
-  const moved: Array<{ token: string; firstDue: string }> = [];
+  const moved: Array<{ token: string; firstDue: string; paymentIds: string[] }> = [];
+  const ids = monthly.map((i) => i.subscription_payment_id);
+  const before = await db.query<{ id: string; status: string }>(
+    'select id, status from public.subscription_payments where id = any($1::uuid[])', [ids]);
   try {
-    await db.query(`update public.subscription_payments set status = 'cancelled' where id = any($1::uuid[]) and status in ('pending','overdue')`,
-      [monthly.map((i) => i.subscription_payment_id)]);
+    // Só enquanto o link da mensalidade é criado: ele começa depois do último mês em aberto.
+    await db.query(`update public.subscription_payments set status = 'cancelled' where id = any($1::uuid[])`, [ids]);
     await db.query('delete from public.finance_client_link_items where id = any($1::uuid[])', [monthly.map((i) => i.id)]);
     for (const projectId of new Set(monthly.map((i) => i.project_id))) {
       const created = await createMonthlyTenkaLink(db, projectId, null, { fromTracking: true });
@@ -155,7 +160,11 @@ export async function moveMonthlyToCardRecurrence(db: Db, linkId: string,
         'select first_due_date::text from public.finance_subscription_links where token = $1', [created.token]);
       const earliest = monthly.filter((i) => i.project_id === projectId).map((i) => i.period ?? '').sort()[0];
       if (first.rows[0]!.first_due_date.slice(0, 7) !== earliest) throw new Error('mes-diferente');
-      moved.push({ token: created.token, firstDue: first.rows[0]!.first_due_date });
+      moved.push({ token: created.token, firstDue: first.rows[0]!.first_due_date,
+        paymentIds: monthly.filter((i) => i.project_id === projectId).map((i) => i.subscription_payment_id!) });
+    }
+    for (const row of before.rows) {
+      await db.query('update public.subscription_payments set status = $2 where id = $1', [row.id, row.status]);
     }
   } catch {
     await db.query('rollback to savepoint card_recurrence');

@@ -127,6 +127,17 @@ export async function financeSubscriptionLinkRoutes(app: FastifyInstance): Promi
       }
       if (choice.data.method === 'pix' && !(row.cpf_cnpj ?? '').replace(/\D/g,'')) return 'document' as const;
       if (choice.data.method === 'card' && !row.client_email?.trim()) return 'email' as const;
+      // Mês que o link de cobrança do cliente reservou para este cartão automático: sai de "em aberto"
+      // agora que a forma foi escolhida (a assinatura cobra). Só se nada mais o estiver cobrando.
+      await db.query(`update public.subscription_payments sp set status = 'cancelled'
+        where sp.id in (select jsonb_array_elements_text(e.detail->'paymentIds')::uuid
+                          from public.finance_client_link_events e
+                         where e.kind = 'card_recurring' and e.detail->>'token' = $1)
+          and sp.status in ('pending','overdue') and sp.asaas_payment_id is null and sp.mp_payment_id is null
+          and not exists (select 1 from public.finance_client_link_items i join public.finance_client_links l on l.id = i.link_id
+                           where i.subscription_payment_id = sp.id and l.status = 'open')
+          and not exists (select 1 from public.client_billing_batch_items bi
+                           where bi.subscription_payment_id = sp.id and bi.status = 'active')`, [row.token]);
       const duplicate = await db.query(
         `select 1 from public.subscription_payments sp
           where sp.project_id = $1 and sp.client_service_id is null
