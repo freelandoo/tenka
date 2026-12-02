@@ -39,9 +39,9 @@ describe('página do link de cobrança do cliente', () => {
       { description: 'RH · Hospedagem 12/2026', label: 'Hospedagem 12/2026', project: 'RH', kind: 'monthly',
         dueDate: '2026-12-10', period: '2026-12', amountCents: 6000, paid: false }],
       options: { pix: { totalCents: 71000 }, pixInstallments: [],
-        card: { feeBps: 498, feeCents: 3407, totalCents: 74407, installments: [
-          { count: 1, firstCents: 74407, otherCents: 74407, totalCents: 74407 },
-          { count: 6, firstCents: 12402, otherCents: 12401, totalCents: 74407 }] } },
+        card: { feeBps: 498, feeCents: 3407, totalCents: 68407, installments: [
+          { count: 1, firstCents: 68407, otherCents: 68407, totalCents: 68407 },
+          { count: 6, firstCents: 11402, otherCents: 11401, totalCents: 68407 }] } },
       nextMonths: { monthly: [{ project: 'RH', name: 'Hospedagem', amountCents: 6000 }], services: [],
         dueDay: 10, dayFixed: false, days: [5, 10, 15, 20] } };
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(full)));
@@ -55,19 +55,19 @@ describe('página do link de cobrança do cliente', () => {
     expect(screen.getByRole('radio', { name: /Pix à vista/ }).closest('label')).toHaveTextContent("R$ 710");
     fireEvent.click(screen.getByRole('button', { name: 'Dia 20' }));
     const card = screen.getByRole('radio', { name: /Cartão de crédito/ });
-    expect(card.closest('label')).toHaveTextContent(/R\$ 744,07/);
+    expect(card.closest('label')).toHaveTextContent(/R\$ 684,07o projeto/);
     expect(card.closest('label')).toHaveTextContent(/só sobre o projeto/);
     fireEvent.click(card);
-    expect(screen.getByRole('option', { name: '1ª de R$ 124,02 + 5x de R$ 124,01' })).toBeInTheDocument();
-    expect(screen.getByText(/R\$ 744,07 no cartão, tudo junto/)).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('combobox', { name: /Simular parcelas/ }), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('button', { name: /^6x/ }));
+    // Cartão em 2 passos: projeto em até 6x; hospedagem no cartão automático, já a partir de dezembro.
+    expect(screen.getByText('Projeto no cartão: R$ 684,07 (projeto R$ 650 + taxa R$ 34,07). 6x de R$ 114,01 na fatura.')).toBeInTheDocument();
+    expect(screen.getByText('Hospedagem no cartão automático: R$ 60 todo dia 20, a partir de dezembro/2026.')).toBeInTheDocument();
     const months = screen.getByRole('list', { name: 'Quanto você paga em cada mês' }).querySelectorAll('li');
     expect(months).toHaveLength(7);
-    expect(months[0]).toHaveTextContent(/R\$ 124,02$/);
-    expect(months[1]).toHaveTextContent(/Parcela 2\/6 no cartão R\$ 124,01 \+ Hospedagem R\$ 60R\$ 184,01/);
+    expect(months[0]).toHaveTextContent(/Parcela 1\/6 do cartão R\$ 114,02 \+ Hospedagem \(automático\) R\$ 60R\$ 174,02/);
+    expect(months[1]).toHaveTextContent(/Parcela 2\/6 do cartão R\$ 114,01 \+ Hospedagem R\$ 60R\$ 174,01/);
     expect(months[6]).toHaveTextContent(/Só HospedagemR\$ 60\/mês/);
-    expect(screen.getByText(/cobrança automática das\s+próximas mensalidades no cartão, todo dia 20/)).toBeInTheDocument();
-    expect(screen.getByText(/mande uma mensagem no nosso grupo/)).toBeInTheDocument();
+    expect(screen.getByText('É só mandar mensagem no grupo. A gente desativa na hora.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar para o cartão' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/abc/choose'),
       expect.objectContaining({ body: JSON.stringify({ method: 'card', dueDay: 20 }) })));
@@ -105,6 +105,18 @@ describe('página do link de cobrança do cliente', () => {
       'Janeiro/2027Parcela 2/3 R$ 113,33 + Hospedagem R$ 60R$ 173,33',
       'Fevereiro/2027Parcela 3/3 R$ 113,33 + Hospedagem R$ 60R$ 173,33',
       'A partir de março/2027Só HospedagemR$ 60/mês']);
+  });
+
+  it('cartão escolhido: passo 1 pagar o projeto e passo 2 ativar a hospedagem no cartão automático', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+      ...link, method: 'card', checkoutState: 'ready', checkoutUrl: 'https://mp.test/checkout/1', totalCents: 35782,
+      cardRecurring: [{ url: '/mensalidade/tok', description: 'Hospedagem', amountCents: 6000, firstDue: '2026-12-10', chosen: false }] })));
+    render(<MemoryRouter initialEntries={['/pagar/abc']}><Routes>
+      <Route path="/pagar/:token" element={<ClientLinkPaymentPage />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Pagar agora' })).toHaveAttribute('href', 'https://mp.test/checkout/1');
+    expect(screen.getByText(/R\$ 60 todo mês, a partir de 10\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ativar agora' })).toHaveAttribute('href', '/mensalidade/tok');
+    expect(screen.queryByRole('button', { name: /Voltar e escolher/ })).not.toBeInTheDocument();
   });
 
   it('Pix parcelado escolhido: Pix de hoje, próximas parcelas e sem voltar para outra forma', async () => {

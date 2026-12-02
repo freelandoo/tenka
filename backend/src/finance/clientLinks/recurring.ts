@@ -124,3 +124,57 @@ export async function applyNextDueDay(db: Db, linkId: string, clientId: string, 
       where id in (select id from (${TRACKED_MONTHLY}) t) and due_day <> $2 returning id`, [linkId, day]);
   if (rows.length) await logEvent(db, linkId, 'due_day', { day, subscriptions: rows.map((r) => r.id) });
 }
+
+/**
+ * Cartão escolhido num link com mensalidade em "só acompanhamento": a
+ * mensalidade sai do pagamento de agora e passa a ser cobrada no cartão
+ * automático (assinatura do Mercado Pago pela página da mensalidade), já a
+ * partir do mês que estava no link. O resto (etapas, serviços) segue no
+ * checkout, em até 6x. Os meses que estavam no link ficam cancelados como
+ * "vão no cartão automático".
+ *
+ * Só quando sobra algo para o checkout e a assinatura começa no mês mais
+ * antigo do link; senão volta atrás (savepoint) e o checkout leva tudo, como antes.
+ * ponytail: a prévia da página já mostra o cartão sem a mensalidade; no caso raro
+ * de voltar atrás, o Mercado Pago mostra o total certo antes de confirmar.
+ */
+export async function moveMonthlyToCardRecurrence(db: Db, linkId: string,
+  items: Array<{ id: string; project_id: string; subscription_payment_id: string | null; card_recurring: boolean; period: string | null }>) {
+  const monthly = items.filter((i) => i.card_recurring && i.subscription_payment_id);
+  if (!monthly.length || monthly.length === items.length) return;
+  await db.query('savepoint card_recurrence');
+  const moved: Array<{ token: string; firstDue: string }> = [];
+  try {
+    await db.query(`update public.subscription_payments set status = 'cancelled' where id = any($1::uuid[]) and status in ('pending','overdue')`,
+      [monthly.map((i) => i.subscription_payment_id)]);
+    await db.query('delete from public.finance_client_link_items where id = any($1::uuid[])', [monthly.map((i) => i.id)]);
+    for (const projectId of new Set(monthly.map((i) => i.project_id))) {
+      const created = await createMonthlyTenkaLink(db, projectId, null, { fromTracking: true });
+      if (typeof created === 'string') throw new Error(created);
+      const first = await db.query<{ first_due_date: string }>(
+        'select first_due_date::text from public.finance_subscription_links where token = $1', [created.token]);
+      const earliest = monthly.filter((i) => i.project_id === projectId).map((i) => i.period ?? '').sort()[0];
+      if (first.rows[0]!.first_due_date.slice(0, 7) !== earliest) throw new Error('mes-diferente');
+      moved.push({ token: created.token, firstDue: first.rows[0]!.first_due_date });
+    }
+  } catch {
+    await db.query('rollback to savepoint card_recurrence');
+    return;
+  }
+  await db.query('release savepoint card_recurrence');
+  await db.query(`update public.finance_client_links set total_cents = (select sum(amount_cents)
+    from public.finance_client_link_items where link_id = $1) where id = $1`, [linkId]);
+  for (const m of moved) await logEvent(db, linkId, 'card_recurring', m);
+}
+
+/** Cartão automático da mensalidade aberto pelo link (passo 2 do cartão). */
+export async function cardRecurrence(db: Db, linkId: string) {
+  const { rows } = await db.query<{ token: string; description: string; amount_cents: number; first_due_date: string;
+    method: string | null }>(
+    `select fl.token, fl.description, fl.amount_cents, fl.first_due_date::text, fl.method
+       from public.finance_client_link_events e
+       join public.finance_subscription_links fl on fl.token = e.detail->>'token' and fl.revoked_at is null
+      where e.link_id = $1 and e.kind = 'card_recurring' order by e.created_at`, [linkId]);
+  return rows.map((r) => ({ url: `/mensalidade/${r.token}`, description: r.description, amountCents: Number(r.amount_cents),
+    firstDue: r.first_due_date, chosen: r.method === 'card' }));
+}

@@ -8,7 +8,7 @@ import { queueClientBillingBatchOperation } from '../queue';
 import { monthAvailable, stageAvailable } from './availability';
 import { chooseInstallments, INSTALLMENT_DAYS, ISSUE_DAYS_BEFORE } from './installments';
 import { logEvent, refreshClientLink } from './lifecycle';
-import { applyNextDueDay, nextMonthsPreview, recurringOptions } from './recurring';
+import { applyNextDueDay, cardRecurrence, moveMonthlyToCardRecurrence, nextMonthsPreview, recurringOptions } from './recurring';
 import { CARD_MAX_INSTALLMENTS, paymentOptions } from './paymentOptions';
 import { readCardFeeBps } from '../../db/settings';
 import { feeLabel, grossUp } from '../../store/cart';
@@ -36,13 +36,16 @@ async function linkItems(db: Db, linkId: string) {
     subscription_payment_id: string | null; description: string; amount_cents: number; paid: boolean; payable: boolean;
     due_date: string | null; payment_url: string | null; pix_payload: string | null; project_name: string;
     project_description: string;
-    kind: 'stage' | 'monthly' | 'service'; period: string | null }>(
+    kind: 'stage' | 'monthly' | 'service'; period: string | null; card_recurring: boolean }>(
     `select i.id, i.project_id, i.project_payment_id, i.subscription_payment_id, i.description, i.amount_cents,
             p.name as project_name, p.description as project_description, to_char(sp.competence, 'YYYY-MM') as period,
             case when i.project_payment_id is not null then 'stage'
                  when sp.client_service_id is not null then 'service' else 'monthly' end as kind,
             coalesce(pp.due_date, sp.due_date)::text as due_date, nullif(pp.payment_url, '') as payment_url,
             nullif(pp.pix_payload, '') as pix_payload,
+            -- Mensalidade em acompanhamento: no cartão vira cobrança automática (ver moveMonthlyToCardRecurrence).
+            coalesce(sp.client_service_id is null and ps.tracking_only and ps.status = 'active' and ps.frequency = 'monthly',
+              false) as card_recurring,
             coalesce(case when i.project_payment_id is not null then pp.status = 'paid'
               else sp.status = any($2::text[]) end, false) as paid,
             -- Mesma regra da lista: nada que outro caminho já esteja cobrando.
@@ -53,6 +56,7 @@ async function linkItems(db: Db, linkId: string) {
        join public.projects p on p.id = i.project_id
        left join public.project_payments pp on pp.id = i.project_payment_id
        left join public.subscription_payments sp on sp.id = i.subscription_payment_id
+       left join public.project_subscriptions ps on ps.id = sp.subscription_id
       where i.link_id = $1 order by coalesce(pp.due_date, sp.due_date) nulls first, i.description`, [linkId, PAID_SUBSCRIPTION]);
   return rows;
 }
@@ -97,7 +101,8 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
     totalCents: Number(fresh.total_cents),
     /** Formas de pagamento já calculadas (antes da escolha). */
     options: !fresh.method && fresh.status === 'open'
-      ? paymentOptions(items.map((i) => ({ amountCents: Number(i.amount_cents), kind: i.kind })),
+      ? paymentOptions(items.map((i) => ({ amountCents: Number(i.amount_cents), kind: i.kind,
+        cardRecurring: i.card_recurring && items.some((o) => !o.card_recurring) })),
         await readCardFeeBps(), splittable ? fresh.max_installments : 1) : null,
     /** Como ficam os próximos meses (mensalidade e serviços do link) e o dia de vencimento. */
     nextMonths: fresh.status === 'open' && !fresh.method ? await nextMonthsPreview(db, fresh.id) : null,
@@ -116,6 +121,8 @@ export async function publicClientLink(db: Db, token: string, track: boolean) {
       pixFrom: i.due_date ? new Date(Date.parse(i.due_date) - ISSUE_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10) : null,
     })) : null,
     plan: fresh.installments ? { installments: fresh.installments, day: fresh.installment_day } : null,
+    /** Cartão: a mensalidade no cartão automático (passo 2), com o link para ativar. */
+    cardRecurring: fresh.method === 'card' ? await cardRecurrence(db, fresh.id) : null,
     /** Pix parcelado escolhido aqui: as próximas parcelas (cada uma entra no link do mês com a mensalidade). */
     upcoming: fresh.installments && fresh.billing_batch_id ? await upcomingParcels(db, fresh.id) : null,
     /** Depois de pago: como seguem a mensalidade e os serviços do link nos próximos meses. */
@@ -184,6 +191,8 @@ export async function chooseClientLinkMethod(db: Db, token: string, method: 'pix
   }
 
   if (!link.client_email?.trim()) throw new ClientLinkError('email-obrigatorio');
+  // Mensalidade vai para o cartão automático; o checkout fica com o resto.
+  await moveMonthlyToCardRecurrence(db, link.id, items);
   await db.query(`update public.finance_client_links set method = 'card', checkout_state = 'open', chosen_at = now()
     where id = $1`, [link.id]);
   await logEvent(db, link.id, 'chosen', { method: 'card', feeCents: cardFeeCents(items, await readCardFeeBps()) });
@@ -227,6 +236,8 @@ export async function resetClientLinkMethod(db: Db, token: string,
   // Checkout ainda sendo criado: a preferência nova ficaria viva depois da troca.
   if (link.checkout_state !== 'ready' && link.checkout_state !== 'open') throw new ClientLinkError('troca-tente-novamente');
   if (link.mp_payment_id) throw new ClientLinkError('pagamento-em-andamento');
+  // ponytail: com a mensalidade já passada para o cartão automático, não volta (desfazer exigiria reabrir os meses).
+  if ((await cardRecurrence(db, link.id)).length) throw new ClientLinkError('troca-indisponivel');
   // Todos os pagamentos da referência, não só o "principal": um em análise mais
   // antigo não pode passar despercebido atrás de um recusado mais novo.
   const payments = await mp.listPayments(`finance-client-link:${link.id}`).catch(() => {

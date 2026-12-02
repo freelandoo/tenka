@@ -18,12 +18,13 @@ export function split(totalCents: number, count: number): Split {
  * etapas (avulso); mensalidade e serviço saem no valor cheio. A prévia do
  * cartão é sem juros — o Mercado Pago mostra os juros antes de confirmar.
  */
-export function paymentOptions(items: Array<{ amountCents: number; kind: 'stage' | 'monthly' | 'service' }>,
+export function paymentOptions(items: Array<{ amountCents: number; kind: 'stage' | 'monthly' | 'service'; cardRecurring?: boolean }>,
   feeBps: number, pixMaxInstallments: number) {
   const totalCents = items.reduce((sum, i) => sum + i.amountCents, 0);
   const stageCents = items.filter((i) => i.kind === 'stage').reduce((sum, i) => sum + i.amountCents, 0);
   const feeCents = grossUp(stageCents, feeBps) - stageCents;
-  const cardTotal = totalCents + feeCents;
+  // No cartão a mensalidade em acompanhamento vai para a cobrança automática: fica fora deste pagamento.
+  const cardTotal = totalCents - items.filter((i) => i.cardRecurring).reduce((sum, i) => sum + i.amountCents, 0) + feeCents;
   return {
     pix: { totalCents },
     pixInstallments: Array.from({ length: Math.max(0, pixMaxInstallments - 1) }, (_, i) => split(stageCents, i + 2)),

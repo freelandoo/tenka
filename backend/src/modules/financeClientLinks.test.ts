@@ -18,7 +18,12 @@ vi.mock('../db/pool', () => {
     return { ...result, rowCount: result.affectedRows ?? result.rows.length };
   } };
   return { getPool: () => db,
-    withActor: async (_actor: unknown, fn: (client: typeof db) => Promise<unknown>) => fn(db) };
+    // Como em produção: cada withActor é uma transação (o cartão usa savepoint).
+    withActor: async (_actor: unknown, fn: (client: typeof db) => Promise<unknown>) => {
+      await db.query('begin');
+      try { const result = await fn(db); await db.query('commit'); return result; }
+      catch (error) { await db.query('rollback'); throw error; }
+    } };
 });
 vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
 vi.mock('../env', () => ({ hasAsaas: true }));
@@ -145,7 +150,8 @@ describe('link de cobrança do cliente', () => {
     const token = tokenOf(created.json().url);
     let page = (await app.inject({ url: `/finance/client-links/${token}` })).json();
     expect(page.items.find((i: { kind: string }) => i.kind === 'stage')).toMatchObject({ project: 'Site', label: 'Etapa 2' });
-    expect(page.options.card).toMatchObject({ feeBps: 498, feeCents: 1416, totalCents: 38416 });
+    // Cartão: só a etapa + taxa; a mensalidade vai para o cartão automático.
+    expect(page.options.card).toMatchObject({ feeBps: 498, feeCents: 1416, totalCents: 28416 });
     // Pix parcelado só da etapa; a mensalidade segue à parte.
     expect(page.options.pixInstallments[0]).toEqual({ count: 2, firstCents: 13500, otherCents: 13500, totalCents: 27000 });
     await state.db.query(`update projects set description = 'Site com efeitos 3D' where id = $1`, [projectId]);
@@ -154,13 +160,27 @@ describe('link de cobrança do cliente', () => {
     expect(page.nextMonths).toMatchObject({ dueDay: 10, dayFixed: false,
       monthly: [{ project: 'Site', name: 'Hospedagem', amountCents: 10000 }] });
 
-    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card', dueDay: 20 } });
+    const chosenCard = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card', dueDay: 20 } });
+    expect(chosenCard.statusCode, chosenCard.body).toBe(200);
     const [preference] = state.createPreference.mock.calls.at(-1) as unknown as [{ items: Array<{ id: string; unit_price: number }>;
       payment_methods: { installments: number } }];
     expect(preference.items.find((i) => i.id === 'taxa-cartao')?.unit_price).toBe(14.16);
     expect(preference.payment_methods.installments).toBe(6);
+    expect(preference.items.map((i) => i.unit_price)).toEqual([270, 14.16]);
     const sub = await state.db.query<{ due_day: number }>('select due_day from project_subscriptions where id = $1', [subscriptionId]);
     expect(sub.rows[0]!.due_day).toBe(20);
+    // Passo 2: a mensalidade do link vira a 1ª cobrança do cartão automático, no mesmo mês.
+    const after = (await app.inject({ url: `/finance/client-links/${token}` })).json();
+    expect(after.totalCents).toBe(27000);
+    expect(after.cardRecurring).toHaveLength(1);
+    expect(after.cardRecurring[0]).toMatchObject({ amountCents: 10000, chosen: false });
+    expect(after.cardRecurring[0].url).toMatch(/^\/mensalidade\/[0-9a-f]{48}$/);
+    expect(after.cardRecurring[0].firstDue.slice(0, 7)).toBe(monthKey.split(':')[2]);
+    const month = await state.db.query<{ status: string }>(
+      `select status from subscription_payments where subscription_id = $1`, [subscriptionId]);
+    expect(month.rows.map((r) => r.status)).toEqual(['cancelled']);
+    expect((await app.inject({ method: 'POST', url: `/finance/client-links/${token}/reset-method` })).json().error)
+      .toBe('troca-indisponivel');
   });
 
   it('vencimento central do cliente: o dia não muda pelo link', async () => {
@@ -169,7 +189,8 @@ describe('link de cobrança do cliente', () => {
     const created = await create([candidates.find((c: { key: string }) => c.key.startsWith('sub:')).key]);
     const token = tokenOf(created.json().url);
     expect((await app.inject({ url: `/finance/client-links/${token}` })).json().nextMonths).toMatchObject({ dueDay: 10, dayFixed: true });
-    await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card', dueDay: 20 } });
+    const chosenCard = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card', dueDay: 20 } });
+    expect(chosenCard.statusCode, chosenCard.body).toBe(200);
     const sub = await state.db.query<{ due_day: number }>('select due_day from project_subscriptions where id = $1', [subscriptionId]);
     expect(sub.rows[0]!.due_day).toBe(10);
   });
@@ -322,6 +343,21 @@ describe('link de cobrança do cliente', () => {
     expect(reviews.rows[0]!.total).toBe(2);
   });
 
+  it('cartão: se a assinatura não começa no mês do link, a mensalidade fica no checkout (nada some)', async () => {
+    const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
+      .map((c: { key: string }) => c.key);
+    const created = await create([`pp:${stageId}`, keys.find((k) => k.startsWith('sub:'))!]);
+    const token = tokenOf(created.json().url);
+    // Link de mensalidade já aberto, começando em outro mês.
+    await state.db.query(`insert into finance_subscription_links (subscription_id, description, amount_cents, first_due_date)
+      values ($1, 'Hospedagem', 10000, current_date + 400)`, [subscriptionId]);
+    const chosen = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/choose`, payload: { method: 'card' } });
+    expect(chosen.statusCode, chosen.body).toBe(200);
+    expect(chosen.json()).toMatchObject({ totalCents: 37000, cardRecurring: [] });
+    const month = await state.db.query<{ status: string }>('select status from subscription_payments where subscription_id = $1', [subscriptionId]);
+    expect(month.rows.map((r) => r.status)).toEqual(['pending']);
+  });
+
   it('Pix parcelado: troca as etapas por parcelas marcadas; a 1ª sai agora num Pix consolidado', async () => {
     const extra = await state.db.query<{ id: string }>(
       `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
@@ -410,7 +446,8 @@ describe('link de cobrança do cliente', () => {
     const keys: string[] = (await app.inject({ url: `/admin/finance/client-links/candidates?clientId=${clientId}` })).json().items
       .map((c: { key: string }) => c.key);
     const monthKey = keys.find((k) => k.startsWith('sub:'))!;
-    const created = await create([monthKey, keys.find((k) => k.startsWith('svc:'))!]);
+    // Só a mensalidade no link: o cartão paga o mês e depois o cliente escolhe os próximos.
+    const created = await create([monthKey]);
     const token = tokenOf(created.json().url);
     expect((await app.inject({ method: 'POST', url: `/finance/client-links/${token}/recurring`,
       payload: { subscriptionId } })).json().error).toBe('opcao-indisponivel');
@@ -419,7 +456,6 @@ describe('link de cobrança do cliente', () => {
       external_reference: `finance-client-link:${created.json().id}` } as never);
     const paid = (await app.inject({ url: `/finance/client-links/${token}` })).json();
     expect(paid.recurring.monthly).toMatchObject([{ subscriptionId, state: 'tracking' }]);
-    expect(paid.recurring.services).toMatchObject([{ serviceId: service.rows[0]!.id, pixEachDue: false }]);
     const recurring = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/recurring`, payload: { subscriptionId } });
     expect(recurring.statusCode, recurring.body).toBe(200);
     expect(recurring.json().url).toMatch(/\/mensalidade\/[0-9a-f]{48}$/);
@@ -428,7 +464,14 @@ describe('link de cobrança do cliente', () => {
     // Começa no mês seguinte ao que o link pagou.
     const [year, month] = monthKey.split(':')[2]!.split('-').map(Number) as [number, number];
     expect(monthlyLink.rows[0]!.first_due_date.slice(0, 7)).toBe(new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7));
-    const pix = await app.inject({ method: 'POST', url: `/finance/client-links/${token}/service-pix`,
+    const serviceLink = await create([keys.find((k) => k.startsWith('svc:'))!]);
+    const serviceToken = tokenOf(serviceLink.json().url);
+    await app.inject({ method: 'POST', url: `/finance/client-links/${serviceToken}/choose`, payload: { method: 'card' } });
+    await applyMpClientLinkPayment({ id: `mp-${serviceLink.json().id}`, status: 'approved', transaction_amount: 80,
+      external_reference: `finance-client-link:${serviceLink.json().id}` } as never);
+    expect((await app.inject({ url: `/finance/client-links/${serviceToken}` })).json().recurring.services)
+      .toMatchObject([{ serviceId: service.rows[0]!.id, pixEachDue: false }]);
+    const pix = await app.inject({ method: 'POST', url: `/finance/client-links/${serviceToken}/service-pix`,
       payload: { serviceId: service.rows[0]!.id } });
     expect(pix.statusCode, pix.body).toBe(200);
     const svc = await state.db.query<{ tracking_only: boolean; billing_type: string }>(

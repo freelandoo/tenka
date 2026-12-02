@@ -38,6 +38,8 @@ interface ClientLink {
   schedule?: Array<{ description: string; dueDate: string | null; amountCents: number; paid: boolean;
     pix: Pix | null; pixFrom: string | null }> | null;
   plan?: { installments: number; day: number } | null;
+  /** Cartão: a mensalidade no cartão automático (passo 2), com o link para ativar. */
+  cardRecurring?: Array<{ url: string; description: string; amountCents: number; firstDue: string; chosen: boolean }> | null;
   /** Pix parcelado escolhido: as próximas parcelas (cada uma vai na cobrança do mês, com a mensalidade). */
   upcoming?: Array<{ description: string; dueDate: string; amountCents: number; paid: boolean }> | null;
   /** Depois de pago: como seguem a mensalidade e os serviços nos próximos meses. */
@@ -97,10 +99,6 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
   'setembro', 'outubro', 'novembro', 'dezembro'];
 const monthName = (period: string) => `${MONTHS[Number(period.slice(5, 7)) - 1]}/${period.slice(0, 4)}`;
 const money = (cents: number) => `R$ ${formatCents(cents)}`;
-/** "6x de R$ 118,33" ou "1ª de R$ 118,35 + 5x de R$ 118,33" quando sobra centavo. */
-const splitText = (s: Split) => s.count === 1 ? `1x de ${money(s.totalCents)}`
-  : s.firstCents === s.otherCents ? `${s.count}x de ${money(s.otherCents)}`
-    : `1ª de ${money(s.firstCents)} + ${s.count - 1}x de ${money(s.otherCents)}`;
 const percent = (bps: number) => (bps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 const ym = (iso: string) => iso.slice(0, 7);
@@ -133,10 +131,12 @@ export function monthPlan(link: ClientLink, option: 'pix' | 'split' | 'card', ca
   if (option === 'pix') rows.push({ month: ym(today), parts: [{ label: '1 Pix com tudo acima', cents: link.totalCents }] });
   if (option === 'card' && link.options) {
     const s = link.options.card.installments.find((c) => c.count === cardCount) ?? link.options.card.installments[0]!;
+    const automatic = cardAutomatic(link);
     for (let k = 0; k < s.count; k += 1) {
       const month = addMonths(ym(today), k);
-      rows.push({ month, parts: [{ label: s.count === 1 ? 'Cartão, com tudo acima' : `Parcela ${k + 1}/${s.count} no cartão`,
-        cents: k === 0 ? s.firstCents : s.otherCents }, ...monthly(month)] });
+      rows.push({ month, parts: [{ label: s.count === 1 ? 'Cartão, com tudo de hoje' : `Parcela ${k + 1}/${s.count} do cartão`,
+        cents: k === 0 ? s.firstCents : s.otherCents },
+      ...(k === 0 ? automatic.map((i) => ({ label: `${recurringName} (automático)`, cents: i.amountCents })) : monthly(month))] });
     }
   }
   if (option === 'split' && preview?.length) {
@@ -147,6 +147,28 @@ export function monthPlan(link: ClientLink, option: 'pix' | 'split' | 'card', ca
     });
   }
   return { rows, after: next ? recurring : 0, recurringName };
+}
+
+/**
+ * Mensalidades do link que, no cartão, vão para a cobrança automática (mesma
+ * regra do servidor: só quando sobra outro item para o pagamento de agora).
+ */
+function cardAutomatic(link: ClientLink) {
+  const monthly = link.nextMonths?.monthly.length ? link.items.filter((i) => i.kind === 'monthly') : [];
+  return monthly.length < link.items.length ? monthly : [];
+}
+
+/** Cartão escolhido: passo 1 (pagar agora) e passo 2 (ativar o cartão automático da mensalidade). */
+function CardSteps({ link }: { link: ClientLink }) {
+  return <ol className="pay-steps pay-card-steps">
+    <li><b>Pagar o projeto no cartão</b>
+      <span>{link.status === 'paid' ? `Pago: ${money(link.totalCents)}.`
+        : link.checkoutUrl ? <>Em até 6x na fatura. <a className="tf-btn" href={link.checkoutUrl} rel="noreferrer">Pagar agora</a></>
+          : 'Preparando o pagamento…'}</span></li>
+    {link.cardRecurring!.map((r) => <li key={r.url}><b>Ativar {r.description} no cartão automático</b>
+      <span>{money(r.amountCents)} todo mês, a partir de {date(r.firstDue)}. Para cancelar, é só mandar mensagem no grupo.
+        {' '}<a className="tf-btn" href={r.url}>{r.chosen ? 'Ver cartão automático' : 'Ativar agora'}</a></span></li>)}
+  </ol>;
 }
 
 /** Quadro "mês a mês" da forma escolhida, com o valor de cada mês e quando cai para só a mensalidade. */
@@ -359,6 +381,9 @@ export default function ClientLinkPaymentPage() {
   /** Valor de cada mês no Pix parcelado: a parcela do projeto + a mensalidade. */
   const perMonth = (s: Split) => s.otherCents + after;
   const extraCents = sum(extras.map((i) => i.amountCents));
+  const automatic = link ? cardAutomatic(link) : [];
+  const cardSplit = link?.options?.card.installments.find((c) => c.count === cardCount)
+    ?? { count: 1, firstCents: 0, otherCents: 0, totalCents: 0 };
 
   return <div className="tf-root pc lj" data-division="tech">
     <TabloidHeader current="/loja" />
@@ -385,6 +410,7 @@ export default function ClientLinkPaymentPage() {
           <ItemList link={link} />
         </>}
 
+        {link.status === 'paid' && link.cardRecurring && link.cardRecurring.length > 0 && <CardSteps link={link} />}
         {link.status === 'paid' && link.recurring && (link.recurring.monthly.length > 0 || link.recurring.services.length > 0)
           && <NextMonths token={token} recurring={link.recurring} onChanged={() => void refresh()} onError={setError} />}
 
@@ -419,9 +445,10 @@ export default function ClientLinkPaymentPage() {
                 <label className="pay-option" data-selected={option === 'card'}>
                   <input type="radio" name="pay" checked={option === 'card'} onChange={() => setOption('card')} />
                   <span><strong>Cartão de crédito{link.nextMonths?.monthly.length ? ' · mais prático' : ''}</strong>
-                    <small>Tudo hoje, em até 6x na fatura. {link.options?.card.feeCents
+                    <small>{link.options && cardAutomatic(link).length ? `Projeto em até 6x. ${recurringName} no cartão automático. `
+                      : 'Tudo hoje, em até 6x na fatura. '}{link.options?.card.feeCents
                       ? `Inclui a taxa do cartão (${percent(link.options.card.feeBps)}%), só sobre o projeto.` : 'Sem taxa do cartão.'}</small></span>
-                  <b>{money(link.options?.card.totalCents ?? link.totalCents)}<small>hoje</small></b>
+                  <b>{money(link.options?.card.totalCents ?? link.totalCents)}<small>{link.options && cardAutomatic(link).length ? 'o projeto' : 'hoje'}</small></b>
                 </label>
               </fieldset>
 
@@ -453,22 +480,35 @@ export default function ClientLinkPaymentPage() {
               </div>}
 
               {option === 'card' && link.options && <div className="pay-choice__detail">
-                <Now lines={[
-                  ['Hoje', `${money(link.options.card.totalCents)} no cartão, tudo junto. Pode dividir em até 6x na fatura.`],
+                <div className="pay-choice__count">
+                  <span>Em quantas vezes no cartão?</span>
+                  <div role="group" aria-label="Vezes no cartão">
+                    {link.options.card.installments.map((s) => <button key={s.count} type="button" className="tf-btn pay-count"
+                      aria-pressed={cardCount === s.count} onClick={() => setCardCount(s.count)}>
+                      {s.count}x<small>{money(s.otherCents)}{s.count > 1 ? '/mês' : ''}</small></button>)}
+                  </div>
+                </div>
+                <Now lines={automatic.length ? [
+                  ['Passo 1', `Projeto no cartão: ${money(link.options.card.totalCents)} (projeto ${money(stageTotal)}${link.options.card.feeCents
+                    ? ` + taxa ${money(link.options.card.feeCents)}` : ''}). ${cardSplit.count > 1 ? `${cardSplit.count}x de ${money(cardSplit.otherCents)} na fatura.` : 'À vista.'}`],
+                  ['Passo 2', `${recurringName} no cartão automático: ${money(after)} todo dia ${chosenDay}, a partir de ${monthName(automatic[0]!.period ?? ym(todayIso()))}.`],
+                  ['Cancelar', 'É só mandar mensagem no grupo. A gente desativa na hora.'],
+                ] : [
+                  ['Hoje', `${money(link.options.card.totalCents)} no cartão: projeto ${money(stageTotal)}${link.options.card.feeCents
+                    ? ` + taxa do cartão ${money(link.options.card.feeCents)}` : ''}${extras
+                    .map((i) => ` + ${i.label ?? i.description} ${money(i.amountCents)}`).join('')}.`],
+                  ...(cardSplit.count > 1 ? [['Na fatura', `${cardSplit.count}x de ${money(cardSplit.otherCents)}${cardSplit.firstCents !== cardSplit.otherCents
+                    ? ` (a 1ª de ${money(cardSplit.firstCents)})` : ''}. Cada parcela divide tudo de hoje.`] as Line] : []),
                   ...(after ? [['Depois', `${recurringName}: ${money(after)} por mês, no cartão automático, todo dia ${chosenDay}.`] as Line] : []),
                 ]} />
-                <label>Simular parcelas
-                  <select value={cardCount} onChange={(e) => setCardCount(Number(e.target.value))}>
-                    {link.options.card.installments.map((s) => <option key={s.count} value={s.count}>{splitText(s)}</option>)}
-                  </select></label>
                 <MonthPlan plan={plan} />
                 <small>Prévia sem juros. Se tiver juros, o Mercado Pago mostra o valor final antes de confirmar.</small>
-                {link.nextMonths && link.nextMonths.monthly.length > 0 && <p className="pay-choice__perk">
+                {!automatic.length && link.nextMonths && link.nextMonths.monthly.length > 0 && <p className="pay-choice__perk">
                   <strong>Por que o cartão é mais prático:</strong> depois deste pagamento você ativa a cobrança automática das
                   próximas mensalidades no cartão, todo dia {chosenDay}. Não precisa lembrar nem pagar Pix todo mês.
                 </p>}
-                <p className="pay-choice__note">Quer desativar a cobrança automática? É simples: mande uma mensagem no nosso grupo
-                  do WhatsApp e a gente desativa na hora.</p>
+                {!automatic.length && <p className="pay-choice__note">Quer desativar a cobrança automática? É simples: mande uma mensagem no nosso grupo
+                  do WhatsApp e a gente desativa na hora.</p>}
               </div>}
 
               {link.missing.length > 0 && <div className="pay-choice__detail">
@@ -500,6 +540,7 @@ export default function ClientLinkPaymentPage() {
                     {resetting ? 'Voltando…' : 'Voltar e escolher outra forma (cartão)'}</button>
                   <small>Ao voltar, este Pix é cancelado. Se já pagou, aguarde a confirmação em vez de voltar.</small></>}
               </div> : <PreparingBar startedAt={prepStart} label="Gerando seu Pix…" />)
+                : link.method === 'card' && link.cardRecurring?.length ? <CardSteps link={link} />
                 : link.method === 'card' ? (link.checkoutUrl
                   ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 24, alignItems: 'center' }}>
                     <a className="tf-btn" href={link.checkoutUrl} rel="noreferrer">Continuar para o cartão</a>

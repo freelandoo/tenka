@@ -51,11 +51,16 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
   }, [candidates]);
   const chosen = (candidates ?? []).filter((c) => selected.has(c.key));
   const total = chosen.reduce((sum, c) => sum + c.amountCents, 0);
-  // Mesma regra da página do cliente: taxa do cartão só nas etapas; Pix parcelado só com etapas de um projeto.
-  const stages = chosen.filter((c) => c.kind === 'stage').reduce((sum, c) => sum + c.amountCents, 0);
-  const cardTotal = total + grossUp(stages, feeBps) - stages;
-  const splittable = maxInstallments >= 2 && chosen.length > 0 && chosen.every((c) => c.kind === 'stage')
-    && new Set(chosen.map((c) => c.projectId)).size === 1;
+  // Mesma regra da página do cliente: taxa do cartão só nas etapas; no cartão a mensalidade vai para o
+  // cartão automático (quando há outro item); Pix parcelado só das etapas de um projeto, nunca de parcela já escolhida.
+  const stageItems = chosen.filter((c) => c.kind === 'stage');
+  const stages = stageItems.reduce((sum, c) => sum + c.amountCents, 0);
+  const monthly = chosen.filter((c) => c.kind === 'monthly').reduce((sum, c) => sum + c.amountCents, 0);
+  const automatic = monthly > 0 && chosen.some((c) => c.kind !== 'monthly') ? monthly : 0;
+  const cardTotal = total - automatic + grossUp(stages, feeBps) - stages;
+  const splittable = maxInstallments >= 2 && stageItems.length > 0 && !stageItems.some((c) => c.planInstallments)
+    && new Set(stageItems.map((c) => c.projectId)).size === 1;
+  const perPart = Math.floor(stages / maxInstallments);
 
   const toggle = (key: string) => setSelected((current) => {
     const next = new Set(current);
@@ -124,10 +129,11 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
     {total > 0 && <div style={{ display: 'grid', gap: 2 }}>
       <strong style={{ fontSize: 13 }}>O cliente vai ver</strong>
       <small>Pix à vista: {formatCurrencyFromCents(total)}</small>
-      {splittable && <small>Pix em {maxInstallments}x: 1ª de {formatCurrencyFromCents(total - Math.floor(total / maxInstallments) * (maxInstallments - 1))}
-        {' '}+ {maxInstallments - 1}x de {formatCurrencyFromCents(Math.floor(total / maxInstallments))}</small>}
+      {splittable && <small>Pix em {maxInstallments}x: projeto em parcelas de {formatCurrencyFromCents(perPart)}
+        {total > stages ? `, cada mês junto com a mensalidade` : ''}</small>}
       <small>Cartão até 6x: {formatCurrencyFromCents(cardTotal)}
-        {cardTotal > total ? ` (taxa do cartão só nas etapas)` : ' (sem taxa)'}</small>
+        {cardTotal > total - automatic ? ' (taxa do cartão só nas etapas)' : ' (sem taxa)'}
+        {automatic ? ` + mensalidade ${formatCurrencyFromCents(automatic)} no cartão automático` : ''}</small>
     </div>}
 
     <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
