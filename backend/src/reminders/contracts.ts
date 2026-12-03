@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const reminderSections = [
   'agenda', 'receivables', 'receipts', 'costs', 'store', 'sales', 'followup', 'billing_links',
-  'projects', 'leads', 'recurring', 'weekly_growth',
+  'projects', 'leads', 'recurring', 'weekly_growth', 'projects_list', 'agenda_list',
 ] as const;
 export type ReminderSection = (typeof reminderSections)[number];
 export type ReminderCadence = 'daily' | 'weekly';
@@ -12,7 +12,7 @@ export const sectionCadences: Record<ReminderSection, readonly ReminderCadence[]
   agenda: ['daily', 'weekly'], billing_links: ['daily', 'weekly'], projects: ['daily', 'weekly'],
   sales: ['daily', 'weekly'], leads: ['daily', 'weekly'], recurring: ['daily', 'weekly'],
   followup: ['daily'], receivables: ['daily'], receipts: ['daily'], costs: ['daily'], store: ['daily'],
-  weekly_growth: ['weekly'],
+  weekly_growth: ['weekly'], projects_list: ['daily'], agenda_list: ['daily'],
 };
 
 export const sectionsFitCadence = (cadence: ReminderCadence, keys: readonly string[]) =>

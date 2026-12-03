@@ -45,6 +45,32 @@ beforeAll(async () => {
 
 afterAll(async () => { await db.close(); });
 
+describe('mensagem "Projetos e diárias"', () => {
+  it('lista projetos por etapa com prazo e diárias por pessoa (atrasadas antes, depois hoje)', async () => {
+    const { text } = await buildReminderReport(pool(), 'daily', DATE, 'America/Sao_Paulo',
+      ['projects_list', 'agenda_list'], new Date('2026-12-02T11:00:00Z'));
+    expect(text).toBe([
+      '*Tenka · 02/12*',
+      '',
+      '📁 *Projetos em aberto (2)*',
+      '_Em andamento_',
+      '• P0 — entrega 30/11 ⚠️ 2 dias atrasado',
+      '_Começando_',
+      '• P1 — entrega 01/01',
+      '',
+      '🗓️ *Diárias*',
+      '',
+      '*Ana* — 1 atrasada · 1 hoje',
+      '⏰ b (30/11)',
+      '▫️ a',
+      '',
+      '*Sem responsável* — 1 hoje',
+      '▫️ e',
+    ].join('\n'));
+    expect(sectionsFitCadence('weekly', ['agenda_list'])).toBe(false);
+  });
+});
+
 describe('relatório diário: projetos, diárias e leads', () => {
   it('conta andamento, entregas de ontem e prazo vencido; diárias por pessoa; entrada de clientes', async () => {
     const snapshot = await collectReminderSnapshot(pool(), DATE, 'America/Sao_Paulo', ['projects', 'agenda', 'leads'],

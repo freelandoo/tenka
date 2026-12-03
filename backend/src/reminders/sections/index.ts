@@ -7,17 +7,20 @@
  * Arquivos por domínio:
  *   operations — cobranças, projetos, diárias, acompanhamento;
  *   finance    — a receber, recorrência, recebimentos, custos, vitrine;
- *   commercial — vendas e leads.
+ *   commercial — vendas e leads;
+ *   lists      — projetos e diárias com nome (mensagem "Projetos e diárias").
  */
 import { collections, dailies, followup, projects } from './operations';
 import { costs, receipts, receivables, recurring, store } from './finance';
 import { leads, sales } from './commercial';
+import { dailiesList, projectsList } from './lists';
 import type { SectionModule } from './types';
 
 export const SECTION_MODULES: SectionModule[] = [
   collections, projects, dailies, followup,
   receivables, recurring, receipts, costs, store,
   sales, leads,
+  projectsList, dailiesList,
 ];
 
 export type { SectionContext, SectionModule, SectionPart } from './types';

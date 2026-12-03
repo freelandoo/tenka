@@ -3,7 +3,7 @@ import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
 
 type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'billing_links'
-  | 'projects' | 'leads' | 'recurring' | 'weekly_growth';
+  | 'projects' | 'leads' | 'recurring' | 'weekly_growth' | 'projects_list' | 'agenda_list';
 interface ReminderForm {
   name: string;
   cadence: 'daily' | 'weekly';
@@ -40,9 +40,10 @@ const sectionLabels: Record<Section, string> = {
   followup: 'Acompanhamento de clientes', receivables: 'A receber', recurring: 'Recorrência atual',
   receipts: 'Pagamentos recebidos', costs: 'Custos', store: 'Vitrine', sales: 'Vendas', leads: 'Leads e clientes',
   weekly_growth: 'Crescimento semanal (comparação)',
+  projects_list: 'Lista de projetos em aberto (com nome)', agenda_list: 'Lista de diárias por pessoa (com título)',
 };
 const weeklyOnly: Section[] = ['weekly_growth'];
-const dailyOnly: Section[] = ['followup', 'receivables', 'receipts', 'costs', 'store'];
+const dailyOnly: Section[] = ['followup', 'receivables', 'receipts', 'costs', 'store', 'projects_list', 'agenda_list'];
 const fitsCadence = (section: Section, cadence: ReminderForm['cadence']) =>
   cadence === 'weekly' ? !dailyOnly.includes(section) : !weeklyOnly.includes(section);
 // Diário curto (~6 linhas): só o que pede ação hoje. O resto vai no semanal.
