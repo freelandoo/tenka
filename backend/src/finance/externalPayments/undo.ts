@@ -2,7 +2,7 @@ import { type Db, ReconcileError, type UndoRecord } from './model';
 
 interface Allocation {
   id: string;
-  kind: 'existing' | 'settled' | 'created' | 'other';
+  kind: 'existing' | 'settled' | 'created' | 'other' | 'credit' | 'ignored';
   project_id: string | null;
   project_payment_id: string | null;
   subscription_payment_id: string | null;
@@ -66,12 +66,19 @@ async function undoProjectPayment(db: Db, allocation: Allocation): Promise<void>
 
 async function undoSubscriptionPayment(db: Db, allocation: Allocation): Promise<void> {
   const id = allocation.subscription_payment_id!;
-  const { rows } = await db.query<{ status: string; client_service_id: string | null; provider: boolean }>(
-    `select status, client_service_id, (asaas_payment_id is not null or mp_payment_id is not null) as provider
-       from public.subscription_payments where id = $1 for update`, [id]);
+  const { rows } = await db.query<{ status: string; amount_cents: number; source: string; client_service_id: string | null; provider: boolean; linked: boolean; proven: boolean; changed_after: boolean }>(
+    `select status, amount_cents, source, client_service_id,
+       updated_at > $2::timestamptz as changed_after,
+       (asaas_payment_id is not null or mp_payment_id is not null) as provider,
+       exists (select 1 from public.finance_subscription_links l where l.first_payment_id = subscription_payments.id) as linked,
+       (exists (select 1 from public.external_payment_allocations a where a.subscription_payment_id = subscription_payments.id)
+        or exists (select 1 from public.external_credit_applications ca where ca.subscription_payment_id = subscription_payments.id)) as proven
+       from public.subscription_payments where id = $1 for update`, [id, allocation.created_at]);
   const payment = rows[0];
   if (!payment) return;
-  if (payment.provider) throw new ReconcileError('mensalidade-ja-movimentada');
+  if (payment.provider || payment.linked || payment.proven || payment.changed_after || payment.status !== 'legacy_paid'
+    || Number(payment.amount_cents) !== Number(allocation.amount_cents)
+    || !['manual', 'service'].includes(payment.source)) throw new ReconcileError('mensalidade-ja-movimentada');
   if (allocation.kind === 'settled') {
     await db.query(`update public.subscription_payments set status = $2, paid_at = null, received_at = null,
         paid_by = null, payment_date = null, client_payment_date = null, updated_at = now() where id = $1`,
@@ -103,6 +110,10 @@ export async function undoReconciliation(db: Db, paymentId: string, userId: stri
   const found = await db.query<{ resolution: string }>(
     'select resolution from public.asaas_external_payments where asaas_payment_id = $1 for update', [paymentId]);
   if (found.rows[0]?.resolution !== 'linked') throw new ReconcileError('nao-conciliado');
+  const used = await db.query(`select 1 from public.external_credit_applications ca
+    join public.external_payment_allocations a on a.id = ca.credit_allocation_id
+    where a.asaas_payment_id = $1 limit 1`, [paymentId]);
+  if (used.rows[0]) throw new ReconcileError('credito-ja-aplicado');
   const allocations = await db.query<Allocation>(
     `select id, kind, project_id, project_payment_id, subscription_payment_id, amount_cents,
             created_at::text, undo
@@ -111,7 +122,7 @@ export async function undoReconciliation(db: Db, paymentId: string, userId: stri
   for (const allocation of allocations.rows) {
     // Solta a alocação primeiro: o saldo de uma etapa pode ser conferido como "sem comprovante".
     await db.query('delete from public.external_payment_allocations where id = $1', [allocation.id]);
-    if (allocation.kind === 'existing' || allocation.kind === 'other') continue;
+    if (allocation.kind === 'existing' || allocation.kind === 'other' || allocation.kind === 'credit' || allocation.kind === 'ignored') continue;
     if (allocation.project_payment_id) await undoProjectPayment(db, allocation);
     else if (allocation.subscription_payment_id) await undoSubscriptionPayment(db, allocation);
   }
@@ -123,4 +134,23 @@ export async function undoReconciliation(db: Db, paymentId: string, userId: stri
         values ($1, $2, 'conciliacao_desfeita', $3::jsonb)`,
     [projectId, userId, JSON.stringify({ asaasPaymentId: paymentId })]);
   }
+}
+
+
+/** Reverse one credit use before the source reconciliation can be undone. */
+export async function undoCreditApplication(db: Db, id: string, userId: string | null): Promise<void> {
+  const result = await db.query<Allocation>(`select ca.id, 'settled' as kind, a.project_id,
+      ca.project_payment_id, ca.subscription_payment_id, ca.amount_cents,
+      ca.created_at::text as created_at, ca.undo
+    from public.external_credit_applications ca
+    join public.external_payment_allocations a on a.id = ca.credit_allocation_id
+    where ca.id = $1 for update of ca`, [id]);
+  const application = result.rows[0];
+  if (!application) throw new ReconcileError('aplicacao-inexistente');
+  await db.query('delete from public.external_credit_applications where id = $1', [id]);
+  if (application.project_payment_id) await undoProjectPayment(db, application);
+  else await undoSubscriptionPayment(db, application);
+  await db.query(`insert into public.project_activity (project_id, actor_id, action, metadata)
+    values ($1, $2, 'credito_externo_aplicacao_desfeita', $3::jsonb)`,
+  [application.project_id, userId, JSON.stringify({ applicationId: id, amountCents: application.amount_cents })]);
 }

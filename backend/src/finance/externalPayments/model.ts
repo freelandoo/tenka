@@ -25,7 +25,7 @@ export const FREQUENCIES = ['once', 'monthly', 'quarterly', 'semiannual', 'annua
  *   other    — receita avulsa de um projeto.
  */
 export const reconcileLine = z.object({
-  kind: z.enum(['existing', 'settled', 'created', 'service', 'other']),
+  kind: z.enum(['existing', 'settled', 'created', 'service', 'other', 'credit', 'ignored']),
   amountCents: z.number().int().positive(),
   note: z.string().trim().max(300).optional(),
   projectId: z.string().uuid().optional(),

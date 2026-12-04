@@ -649,7 +649,7 @@ export interface ReconcileContext {
 }
 
 export interface ReconcileLine {
-  kind: 'existing' | 'settled' | 'created' | 'service' | 'other';
+  kind: 'existing' | 'settled' | 'created' | 'service' | 'other' | 'credit' | 'ignored';
   updateSubscription?: boolean; subscriptionDescription?: string;
   serviceName?: string; frequency?: 'once' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
   remainder?: 'open' | 'paid_before' | 'waived'; remainderPaidOn?: string;
@@ -658,9 +658,9 @@ export interface ReconcileLine {
   amountCents: number; note?: string;
 }
 
-export const startProjectFromExternalPayment = (id: string, projectId: string) =>
+export const startProjectFromExternalPayment = (id: string, projectId: string, surplusDecision?: 'credit' | 'ignored') =>
   apiRequest<{ paidCents: number; remainingCents: number }>(
-    `/finance/external-payments/${encodeURIComponent(id)}/start-project`, { method: 'POST', body: { projectId } });
+    `/finance/external-payments/${encodeURIComponent(id)}/start-project`, { method: 'POST', body: { projectId, surplusDecision } });
 /** Desfaz a conciliação: os registros voltam ao estado de antes e o pagamento volta a "a conciliar". */
 export const undoExternalReconciliation = (id: string) =>
   apiRequest(`/finance/external-payments/${encodeURIComponent(id)}/undo`, { method: 'POST' });
@@ -712,3 +712,18 @@ export const createClientLink = (clientId: string, items: string[], maxInstallme
     body: { clientId, items, maxInstallments, paidItems } });
 export const revokeClientLink = (id: string) =>
   apiRequest(`/admin/finance/client-links/${id}/revoke`, { method: 'POST' });
+
+export interface ExternalCredit { available: boolean; provider_status: string; id: string; asaas_payment_id: string; project_id: string;
+  client_id: string; client_name: string; project_name: string; amount_cents: number; remaining_cents: number }
+export interface ExternalCreditTarget { id: string; project_id: string; label: string;
+  amount_cents: number; kind: 'project' | 'subscription' }
+export interface ExternalCreditApplication { id: string; credit_allocation_id: string;
+  amount_cents: number; created_at: string; target_name: string }
+export const fetchExternalCredits = () =>
+  apiRequest<{ items: ExternalCredit[]; targets: ExternalCreditTarget[];
+    applications: ExternalCreditApplication[] }>('/finance/credits');
+export const applyExternalCredit = (id: string, target: { projectPaymentId?: string;
+  subscriptionPaymentId?: string; amountCents: number }) =>
+  apiRequest(`/finance/credits/${id}/apply`, { method: 'POST', body: target });
+export const undoExternalCreditApplication = (id: string) =>
+  apiRequest(`/finance/credits/applications/${id}/undo`, { method: 'POST' });

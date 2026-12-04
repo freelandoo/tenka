@@ -28,6 +28,14 @@ async function refuseIfInClientLink(ctx: LineContext, column: 'project_payment_i
   if (rows[0]) throw new ReconcileError('cobranca-em-link-do-cliente');
 }
 
+/** A credit application is also a receipt, even though it is not an allocation. */
+async function refuseIfAlreadyProven(ctx: LineContext, column: 'project_payment_id' | 'subscription_payment_id', id: string) {
+  const { rows } = await ctx.db.query(`select 1 where
+    exists (select 1 from public.external_payment_allocations a where a.${column} = $1)
+    or exists (select 1 from public.external_credit_applications ca where ca.${column} = $1)`, [id]);
+  if (rows[0]) throw new ReconcileError('cobranca-ja-comprovada');
+}
+
 function sameAmount(expected: number, line: ReconcileLine) {
   if (Number(expected) !== line.amountCents) throw new ReconcileError('valor-diferente-da-cobranca');
 }
@@ -52,6 +60,7 @@ const projectPayment: LineHandler = async (ctx, line) => {
   const target = found.rows[0];
   if (!target) throw new ReconcileError('cobranca-inexistente');
   const projectId = await ownProject(ctx, target.project_id);
+  await refuseIfAlreadyProven(ctx, 'project_payment_id', line.projectPaymentId!);
   // Baixa existente comprova o valor inteiro; quitar pode ser parcial.
   if (line.kind === 'existing') sameAmount(target.amount_cents, line);
   else if (line.amountCents > Number(target.amount_cents)) throw new ReconcileError('valor-maior-que-a-etapa');
@@ -106,6 +115,7 @@ const subscriptionPayment: LineHandler = async (ctx, line) => {
   const target = found.rows[0];
   if (!target) throw new ReconcileError('cobranca-inexistente');
   const projectId = await ownProject(ctx, target.project_id);
+  await refuseIfAlreadyProven(ctx, 'subscription_payment_id', line.subscriptionPaymentId!);
   sameAmount(target.amount_cents, line);
 
   if (line.kind === 'existing') {
@@ -198,7 +208,9 @@ const other: LineHandler = async (ctx, line) => ({ projectId: await ownProject(c
 /** Escolhe o tratador pelo tipo da linha e pelo registro que ela aponta. */
 export function handlerFor(line: ReconcileLine): LineHandler {
   switch (line.kind) {
-    case 'other': return other;
+    case 'other':
+    case 'credit':
+    case 'ignored': return other;
     case 'created': return newMonth;
     case 'service': return newService;
     case 'existing':

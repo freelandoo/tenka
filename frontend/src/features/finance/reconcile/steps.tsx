@@ -39,7 +39,12 @@ export function ChargesStep({ r }: { r: ReconcileState }) {
   return <div style={{ display: 'grid', gap: 12 }}>
     {project?.without_stages && project.value_cents > 0 && <div style={card}>
       <span><strong>{project.name}</strong> vale {formatCurrencyFromCents(project.value_cents)} e ainda não tem etapas.</span>
-      <button type="button" className="panel-btn" disabled={r.busy} onClick={() => void r.startPlan(project.id)}>
+      {r.value > project.value_cents && <fieldset style={{ display: 'grid', gap: 6 }}>
+        <legend>Diferença de {formatCurrencyFromCents(r.value - project.value_cents)}</legend>
+        <label><input type="radio" name="plan-surplus" checked={r.surplusDecision === 'credit'} onChange={() => r.setSurplusDecision('credit')} /> Crédito futuro (sem abatimento automático)</label>
+        <label><input type="radio" name="plan-surplus" checked={r.surplusDecision === 'ignored'} onChange={() => r.setSurplusDecision('ignored')} /> Desconsiderar diferença</label>
+      </fieldset>}
+      <button type="button" className="panel-btn" disabled={r.busy || (r.value > project.value_cents && !r.surplusDecision)} onClick={() => void r.startPlan(project.id)}>
         Registrar entrada de {formatCurrencyFromCents(Math.min(r.value, project.value_cents))} paga
         {project.value_cents > r.value ? ` + ${formatCurrencyFromCents(project.value_cents - r.value)} em aberto` : ''}</button>
     </div>}
@@ -122,10 +127,11 @@ export function ReviewStep({ r }: { r: ReconcileState }) {
     {r.extras.filter((e) => e.type === 'other').map((extra) =>
       <ExtraLineEditor key={extra.id} extra={extra} context={context} projects={r.project ? [r.project] : []}
         onChange={(change) => r.patchExtra(extra.id, change)} onRemove={() => r.removeExtra(extra.id)} />)}
-    {r.remaining > 0 && <div>
-      <button type="button" className="panel-btn panel-btn--ghost" onClick={() => r.addExtra('other')}>
-        Registrar os {formatCurrencyFromCents(r.remaining)} restantes como avulso deste projeto</button>
-    </div>}
+    {r.remaining > 0 && <fieldset style={{ ...card, gap: 8 }}>
+      <legend>Diferença de {formatCurrencyFromCents(r.remaining)}</legend>
+      <label><input type="radio" name="surplus" checked={r.surplusDecision === 'credit'} onChange={() => r.setSurplusDecision('credit')} /> Guardar como crédito para cobrança futura (sem abatimento automático)</label>
+      <label><input type="radio" name="surplus" checked={r.surplusDecision === 'ignored'} onChange={() => r.setSurplusDecision('ignored')} /> Desconsiderar diferença (não criar receita avulsa)</label>
+    </fieldset>}
     {r.remaining < 0 && <p className="finance-warning">O que foi marcado passa do valor recebido. Volte e desmarque ou ajuste os valores.</p>}
   </div>;
 }

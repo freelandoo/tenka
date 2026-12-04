@@ -42,7 +42,7 @@ export function ReconcileDialog({ item, clientId, clientName, onClose, onDone, o
 
         <p role="status" style={{ margin: 0, padding: '8px 10px', borderRadius: 8,
           background: remaining === 0 ? 'color-mix(in srgb, #7bd7a0 12%, transparent)' : 'color-mix(in srgb, #f0b35d 12%, transparent)' }}>
-          <strong>{remaining === 0 ? 'Valor fechado.' : remaining > 0 ? `Falta distribuir ${formatCurrencyFromCents(remaining)}`
+          <strong>{remaining === 0 ? 'Valor fechado.' : r.canSubmit ? 'Diferença decidida; valor conciliável.' : remaining > 0 ? `Falta decidir sobre ${formatCurrencyFromCents(remaining)}`
             : `Passou ${formatCurrencyFromCents(-remaining)} do valor recebido`}</strong>
           {' '}· distribuído {formatCurrencyFromCents(r.total)} de {formatCurrencyFromCents(item.value_cents)}</p>
         {r.error && <p role="alert" className="finance-warning">{r.error}</p>}
@@ -54,7 +54,7 @@ export function ReconcileDialog({ item, clientId, clientName, onClose, onDone, o
             {step !== 'review' && remaining === 0 && r.projectId && <button type="button" className="panel-btn panel-btn--ghost"
               onClick={() => r.goTo('review')}>Ir para o resumo</button>}
             {step === 'review'
-              ? <button type="button" className="panel-btn" disabled={r.busy || remaining !== 0 || r.lines.length === 0}
+              ? <button type="button" className="panel-btn" disabled={r.busy || !r.canSubmit || r.lines.length === 0}
                 onClick={() => void r.submit()}>{r.busy ? 'Conciliando…' : 'Conciliar'}</button>
               : <button type="button" className="panel-btn" disabled={!r.projectId} onClick={r.next}>Continuar</button>}
           </span>

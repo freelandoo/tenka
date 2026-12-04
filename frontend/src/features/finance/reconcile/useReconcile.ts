@@ -26,6 +26,7 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
   const [amounts, setAmounts] = useState<Record<string, number>>({});
   /** O que aconteceu com a diferença de cada etapa paga em parte. */
   const [remainders, setRemainders] = useState<Record<string, Remainder>>({});
+  const [surplusDecision, setSurplusDecision] = useState<'credit' | 'ignored' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [prefilled, setPrefilled] = useState(false);
@@ -48,6 +49,9 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
       remainderPaidOn: remainders[c.key]?.paidOn } : c.line)), ...extras.map(extraToLine)];
   const total = lines.reduce((sum, line) => sum + line.amountCents, 0);
   const remaining = item.value_cents - total;
+  const finalLines: finance.ReconcileLine[] = surplusDecision && remaining > 0 && projectId
+    ? [...lines, { kind: surplusDecision, projectId, amountCents: remaining }] : lines;
+  const canSubmit = remaining === 0 || (remaining > 0 && Boolean(surplusDecision) && Boolean(projectId));
 
   // Projeto da sugestão (ou o único) já escolhido; um projeto só pula a etapa 1.
   useEffect(() => {
@@ -73,11 +77,11 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
 
   return {
     context, project, projectId, activeProjects, month, step, selected, extras, lines, total, remaining, busy, error,
-    suggestion, value: item.value_cents,
+    suggestion, value: item.value_cents, surplusDecision, setSurplusDecision, canSubmit,
     /** Cobranças do projeto escolhido, separadas em "a quitar" e "já registradas". */
     projectCandidates: candidates.filter((c) => c.projectId === projectId),
     chooseProject: (id: string) => {
-      if (id !== projectId) { setSelected(new Set()); setExtras([]); }
+      if (id !== projectId) { setSelected(new Set()); setExtras([]); setSurplusDecision(null); }
       setProjectId(id);
       setStep('charges');
     },
@@ -101,10 +105,10 @@ export function useReconcile(item: finance.ExternalPayment, clientId: string, on
     patchExtra: (id: number, change: Partial<Extra>) =>
       setExtras((current) => current.map((e) => (e.id === id ? { ...e, ...change } as Extra : e))),
     removeExtra: (id: number) => setExtras((current) => current.filter((e) => e.id !== id)),
-    submit: () => run(() => finance.reconcileExternalPayment(item.asaas_payment_id, clientId, lines),
+    submit: () => run(() => finance.reconcileExternalPayment(item.asaas_payment_id, clientId, finalLines),
       'Não foi possível conciliar. Confira as linhas.'),
     /** Projeto com valor e sem etapas: entrada paga por este pagamento + restante em aberto. */
-    startPlan: (id: string) => run(() => finance.startProjectFromExternalPayment(item.asaas_payment_id, id),
+    startPlan: (id: string) => run(() => finance.startProjectFromExternalPayment(item.asaas_payment_id, id, surplusDecision ?? undefined),
       'Não foi possível montar as etapas.'),
   };
 }

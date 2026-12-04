@@ -1,3 +1,5 @@
+import { applyExternalCredit, listExternalCredits } from '../finance/externalPayments/credit';
+import { undoCreditApplication } from '../finance/externalPayments/undo';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
@@ -62,6 +64,39 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
     return { items: rows };
   });
 
+  app.get('/finance/credits', adminOnly, async (req, reply) => {
+    return listExternalCredits(getPool());
+  });
+
+  app.post('/finance/credits/:id/apply', adminOnly, async (req, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    const body = z.object({ projectPaymentId: z.string().uuid().optional(),
+      subscriptionPaymentId: z.string().uuid().optional(), amountCents: z.number().int().positive() }).safeParse(req.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    try {
+      await withActor(req.userId!, (db) => applyExternalCredit(db, params.data.id, req.userId ?? null, body.data));
+    } catch (error) {
+      if (error instanceof ReconcileError || error instanceof PlanError)
+        return reply.code(409).send({ error: error.message });
+      if ((error as { code?: string }).code === '23505')
+        return reply.code(409).send({ error: 'cobranca-ja-comprovada' });
+      throw error;
+    }
+    return { applied: true };
+  });
+
+  app.post('/finance/credits/applications/:id/undo', adminOnly, async (req, reply) => {
+    const params = z.object({ id: z.string().uuid() }).safeParse(req.params);
+    if (!params.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    try {
+      await withActor(req.userId!, (db) => undoCreditApplication(db, params.data.id, req.userId ?? null));
+    } catch (error) {
+      if (error instanceof ReconcileError || error instanceof PlanError)
+        return reply.code(409).send({ error: error.message });
+      throw error;
+    }
+    return { undone: true };
+  });
   app.post('/finance/external-payments/:id/link', adminOnly, async (req, reply) => {
     const params = idParam.safeParse(req.params);
     const body = linkBody.safeParse(req.body);
@@ -131,11 +166,11 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
 
   app.post('/finance/external-payments/:id/start-project', adminOnly, async (req, reply) => {
     const params = idParam.safeParse(req.params);
-    const body = z.object({ projectId: z.string().uuid() }).safeParse(req.body);
+    const body = z.object({ projectId: z.string().uuid(), surplusDecision: z.enum(['credit', 'ignored']).optional() }).safeParse(req.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: 'dados-invalidos' });
     try {
       return await withActor(req.userId!, (db) =>
-        startProjectFromExternalPayment(db, params.data.id, body.data.projectId, req.userId ?? null));
+        startProjectFromExternalPayment(db, params.data.id, body.data.projectId, req.userId ?? null, body.data.surplusDecision));
     } catch (error) {
       if (error instanceof ReconcileError || error instanceof PlanError) return reply.code(409).send({ error: error.message });
       throw error;

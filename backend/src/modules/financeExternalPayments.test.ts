@@ -58,7 +58,7 @@ afterAll(async () => { await app.close(); await state.db.close(); });
 
 beforeEach(async () => {
   state.deleteSubscription.mockClear(); state.deletePayment.mockClear();
-  await state.db.exec(`delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
+  await state.db.exec(`delete from external_credit_applications; delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
     delete from subscription_payments; delete from project_subscriptions; delete from project_payments; delete from projects; delete from clients;`);
   const client = await state.db.query<{ id: string }>(
     `insert into clients(name,email,cpf_cnpj) values ('Cliente','c@example.com','52998224725') returning id`);
@@ -205,6 +205,60 @@ describe('conciliação de Pix recebido direto', () => {
     expect(again.json().error).toBe('ja-conciliado');
   });
 
+  it.each([['credit', 10], ['ignored', 300]] as const)(
+    'registra sobra %s de %i centavos sem receita avulsa e permite desfazer', async (kind, surplus) => {
+      const scenarioData = await scenario();
+      const invalid = await reconcile([{ kind, projectId: scenarioData.projectId, amountCents: 10657 }]);
+      expect(invalid.json().error).toBe('excedente-invalido');
+      const done = await reconcile([
+        { kind: 'existing', projectPaymentId: scenarioData.paid, amountCents: 4667 },
+        { kind: 'created', subscriptionId: scenarioData.subscriptionId, competence: '2026-11', amountCents: 5990 - surplus },
+        { kind, projectId: scenarioData.projectId, amountCents: surplus },
+      ]);
+      expect(done.statusCode, done.body).toBe(200);
+      const allocation = await state.db.query<{ kind: string; amount_cents: number }>(
+        'select kind, amount_cents from external_payment_allocations where kind = $1', [kind]);
+      expect(allocation.rows).toEqual([{ kind, amount_cents: surplus }]);
+      const totals = await receiptTotals(state.db as never, '2026-11-01', '2026-12-01', 'America/Sao_Paulo');
+      expect(totals).toMatchObject({ projects: 4667, subscriptions: 5990 - surplus, external: 0, unreconciled: 0 });
+      const undone = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' });
+      expect(undone.statusCode, undone.body).toBe(200);
+      expect((await state.db.query('select 1 from external_payment_allocations')).rows).toEqual([]);
+    });
+
+  it('aplica credito de 10 centavos em etapa futura e bloqueia desfazer origem ate reverter', async () => {
+    const s = await scenario();
+    const done = await reconcile([
+      { kind: 'existing', projectPaymentId: s.paid, amountCents: 4667 },
+      { kind: 'created', subscriptionId: s.subscriptionId, competence: '2026-11', amountCents: 5980 },
+      { kind: 'credit', projectId: s.projectId, amountCents: 10 },
+    ]);
+    expect(done.statusCode, done.body).toBe(200);
+    const source = await state.db.query<{ id: string }>(
+      `select id from external_payment_allocations where kind = 'credit'`);
+    const creditId = source.rows[0]!.id;
+    const listed = await app.inject({ url: `/finance/credits?clientId=${clientId}` });
+    expect(listed.json().items[0].remaining_cents).toBe(10);
+    const excessive = await app.inject({ method: 'POST', url: `/finance/credits/${creditId}/apply`,
+      payload: { projectPaymentId: s.open, amountCents: 11 } });
+    expect(excessive.json().error).toBe('credito-insuficiente');
+    const applied = await app.inject({ method: 'POST', url: `/finance/credits/${creditId}/apply`,
+      payload: { projectPaymentId: s.open, amountCents: 10 } });
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect((await state.db.query<{ amount_cents: number; status: string }>(
+      'select amount_cents, status from project_payments where id = $1', [s.open])).rows[0])
+      .toMatchObject({ amount_cents: 10, status: 'paid' });
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).json().error)
+      .toBe('credito-ja-aplicado');
+    const application = await state.db.query<{ id: string }>('select id from external_credit_applications');
+    const undone = await app.inject({ method: 'POST',
+      url: `/finance/credits/applications/${application.rows[0]!.id}/undo` });
+    expect(undone.statusCode, undone.body).toBe(200);
+    expect((await state.db.query<{ amount_cents: number; status: string }>(
+      'select amount_cents, status from project_payments where id = $1', [s.open])).rows[0])
+      .toMatchObject({ amount_cents: 4667, status: 'pending' });
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+  });
   it('quita etapa local em aberto e recusa cobrança emitida, valor que não fecha e linha sem projeto', async () => {
     const s = await scenario();
     expect((await reconcile([{ kind: 'settled', projectPaymentId: s.issued, amountCents: 4667 },
@@ -396,5 +450,107 @@ describe('diferença da etapa paga em parte e desfazer conciliação', () => {
     expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
     expect(await plan(s.projectId)).toEqual([{ name: 'Etapa 1', amount_cents: 3000, status: 'cancelled' },
       { name: 'Etapa 2', amount_cents: 27000, status: 'pending' }]);
+  });
+});
+
+
+describe('crédito do excedente externo', () => {
+  it('guarda 10 centavos, aplica explicitamente e permite desfazer antes da conciliação original', async () => {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents,financial_plan_status)
+       values ('Site','2099-01-01',$1,6990,'active') returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date,sync_status)
+       values ($1,'Entrada',5990,'pending',1,'2026-11-16','local'),
+              ($1,'Futura',1000,'pending',2,'2026-12-16','local') returning id`, [projectId]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
+    const done = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile',
+      payload: { clientId, lines: [
+        { kind: 'settled', projectPaymentId: stages.rows[0]!.id, amountCents: 5990 },
+        { kind: 'credit', projectId, amountCents: 10 },
+      ] } });
+    expect(done.statusCode, done.body).toBe(200);
+    const listed = await app.inject({ url: '/finance/credits' });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const credit = listed.json().items[0];
+    expect(Number(credit.remaining_cents)).toBe(10);
+    expect(listed.json().targets.some((target: { id: string }) => target.id === stages.rows[1]!.id)).toBe(true);
+    const applied = await app.inject({ method: 'POST', url: `/finance/credits/${credit.id}/apply`,
+      payload: { projectPaymentId: stages.rows[1]!.id, amountCents: 10 } });
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(409);
+    const application = (await app.inject({ url: '/finance/credits' })).json().applications[0];
+    const undone = await app.inject({ method: 'POST', url: `/finance/credits/applications/${application.id}/undo` });
+    expect(undone.statusCode, undone.body).toBe(200);
+    const remaining = (await app.inject({ url: '/finance/credits' })).json().items[0];
+    expect(Number(remaining.remaining_cents)).toBe(10);
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+  });
+
+  it('bloqueia credito estornado e preserva aplicacao ja consumida para revisao', async () => {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Site','2099-01-01',$1,7000) returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date)
+       values ($1,'Entrada',5990,'pending',1,'2026-11-16'),($1,'Futura',1000,'pending',2,'2026-12-16') returning id`, [projectId]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile', payload: { clientId,
+      lines: [{ kind: 'settled', projectPaymentId: stages.rows[0]!.id, amountCents: 5990 },
+        { kind: 'credit', projectId, amountCents: 10 }] } })).statusCode).toBe(200);
+    const credit = (await app.inject({ url: '/finance/credits' })).json().items[0];
+    await state.db.query(`update asaas_external_payments set provider_status = 'REFUNDED'`);
+    const blocked = await app.inject({ method: 'POST', url: `/finance/credits/${credit.id}/apply`,
+      payload: { projectPaymentId: stages.rows[1]!.id, amountCents: 10 } });
+    expect(blocked.statusCode).toBe(409);
+    expect((await state.db.query('select 1 from external_credit_applications')).rows).toHaveLength(0);
+    await state.db.query(`update asaas_external_payments set provider_status = 'RECEIVED'`);
+    expect((await app.inject({ method: 'POST', url: `/finance/credits/${credit.id}/apply`,
+      payload: { projectPaymentId: stages.rows[1]!.id, amountCents: 10 } })).statusCode).toBe(200);
+    await state.db.query(`update asaas_external_payments set provider_status = 'REFUNDED'`);
+    expect((await state.db.query('select 1 from external_credit_applications')).rows).toHaveLength(1);
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(409);
+    expect((await app.inject({ url: '/finance/credits' })).json().items[0].available).toBe(false);
+  });
+
+  it('recusa undo de mensalidade quitada que foi movimentada depois', async () => {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Site','2099-01-01',$1,5990) returning id`, [clientId]);
+    const month = await state.db.query<{ id: string }>(
+      `insert into subscription_payments(project_id,competence,amount_cents,due_date,status,source)
+       values ($1,'2026-11-01',5990,'2026-11-16','pending','manual') returning id`, [project.rows[0]!.id]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 59.9 }), 'RECEIVED');
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile',
+      payload: { clientId, lines: [{ kind: 'settled', subscriptionPaymentId: month.rows[0]!.id, amountCents: 5990 }] } })).statusCode).toBe(200);
+    await state.db.query(`update subscription_payments set status = 'refunded' where id = $1`, [month.rows[0]!.id]);
+    const undo = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' });
+    expect(undo.json().error).toBe('mensalidade-ja-movimentada');
+    expect((await state.db.query<{ status: string }>(`select status from subscription_payments where id = $1`,
+      [month.rows[0]!.id])).rows[0]!.status).toBe('refunded');
+  });
+
+  it('nao aceita outro comprovante em etapa quitada por credito nem desfaz mensalidade movimentada', async () => {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Site','2099-01-01',$1,7000) returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const stages = await state.db.query<{ id: string }>(
+      `insert into project_payments(project_id,name,amount_cents,status,position,due_date)
+       values ($1,'Entrada',5990,'pending',1,'2026-11-16'),($1,'Futura',1000,'pending',2,'2026-12-16') returning id`, [projectId]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile', payload: { clientId,
+      lines: [{ kind: 'settled', projectPaymentId: stages.rows[0]!.id, amountCents: 5990 },
+        { kind: 'credit', projectId, amountCents: 10 }] } })).statusCode).toBe(200);
+    const credit = (await app.inject({ url: '/finance/credits' })).json().items[0];
+    expect((await app.inject({ method: 'POST', url: `/finance/credits/${credit.id}/apply`,
+      payload: { projectPaymentId: stages.rows[1]!.id, amountCents: 10 } })).statusCode).toBe(200);
+    await recordExternalAsaasPayment({ event_at: '2026-11-19T10:00:00Z' }, pix({ id: 'pay_other', value: 10 }), 'RECEIVED');
+    const context = (await app.inject({ url: `/finance/external-payments/pay_other/context?clientId=${clientId}` })).json();
+    expect(context.paidStages.some((stage: { id: string }) => stage.id === stages.rows[1]!.id)).toBe(false);
+    const duplicate = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_other/reconcile',
+      payload: { clientId, lines: [{ kind: 'existing', projectPaymentId: stages.rows[1]!.id, amountCents: 1000 }] } });
+    expect(duplicate.json().error).toBe('cobranca-ja-comprovada');
+    const application = (await app.inject({ url: '/finance/credits' })).json().applications[0];
+    expect((await app.inject({ method: 'POST', url: `/finance/credits/applications/${application.id}/undo` })).statusCode).toBe(200);
   });
 });

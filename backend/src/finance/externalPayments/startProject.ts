@@ -5,10 +5,11 @@ import { reconcileExternalPayment } from './reconcile';
  * Projeto criado a partir de um Pix: o plano nasce com o que já foi pago.
  * Entrada = o valor do Pix (até o valor do projeto), já quitada por ele;
  * Restante = o que falta, em aberto e sem vencimento (nada é emitido sozinho).
- * Se o Pix passar do valor do projeto, a diferença fica como avulso dele.
+ * Se o Pix passar do valor do projeto, a diferença exige decisão explícita.
  */
 export async function startProjectFromExternalPayment(
   db: Db, paymentId: string, projectId: string, userId: string | null,
+  surplusDecision?: 'credit' | 'ignored',
 ): Promise<{ paidCents: number; remainingCents: number }> {
   const found = await db.query<{ client_id: string | null; value_cents: number; payment_date: string }>(
     `select client_id, value_cents, coalesce(payment_date, due_date)::text as payment_date
@@ -43,7 +44,11 @@ export async function startProjectFromExternalPayment(
     }
     await db.query(`update public.projects set financial_plan_status = 'active' where id = $1`, [projectId]);
   }
-  if (pix > paid) lines.push({ kind: 'other', projectId, amountCents: pix - paid, note: 'Valor acima do total do projeto' });
+  if (pix > paid) {
+    if (paid === 0) throw new ReconcileError('projeto-sem-valor');
+    if (!surplusDecision) throw new ReconcileError('excedente-exige-decisao');
+    lines.push({ kind: surplusDecision, projectId, amountCents: pix - paid });
+  }
   await reconcileExternalPayment(db, paymentId, userId, { clientId: external.client_id, lines });
   return { paidCents: paid, remainingCents: Math.max(total - paid, 0) };
 }

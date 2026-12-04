@@ -1,5 +1,6 @@
 /** Textos dos códigos de recusa da conciliação (backend: finance/externalPayments). */
 export const RECONCILE_ERRORS: Record<string, string> = {
+  'excedente-exige-decisao': 'O pagamento excede o valor do projeto. Volte ao resumo e escolha o destino da diferença.',
   'valor-nao-fecha': 'A soma das linhas precisa ser igual ao valor recebido.',
   'cobranca-emitida': 'Uma das cobranças já foi emitida no Asaas ou no Mercado Pago. Dê baixa nela pela própria cobrança e concilie como "já registrado".',
   'competencia-ocupada': 'Essa competência já tem mensalidade registrada.',

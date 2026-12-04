@@ -52,6 +52,7 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
        from public.project_payments pp join public.projects p on p.id = pp.project_id
       where p.client_id = $1 and pp.status = 'paid' and pp.asaas_payment_id is null and pp.mp_payment_id is null
         and not exists (select 1 from public.external_payment_allocations a where a.project_payment_id = pp.id)
+        and not exists (select 1 from public.external_credit_applications ca where ca.project_payment_id = pp.id)
         and ($2::date is null or abs(coalesce(pp.payment_date, pp.paid_at::date) - $2::date) <= 60)
       order by paid_on desc`, [clientId, date]),
     db.query(`select sp.id, sp.project_id, p.name as project_name, sp.competence::text as competence,
@@ -63,6 +64,7 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
       where p.client_id = $1 and sp.status in ('legacy_paid','received','confirmed') and sp.source in ('manual','service')
         and sp.asaas_payment_id is null
         and not exists (select 1 from public.external_payment_allocations a where a.subscription_payment_id = sp.id)
+        and not exists (select 1 from public.external_credit_applications ca where ca.subscription_payment_id = sp.id)
         and ($2::date is null or abs(coalesce(sp.payment_date, sp.client_payment_date, sp.paid_at::date) - $2::date) <= 60)
       order by paid_on desc`, [clientId, date]),
     // managed: cobrança automática no provedor (assinatura Asaas ou cartão MP);

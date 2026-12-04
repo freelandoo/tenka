@@ -4,6 +4,7 @@ import { CarteiraView } from '../../../features/projects/components/CarteiraView
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
 import { FinanceQueueAlert } from '../../../features/finance/FinanceQueueAlert';
 import { FinanceLedgerView } from '../../../features/finance/FinanceLedgerView';
+import { ExternalCreditsView } from '../../../features/finance/ExternalCreditsView';
 import { FinancePendingView } from '../../../features/finance/FinancePendingView';
 import { ClientLinksView } from '../../../features/finance/clientLinks/ClientLinksView';
 import { fetchContactSuggestions, fetchExternalPayments } from '../../../features/finance/financeService';
@@ -23,7 +24,7 @@ type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; foc
 export default function AdminFinancePage() {
   const { status, projects, profiles, refresh } = useAdminBoardData();
   // O lembrete interno abre direto a aba de links (?aba=links).
-  const [tab, setTab] = useState<'payments' | 'history' | 'pending' | 'links'>(() =>
+  const [tab, setTab] = useState<'payments' | 'history' | 'pending' | 'links' | 'credits'>(() =>
     new URLSearchParams(window.location.search).get('aba') === 'links' ? 'links' : 'payments');
   const [pendingCount, setPendingCount] = useState(0);
   useEffect(() => {
@@ -51,13 +52,16 @@ export default function AdminFinancePage() {
       </header>
       <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
         {([['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro'],
-          ['pending', pendingCount ? `Pendências (${pendingCount})` : 'Pendências'], ['links', 'Links de cobrança']] as const).map(([value, label]) =>
+          ['credits', 'Créditos'], ['pending', pendingCount ? `Pendências (${pendingCount})` : 'Pendências'], ['links', 'Links de cobrança']] as const).map(([value, label]) =>
           <button key={value} type="button" role="tab" className="view-tab"
             id={`finance-tab-${value}`} aria-controls={`finance-panel-${value}`}
             aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
       </div>
       {tab === 'history' && <div role="tabpanel" id="finance-panel-history" aria-labelledby="finance-tab-history">
         <FinanceLedgerView />
+      </div>}
+      {tab === 'credits' && <div role="tabpanel" id="finance-panel-credits" aria-labelledby="finance-tab-credits">
+        <ExternalCreditsView onChanged={() => void refresh()} />
       </div>}
       {tab === 'links' && <div role="tabpanel" id="finance-panel-links" aria-labelledby="finance-tab-links">
         <ClientLinksView />

@@ -20,6 +20,9 @@ export async function reconcileExternalPayment(
   // O valor veio do Asaas e não muda: as linhas é que precisam fechar com ele.
   const total = body.lines.reduce((sum, line) => sum + line.amountCents, 0);
   if (total !== Number(external.value_cents)) throw new ReconcileError('valor-nao-fecha');
+  const surplus = body.lines.filter((line) => line.kind === 'credit' || line.kind === 'ignored');
+  if (surplus.length > 1 || (surplus.length && (body.lines.length < 2 || body.lines.at(-1) !== surplus[0])))
+    throw new ReconcileError('excedente-invalido');
 
   const ctx: LineContext = { db, paymentId, userId, clientId: body.clientId, paidOn: external.paid_on };
   let firstProject: string | null = null;
