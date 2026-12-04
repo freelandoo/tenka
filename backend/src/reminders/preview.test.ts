@@ -81,16 +81,17 @@ describe('prévia diária', () => {
     expect(renderReminderPreview(snapshot)).toContain('indisponível');
   });
 
-  it('conta só a primeira saída para número sem contato anterior e lista chamadas capturadas', async () => {
+  it('conta envios externos no dia uma vez por ID e não exibe telefones', async () => {
     const db = new PGlite();
     try {
       await db.exec(`
         create table wa_instances (id int, evolution_instance text, connected_number text);
         create table wa_conversations (id int, instance_id int, phone text, is_group boolean);
-        create table wa_messages (id int, conversation_id int, wa_message_id text,
+        create table wa_messages (id int, conversation_id int, wa_message_id text unique,
           direction text, media_type text, sent_at timestamptz, created_at timestamptz, error text);
         create table wa_sales_calls (instance_id int, call_id text, phone text, started_at timestamptz);
-        create table personal_report_settings (phone text);
+        create table personal_report_settings (phone text, verified_at timestamptz);
+        create table wa_team_numbers (member_key text);
         insert into wa_instances values (1, 'tenka', '5511999999999');
         insert into wa_conversations values
           (1,1,'5511999990001',false),(2,1,'5511999990002',false),
@@ -103,7 +104,11 @@ describe('prévia diária', () => {
           (5,3,null,'out','text','2026-11-30 11:00+00','2026-11-30 11:00+00','falhou'),
           (6,3,'e','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null),
           (7,4,'f','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null),
-          (8,5,'g','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null);
+          (8,5,'g','out','text','2026-11-30 12:00+00','2026-11-30 12:00+00',null)
+          on conflict (wa_message_id) do nothing;
+        insert into wa_messages values
+          (9,1,'a','out','audio','2026-11-30 12:00+00','2026-11-30 12:00+00',null)
+          on conflict (wa_message_id) do nothing;
         insert into wa_sales_calls values
           (1,'call-1','5511999990001','2026-11-30 13:00+00'),
           (1,'call-2','5511999990001','2026-11-30 14:00+00'),
@@ -112,13 +117,20 @@ describe('prévia diária', () => {
       const snapshot = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
       expect(Object.fromEntries(snapshot.indicators.map((item) => [item.key, item.value])))
-        .toEqual({ outgoing_calls_today: 2, first_contacts_today: 2 });
-      expect(snapshot.details?.sales).toEqual(['Ligações: (11) 99999-0001 (2×)',
-        'Novos números: (11) 99999-0001, (11) 99999-0003']);
-      await db.exec("insert into personal_report_settings values ('5511999990003')");
+        .toEqual({ outgoing_calls_today: 2, messages_sent_today: 4 });
+      expect(renderReminderPreview(snapshot)).toBe('*Tenka · 30/11*\n📞 Ligações registradas: 2\n💬 Mensagens enviadas: 4');
+      await db.exec("insert into personal_report_settings values ('5511999990003', now())");
       const withoutTeamNumber = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
-      expect(withoutTeamNumber.details?.sales).toContain('Novos números: (11) 99999-0001');
+      expect(withoutTeamNumber.indicators.find((item) => item.key === 'messages_sent_today')?.value).toBe(3);
+      await db.exec('delete from wa_sales_calls');
+      const noEvidence = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
+        '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
+      expect(renderReminderPreview(noEvidence)).toContain('📞 Ligações: dado indisponível');
+      await db.exec("insert into wa_sales_calls values (1,'older','5511999990001','2026-11-29 13:00+00')");
+      const zeroToday = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
+        '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
+      expect(renderReminderPreview(zeroToday)).toContain('📞 Ligações registradas: 0');
     } finally {
       await db.close();
     }

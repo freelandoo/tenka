@@ -11,7 +11,7 @@
 
 import { withActor } from '../db/pool';
 import { env } from '../env';
-import { isConnectionOpen, messagesOfEvent, outgoingCall, readMessage } from './payload';
+import { callProgress, isConnectionOpen, messagesOfEvent, outgoingCall, readMessage } from './payload';
 import { formatPhone, isConversationJid, isGroupJid, phoneFromJid, redactPhone } from './phone';
 import {
   currentInstance,
@@ -83,15 +83,30 @@ export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestR
   if (kind === 'call') {
     const instance = await currentInstance();
     const call = instance && outgoingCall(event.data, instance.connected_number);
-    if (!instance || !call) {
+    if (!instance) {
       return { kind: 'ignored', reason: 'chamada sem origem de saída verificável' };
     }
-    const { rowCount } = await withActor(null, (db) => db.query(
-      `insert into public.wa_sales_calls (instance_id, call_id, phone, started_at)
-       values ($1,$2,$3,$4) on conflict (instance_id, call_id) do nothing`,
-      [instance.id, call.id, call.phone, call.startedAt],
+    if (call) {
+      const result = await withActor(null, (db) => db.query<{ id: string }>(
+        `insert into public.wa_sales_calls
+           (instance_id, call_id, phone, started_at, last_status, last_event_at)
+         values ($1,$2,$3,$4,'offer',$4) on conflict (instance_id, call_id) do nothing returning id`,
+        [instance.id, call.id, call.phone, call.startedAt],
+      ));
+      return { kind: 'call', saved: result.rows.length > 0 };
+    }
+    const progress = callProgress(event.data);
+    if (!progress) return { kind: 'ignored', reason: 'chamada sem origem de saída verificável' };
+    const result = await withActor(null, (db) => db.query<{ id: string }>(
+      `update public.wa_sales_calls set last_status=$3, last_event_at=greatest(last_event_at,$4)
+        where instance_id=$1 and call_id=$2
+          and (case last_status when 'offer' then 0 when 'ringing' then 1
+                when 'accept' then 2 else 3 end)
+            < (case $3::text when 'ringing' then 1 when 'accept' then 2 else 3 end)
+        returning id`,
+      [instance.id, progress.id, progress.status, progress.at],
     ));
-    return { kind: 'call', saved: (rowCount ?? 0) > 0 };
+    return { kind: 'call', saved: result.rows.length > 0 };
   }
   if (kind !== 'messages.upsert') return { kind: 'ignored', reason: `evento ${kind || 'vazio'}` };
 

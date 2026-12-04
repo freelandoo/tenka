@@ -1,9 +1,9 @@
 import { env } from '../../env';
-import { formatPhone } from '../../whatsapp/phone';
+import { MEMBER_KEY_SQL, TEAM_KEYS_SQL } from '../../whatsapp/memberKey';
 import { addDays, moneyShort, pick, plural } from './format';
 import type { Db, SectionModule } from './types';
 
-/** Ligações capturadas no período; null se o número da instância ainda não é conhecido. */
+/** Sem uma oferta de saída observada nesta instância, zero seria uma suposição. */
 async function salesCalls(db: Db, from: string, to: string, timeZone: string, asOf: string) {
   const [calls, identity] = await Promise.all([
     db.query<{ phone: string; total: number }>(
@@ -12,10 +12,30 @@ async function salesCalls(db: Db, from: string, to: string, timeZone: string, as
         where i.evolution_instance = $5 and (c.started_at at time zone $3)::date >= $1::date
           and (c.started_at at time zone $3)::date < $2::date and c.started_at <= $4::timestamptz
         group by c.phone order by c.phone`, [from, to, timeZone, asOf, env.evolutionInstance]),
-    db.query<{ connected_number: string }>(
-      'select connected_number from public.wa_instances where evolution_instance = $1', [env.evolutionInstance]),
+    db.query<{ connected_number: string; has_observed_call: boolean }>(
+      `select i.connected_number, exists (
+         select 1 from public.wa_sales_calls c where c.instance_id = i.id
+       ) as has_observed_call
+       from public.wa_instances i where i.evolution_instance = $1`, [env.evolutionInstance]),
   ]);
-  return identity.rows[0]?.connected_number ? calls.rows : null;
+  return identity.rows[0]?.connected_number && identity.rows[0]?.has_observed_call ? calls.rows : null;
+}
+
+/** Saídas 1:1 da instância para contatos externos; o ID único deduplica o eco. */
+async function sentMessages(db: Db, from: string, to: string, timeZone: string, asOf: string) {
+  const { rows } = await db.query<{ total: number }>(
+    `select count(*)::int as total from public.wa_messages m
+       join public.wa_conversations c on c.id = m.conversation_id
+       join public.wa_instances i on i.id = c.instance_id
+      where i.evolution_instance = $5 and not c.is_group and c.phone <> ''
+        and m.direction = 'out' and m.wa_message_id is not null and m.error is null
+        and (m.sent_at at time zone $3)::date >= $1::date
+        and (m.sent_at at time zone $3)::date < $2::date and m.sent_at <= $4::timestamptz
+        and not exists (select 1 from (${TEAM_KEYS_SQL}) team
+          where team.member_key = ${MEMBER_KEY_SQL('c.phone')})`,
+    [from, to, timeZone, asOf, env.evolutionInstance],
+  );
+  return Number(rows[0]?.total ?? 0);
 }
 
 /**
@@ -45,29 +65,24 @@ export const sales: SectionModule = {
   key: 'sales', title: '📞 Vendas', source: 'whatsapp',
   daily: {
     metrics: [
-      ['outgoing_calls_today', 'Ligações WhatsApp capturadas', 'count'],
-      ['first_contacts_today', 'Primeiros contatos por mensagem ou áudio', 'count'],
+      ['outgoing_calls_today', 'Ligações registradas', 'count'],
+      ['messages_sent_today', 'Mensagens enviadas', 'count'],
     ],
     async load({ db, date, timeZone, asOf }) {
-      const [calls, contacts] = await Promise.allSettled([
-        salesCalls(db, date, addDays(date, 1), timeZone, asOf), firstContacts(db, date, addDays(date, 1), timeZone, asOf)]);
+      const [calls, messages] = await Promise.allSettled([
+        salesCalls(db, date, addDays(date, 1), timeZone, asOf),
+        sentMessages(db, date, addDays(date, 1), timeZone, asOf)]);
       const callRows = calls.status === 'fulfilled' ? calls.value : null;
-      const contactRows = contacts.status === 'fulfilled' ? contacts.value : null;
-      // Telefones de quem ligamos ou abordamos: são contatos novos, não clientes.
-      const lines = [
-        ...(callRows?.length ? [`Ligações: ${callRows.map((row) =>
-          `${formatPhone(row.phone)}${Number(row.total) > 1 ? ` (${row.total}×)` : ''}`).join(', ')}`] : []),
-        ...(contactRows?.length ? [`Novos números: ${contactRows.map((row) => formatPhone(row.phone)).join(', ')}`] : []),
-      ];
       return { values: {
         outgoing_calls_today: callRows?.reduce((sum, row) => sum + Number(row.total), 0) ?? null,
-        first_contacts_today: contactRows?.length ?? null,
-      }, lines };
+        messages_sent_today: messages.status === 'fulfilled' ? messages.value : null,
+      } };
     },
-    // O resumo de vendas das 17h mantém os telefones (são contatos novos, não clientes).
-    compact(items, lines) {
-      if (items.some((item) => item.value === null)) return ['📞 Vendas: indisponível', ...lines];
-      return [`📞 Vendas: ${pick(items, 'outgoing_calls_today')} ligações · ${pick(items, 'first_contacts_today')} contatos novos`, ...lines];
+    compact(items) {
+      const calls = pick(items, 'outgoing_calls_today');
+      const messages = pick(items, 'messages_sent_today');
+      return [calls === null ? '📞 Ligações: dado indisponível' : `📞 Ligações registradas: ${calls}`,
+        `💬 Mensagens enviadas: ${messages === null ? 'dado indisponível' : messages}`];
     },
   },
   weekly: {

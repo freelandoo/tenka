@@ -148,3 +148,13 @@ export function outgoingCall(data: unknown, connectedNumber: string): { id: stri
     || Number.isNaN(startedAt.getTime()) || phoneFromJid(from) !== onlyDigits(connectedNumber)) return null;
   return { id: String(call.id), phone, startedAt };
 }
+
+/** Eventos posteriores só podem atualizar uma oferta de saída já conhecida. */
+export function callProgress(data: unknown): { id: string; status: string; at: Date } | null {
+  const call = (data ?? {}) as { id?: unknown; status?: unknown; date?: unknown };
+  const id = typeof call.id === 'string' ? call.id.trim() : '';
+  const status = String(call.status ?? '').toLowerCase();
+  if (!id || !['ringing', 'accept', 'terminate'].includes(status)) return null;
+  const at = call.date ? new Date(String(call.date)) : new Date();
+  return Number.isNaN(at.getTime()) ? null : { id, status, at };
+}
