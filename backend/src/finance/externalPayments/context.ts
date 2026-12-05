@@ -41,12 +41,12 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
     db.query(`select sp.id, sp.project_id, p.name as project_name, sp.competence::text as competence,
          sp.amount_cents, sp.due_date::text as due_date, sp.status,
          coalesce(cs.name, nullif(ps.service_name, ''), 'Mensalidade') as item_name,
-         (sp.asaas_payment_id is not null or sp.mp_payment_id is not null or exists (
-           select 1 from public.finance_subscription_links l where l.first_payment_id = sp.id)) as issued
+         ((sp.asaas_payment_id is not null and sp.asaas_payment_id <> $2) or sp.mp_payment_id is not null or exists (
+           select 1 from public.finance_subscription_links l where l.first_payment_id = sp.id and sp.asaas_payment_id is distinct from $2)) as issued
        from public.subscription_payments sp join public.projects p on p.id = sp.project_id
        left join public.client_services cs on cs.id = sp.client_service_id
        left join public.project_subscriptions ps on ps.id = sp.subscription_id
-      where p.client_id = $1 and sp.status in ('pending','overdue') order by sp.competence`, [clientId]),
+      where p.client_id = $1 and sp.status in ('pending','overdue') order by sp.competence`, [clientId, paymentId]),
     db.query(`select pp.id, pp.project_id, p.name as project_name, pp.name, pp.amount_cents,
          coalesce(pp.payment_date, pp.paid_at::date)::text as paid_on
        from public.project_payments pp join public.projects p on p.id = pp.project_id

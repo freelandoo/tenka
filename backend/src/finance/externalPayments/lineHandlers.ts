@@ -28,6 +28,20 @@ async function refuseIfInClientLink(ctx: LineContext, column: 'project_payment_i
   if (rows[0]) throw new ReconcileError('cobranca-em-link-do-cliente');
 }
 
+/** Only an unchosen Tenka link can be retired when the money arrived elsewhere.
+ * A chosen Pix/card link may still collect, so it must be resolved separately. */
+async function retireUnchosenMonthLinks(ctx: LineContext, id: string) {
+  const links = await ctx.db.query<{ id: string; method: string | null; item_count: number }>(
+    `select l.id, l.method, (select count(*)::int from public.finance_client_link_items all_items where all_items.link_id = l.id) as item_count from public.finance_client_link_items i
+      join public.finance_client_links l on l.id = i.link_id
+      where i.subscription_payment_id = $1 and l.status = 'open' for update of l`, [id]);
+  if (links.rows.some((link) => link.method !== null || Number(link.item_count) !== 1))
+    throw new ReconcileError('cobranca-em-link-do-cliente');
+  for (const link of links.rows) {
+    await ctx.db.query(`update public.finance_client_links
+      set status = 'revoked', revoked_at = now() where id = $1 and status = 'open' and method is null`, [link.id]);
+  }
+}
 /** A credit application is also a receipt, even though it is not an allocation. */
 async function refuseIfAlreadyProven(ctx: LineContext, column: 'project_payment_id' | 'subscription_payment_id', id: string) {
   const { rows } = await ctx.db.query(`select 1 where
@@ -108,8 +122,8 @@ const projectPayment: LineHandler = async (ctx, line) => {
 /** Mensalidade ou serviço já existente: comprovar baixa ou quitar competência em aberto. */
 const subscriptionPayment: LineHandler = async (ctx, line) => {
   const found = await ctx.db.query<{ project_id: string; status: string; amount_cents: number; source: string;
-    provider: boolean; linked: boolean }>(
-    `select sp.project_id, sp.status, sp.amount_cents, sp.source,
+    provider: boolean; linked: boolean; asaas_payment_id: string | null; mp_payment_id: string | null }>(
+    `select sp.project_id, sp.status, sp.amount_cents, sp.source, sp.asaas_payment_id, sp.mp_payment_id,
             (sp.asaas_payment_id is not null or sp.mp_payment_id is not null) as provider,
             exists (select 1 from public.finance_subscription_links l where l.first_payment_id = sp.id) as linked
        from public.subscription_payments sp where sp.id = $1 for update`, [line.subscriptionPaymentId]);
@@ -118,19 +132,21 @@ const subscriptionPayment: LineHandler = async (ctx, line) => {
   const projectId = await ownProject(ctx, target.project_id);
   await refuseIfAlreadyProven(ctx, 'subscription_payment_id', line.subscriptionPaymentId!);
   sameAmount(target.amount_cents, line);
+  const ownCharge = target.asaas_payment_id === ctx.paymentId;
 
   if (line.kind === 'existing') {
     if (!['legacy_paid', 'received', 'confirmed'].includes(target.status) || target.provider
       || !['manual', 'service'].includes(target.source)) throw new ReconcileError('baixa-invalida');
   } else {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
-    if (target.provider || target.linked) throw new ReconcileError('cobranca-emitida');
-    await refuseIfInClientLink(ctx, 'subscription_payment_id', line.subscriptionPaymentId!);
-    await ctx.db.query(`update public.subscription_payments set status = 'legacy_paid',
-        source = case when client_service_id is null then 'manual' else source end,
+    if ((target.provider && !ownCharge) || target.mp_payment_id || (target.linked && !ownCharge))
+      throw new ReconcileError('cobranca-emitida');
+    await retireUnchosenMonthLinks(ctx, line.subscriptionPaymentId!);
+    await ctx.db.query(`update public.subscription_payments set status = case when $4::boolean then 'received' else 'legacy_paid' end,
+        source = case when $4::boolean then 'asaas' when client_service_id is null then 'manual' else source end,
         paid_at = $2::date::timestamptz, received_at = $2::date::timestamptz, paid_by = $3,
         payment_date = $2::date, client_payment_date = $2::date, billing_type = 'PIX', updated_at = now()
-      where id = $1`, [line.subscriptionPaymentId, ctx.paidOn, ctx.userId]);
+      where id = $1`, [line.subscriptionPaymentId, ctx.paidOn, ctx.userId, ownCharge]);
     return { projectId, subscriptionPaymentId: line.subscriptionPaymentId, undo: { prevStatus: target.status } };
   }
   return { projectId, subscriptionPaymentId: line.subscriptionPaymentId };

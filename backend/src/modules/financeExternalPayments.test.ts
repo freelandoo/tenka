@@ -60,7 +60,7 @@ afterAll(async () => { await app.close(); await state.db.close(); });
 beforeEach(async () => {
   state.deleteSubscription.mockClear(); state.deletePayment.mockClear(); state.getPayment.mockReset();
   state.getPayment.mockImplementation(async (id: string) => ({ id, status: 'PENDING' }));
-  await state.db.exec(`delete from external_credit_applications; delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
+  await state.db.exec(`delete from finance_client_link_items; delete from finance_client_links; delete from external_credit_applications; delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
     delete from subscription_payments; delete from project_subscriptions; delete from project_payments; delete from projects; delete from clients;`);
   const client = await state.db.query<{ id: string }>(
     `insert into clients(name,email,cpf_cnpj) values ('Cliente','c@example.com','52998224725') returning id`);
@@ -310,6 +310,75 @@ describe('conciliação de Pix recebido direto', () => {
   });
 });
 
+describe('mensalidade em link e pagamento direto Asaas', () => {
+  async function setup(providerId: string | null, method: 'pix' | 'card' | null = null) {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name,due_date,client_id,value_cents) values ('Cida','2099-01-01',$1,5990) returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const month = await state.db.query<{ id: string }>(
+      `insert into subscription_payments(project_id,competence,amount_cents,due_date,status,source,asaas_payment_id)
+       values ($1,'2026-11-01',5990,'2026-11-16','pending','manual',$2) returning id`, [projectId, providerId]);
+    const link = await state.db.query<{ id: string }>(
+      `insert into finance_client_links(client_id,total_cents,method) values ($1,5990,$2) returning id`, [clientId, method]);
+    await state.db.query(`insert into finance_client_link_items(link_id,project_id,subscription_payment_id,description,amount_cents)
+      values ($1,$2,$3,'Mensalidade',5990)`, [link.rows[0]!.id, projectId, month.rows[0]!.id]);
+    await recordExternalAsaasPayment({ event_at: '2026-11-18T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
+    return { projectId, monthId: month.rows[0]!.id, linkId: link.rows[0]!.id };
+  }
+  const reconcileMonth = (projectId: string, monthId: string) => app.inject({ method: 'POST',
+    url: '/finance/external-payments/pay_pix/reconcile', payload: { clientId, lines: [
+      { kind: 'settled', subscriptionPaymentId: monthId, amountCents: 5990 },
+      { kind: 'ignored', projectId, amountCents: 10 },
+    ] } });
+
+  it('baixa a propria mensalidade de R$59,90, ignora R$0,10 e preserva cobranca recebida', async () => {
+    const s = await setup('pay_pix');
+    const context = await app.inject({ url: `/finance/external-payments/pay_pix/context?clientId=${clientId}` });
+    expect(context.statusCode, context.body).toBe(200);
+    expect(context.json().openMonths.find((m: { id: string }) => m.id === s.monthId).issued).toBe(false);
+    const done = await reconcileMonth(s.projectId, s.monthId);
+    expect(done.statusCode, done.body).toBe(200);
+    const month = await state.db.query<{ status: string; source: string; asaas_payment_id: string }>(
+      'select status, source, asaas_payment_id from subscription_payments where id = $1', [s.monthId]);
+    expect(month.rows[0]).toMatchObject({ status: 'received', source: 'asaas', asaas_payment_id: 'pay_pix' });
+    const link = await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId]);
+    expect(link.rows[0]!.status).toBe('revoked');
+    expect(state.deletePayment).not.toHaveBeenCalled();
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).json().error)
+      .toBe('mensalidade-ja-movimentada');
+  });
+
+  it('pagamento diferente retira somente link Tenka sem metodo, e pode desfazer baixa local', async () => {
+    const s = await setup(null);
+    expect((await reconcileMonth(s.projectId, s.monthId)).statusCode).toBe(200);
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('revoked');
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+    expect((await state.db.query<{ status: string }>('select status from subscription_payments where id = $1', [s.monthId])).rows[0]!.status).toBe('pending');
+    expect(state.deletePayment).not.toHaveBeenCalled();
+  });
+
+  it.each(['pix', 'card'] as const)('nao baixa nem revoga link Tenka cujo metodo %s ja foi escolhido', async (method) => {
+    const s = await setup(null, method);
+    expect((await reconcileMonth(s.projectId, s.monthId)).json().error).toBe('cobranca-em-link-do-cliente');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('open');
+  });
+
+  it('nao inventa saldo para mensalidade parcialmente paga', async () => {
+    const s = await setup(null);
+    const partial = await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile',
+      payload: { clientId, lines: [
+        { kind: 'settled', subscriptionPaymentId: s.monthId, amountCents: 5000 },
+        { kind: 'ignored', projectId: s.projectId, amountCents: 1000 },
+      ] } });
+    expect(partial.json().error).toBe('valor-diferente-da-cobranca');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('open');
+  });
+  it('nao usa pagamento diferente para quitar mensalidade emitida no provedor', async () => {
+    const s = await setup('pay_other');
+    expect((await reconcileMonth(s.projectId, s.monthId)).json().error).toBe('cobranca-emitida');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('open');
+  });
+});
 describe('projeto criado a partir do Pix', () => {
   it('nasce com a entrada paga pelo Pix e o restante em aberto', async () => {
     await recordExternalAsaasPayment({ event_at: '2026-11-12T10:00:00Z' }, pix({ value: 60 }), 'RECEIVED');
