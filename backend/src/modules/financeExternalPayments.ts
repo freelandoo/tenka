@@ -208,14 +208,20 @@ export async function financeExternalPaymentRoutes(app: FastifyInstance): Promis
     if (!item) return reply.code(404).send({ error: 'registro-inexistente' });
     try {
       if (item.kind === 'external_subscription' && item.asaas_subscription_id) {
-        await asaas.deleteSubscription(item.asaas_subscription_id);
         // Cobranças já emitidas da assinatura e ainda abertas também são retiradas.
         const open = await getPool().query<{ asaas_payment_id: string }>(
           `select asaas_payment_id from public.asaas_external_payments
             where asaas_subscription_id = $1 and provider_status in ('PENDING','OVERDUE')`,
           [item.asaas_subscription_id]);
+        for (const row of open.rows) {
+          const payment = await asaas.getPayment(row.asaas_payment_id);
+          if (!['PENDING', 'OVERDUE'].includes(payment.status)) return reply.code(409).send({ error: 'cobranca-nao-esta-em-aberto' });
+        }
+        await asaas.deleteSubscription(item.asaas_subscription_id);
         for (const row of open.rows) await asaas.deletePayment(row.asaas_payment_id);
       } else if (item.kind === 'manual_charge' && ['PENDING', 'OVERDUE'].includes(item.provider_status)) {
+        const payment = await asaas.getPayment(item.asaas_payment_id);
+        if (!['PENDING', 'OVERDUE'].includes(payment.status)) return reply.code(409).send({ error: 'cobranca-nao-esta-em-aberto' });
         await asaas.deletePayment(item.asaas_payment_id);
       } else {
         return reply.code(409).send({ error: 'nada-para-cancelar' });

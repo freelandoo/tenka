@@ -23,9 +23,9 @@ export async function reconcileContext(db: Db, paymentId: string, clientId: stri
          pp.due_date::text as due_date, pp.status,
          -- Cancelada no Asaas não cobra mais: pode ser marcada como paga por fora.
          case when pp.status = 'cancelled' then false else
-         (pp.asaas_payment_id is not null or pp.mp_payment_id is not null or exists (
+         ((pp.asaas_payment_id is not null and pp.asaas_payment_id <> $3) or pp.mp_payment_id is not null or exists (
            select 1 from public.finance_project_payment_links l where l.project_payment_id = pp.id
-              and l.revoked_at is null and l.method is not null)) end as issued,
+              and l.revoked_at is null and l.method is not null and pp.asaas_payment_id is distinct from $3)) end as issued,
          -- Etapa cancelada com outro Pix de mesmo valor nas pendências: provavelmente é dele.
          case when pp.status = 'cancelled' then (select min(coalesce(e.payment_date, e.due_date))::text
            from public.asaas_external_payments e where e.kind = 'pix_direct' and e.resolution = 'pending'

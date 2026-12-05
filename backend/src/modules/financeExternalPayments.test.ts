@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const state = vi.hoisted(() => ({
   db: null as unknown as PGlite,
   getCustomer: vi.fn(async (id: string) => ({ id, name: 'Pagador Teste', cpfCnpj: '529.982.247-25', email: '' })),
+  getPayment: vi.fn(async (id: string) => ({ id, status: 'PENDING' })),
   deleteSubscription: vi.fn(async () => ({ deleted: true })),
   deletePayment: vi.fn(async () => ({ deleted: true })),
 }));
@@ -22,7 +23,7 @@ vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
 vi.mock('../env', () => ({ hasAsaas: true }));
 vi.mock('../finance/asaas', () => ({
   AsaasError: class extends Error {},
-  asaas: { getCustomer: state.getCustomer, deleteSubscription: state.deleteSubscription,
+  asaas: { getCustomer: state.getCustomer, getPayment: state.getPayment, deleteSubscription: state.deleteSubscription,
     deletePayment: state.deletePayment },
 }));
 
@@ -57,7 +58,8 @@ beforeAll(async () => {
 afterAll(async () => { await app.close(); await state.db.close(); });
 
 beforeEach(async () => {
-  state.deleteSubscription.mockClear(); state.deletePayment.mockClear();
+  state.deleteSubscription.mockClear(); state.deletePayment.mockClear(); state.getPayment.mockReset();
+  state.getPayment.mockImplementation(async (id: string) => ({ id, status: 'PENDING' }));
   await state.db.exec(`delete from external_credit_applications; delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
     delete from subscription_payments; delete from project_subscriptions; delete from project_payments; delete from projects; delete from clients;`);
   const client = await state.db.query<{ id: string }>(
@@ -100,6 +102,17 @@ describe('cobranças do Asaas fora da Tenka', () => {
     expect(pending.json().items).toHaveLength(0);
   });
 
+  it('nao cancela assinatura quando alguma cobranca ja foi paga no provedor', async () => {
+    const charge = (id: string) => ({ id, customer: 'cus_y', subscription: 'sub_live', value: 79,
+      billingType: 'UNDEFINED', status: 'PENDING', dueDate: '2026-12-03' });
+    await recordExternalAsaasPayment({ event_at: '2026-11-05T10:00:00Z' }, charge('live_1'), 'PENDING');
+    state.getPayment.mockResolvedValueOnce({ id: 'live_1', status: 'RECEIVED' });
+    const response = await app.inject({ method: 'POST', url: '/finance/external-payments/live_1/cancel',
+      payload: { note: 'Verificar situacao' } });
+    expect(response.json().error).toBe('cobranca-nao-esta-em-aberto');
+    expect(state.deleteSubscription).not.toHaveBeenCalled();
+    expect(state.deletePayment).not.toHaveBeenCalled();
+  });
   it('cobrança removida da assinatura não esconde as próximas, que ainda cobram', async () => {
     const sub = (id: string, due: string, status: string) =>
       ({ id, customer: 'cus_y', subscription: 'sub_2', value: 79, status, dueDate: due });
@@ -258,6 +271,27 @@ describe('conciliação de Pix recebido direto', () => {
       'select amount_cents, status from project_payments where id = $1', [s.open])).rows[0])
       .toMatchObject({ amount_cents: 4667, status: 'pending' });
     expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+  });
+  it('concilia a propria cobranca parcialmente sem cancelar o provedor', async () => {
+    const s = await scenario();
+    await state.db.query(`update project_payments set asaas_payment_id = 'pay_pix' where id = $1`, [s.issued]);
+    const context = await app.inject({ url: `/finance/external-payments/pay_pix/context?clientId=${clientId}` });
+    expect(context.statusCode, context.body).toBe(200);
+    expect(context.json().openStages.find((stage: { id: string }) => stage.id === s.issued).issued).toBe(false);
+    const done = await reconcile([
+      { kind: 'settled', projectPaymentId: s.issued, amountCents: 4000 },
+      { kind: 'ignored', projectId: s.projectId, amountCents: 6657 },
+    ]);
+    expect(done.statusCode, done.body).toBe(200);
+    const stage = await state.db.query<{ status: string; amount_cents: number; asaas_payment_id: string }>(
+      'select status, amount_cents, asaas_payment_id from project_payments where id = $1', [s.issued]);
+    expect(stage.rows[0]).toMatchObject({ status: 'paid', amount_cents: 4000, asaas_payment_id: 'pay_pix' });
+    const balance = await state.db.query<{ amount_cents: number; status: string }>(
+      "select amount_cents, status from project_payments where name = 'Saldo de Emitida'");
+    expect(balance.rows[0]).toMatchObject({ amount_cents: 667, status: 'pending' });
+    expect(state.deletePayment).not.toHaveBeenCalled();
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).json().error)
+      .toBe('etapa-ja-movimentada');
   });
   it('quita etapa local em aberto e recusa cobrança emitida, valor que não fecha e linha sem projeto', async () => {
     const s = await scenario();

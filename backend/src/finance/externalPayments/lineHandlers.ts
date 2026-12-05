@@ -51,14 +51,15 @@ async function logLocalReceipt(ctx: LineContext, projectId: string, paymentName:
 /** Etapa de projeto: comprovar baixa existente, quitar em aberto ou quitar cancelada no Asaas. */
 const projectPayment: LineHandler = async (ctx, line) => {
   const found = await ctx.db.query<{ project_id: string; status: string; amount_cents: number; name: string;
-    provider: boolean; chosen: boolean }>(
-    `select pp.project_id, pp.status, pp.amount_cents, pp.name,
+    provider: boolean; chosen: boolean; asaas_payment_id: string | null; mp_payment_id: string | null }>(
+    `select pp.project_id, pp.status, pp.amount_cents, pp.name, pp.asaas_payment_id, pp.mp_payment_id,
             (pp.asaas_payment_id is not null or pp.mp_payment_id is not null) as provider,
             exists (select 1 from public.finance_project_payment_links l where l.project_payment_id = pp.id
                      and l.revoked_at is null and l.method is not null) as chosen
        from public.project_payments pp where pp.id = $1 for update`, [line.projectPaymentId]);
   const target = found.rows[0];
   if (!target) throw new ReconcileError('cobranca-inexistente');
+  const ownCharge = target.asaas_payment_id === ctx.paymentId;
   const projectId = await ownProject(ctx, target.project_id);
   await refuseIfAlreadyProven(ctx, 'project_payment_id', line.projectPaymentId!);
   // Baixa existente comprova o valor inteiro; quitar pode ser parcial.
@@ -89,17 +90,17 @@ const projectPayment: LineHandler = async (ctx, line) => {
   } else {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     // Cobrança emitida no provedor recebe baixa no fluxo próprio, senão ele segue cobrando.
-    if (target.provider || target.chosen) throw new ReconcileError('cobranca-emitida');
-    await refuseIfInClientLink(ctx, 'project_payment_id', line.projectPaymentId!);
+    if ((target.provider && !ownCharge) || target.mp_payment_id || (target.chosen && !ownCharge)) throw new ReconcileError('cobranca-emitida');
+    if (!ownCharge) await refuseIfInClientLink(ctx, 'project_payment_id', line.projectPaymentId!);
     // Pago em parte: a diferença segue a escolha do operador (aberta, paga antes ou dispensada).
     undo = { ...undo, ...await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId, remainder) };
     await ctx.db.query(`update public.project_payments set status = 'paid', paid_at = $2::date::timestamptz,
         payment_date = $2::date, billing_type = 'PIX', external_receipt_pending_at = null where id = $1`,
     [line.projectPaymentId, ctx.paidOn]);
     // Link Tenka ainda sem método escolhido deixa de oferecer pagamento.
-    await ctx.db.query(`update public.finance_project_payment_links set revoked_at = now()
+    if (!ownCharge) await ctx.db.query(`update public.finance_project_payment_links set revoked_at = now()
         where project_payment_id = $1 and revoked_at is null`, [line.projectPaymentId]);
-    await logLocalReceipt(ctx, projectId, target.name, line.amountCents);
+    if (!ownCharge) await logLocalReceipt(ctx, projectId, target.name, line.amountCents);
   }
   return { projectId, projectPaymentId: line.projectPaymentId, undo };
 };
