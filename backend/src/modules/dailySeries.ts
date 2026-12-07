@@ -153,6 +153,10 @@ async function lockOccurrence(db: PoolClient, taskId: string): Promise<{ seriesI
  * "Esta e as próximas": regrava a regra a partir desta ocorrência. As
  * ocorrências ainda em Planejamento a partir daqui são recriadas com os dados
  * novos; as que já foram para Execução ficam como estão.
+ *
+ * Trocar os dias da semana vale a partir do começo da semana da ocorrência
+ * (nunca antes de hoje): mudar a quinta 10/12 para segunda gera a segunda
+ * 07/12, em vez de pular direto para 14/12.
  */
 export async function updateSeriesFrom(
   db: PoolClient,
@@ -160,10 +164,18 @@ export async function updateSeriesFrom(
   fields: SeriesFields,
   rule: RepeatRule,
 ): Promise<void> {
-  const { seriesId, from } = await lockOccurrence(db, taskId);
+  const { seriesId, from: occurrenceDay } = await lockOccurrence(db, taskId);
   await assertAssignee(db, fields.assigneeId);
-  assertEnd(rule, from);
+  assertEnd(rule, occurrenceDay);
   const { weekdays, monthDay } = ruleColumns(rule);
+  const start = await db.query<{ from: string }>(
+    `select (case when s.frequency = 'weekly' and $2 = 'weekly' and s.weekdays is distinct from $3::smallint[]
+              then least($4::date, greatest(date_trunc('week', $4::date)::date,
+                                            timezone('America/Sao_Paulo', now())::date))
+              else $4::date end)::text as from
+       from public.daily_task_series s where s.id = $1`,
+    [seriesId, rule.frequency, weekdays, occurrenceDay]);
+  const from = start.rows[0]?.from ?? occurrenceDay;
   await db.query(
     `delete from public.daily_tasks
       where series_id = $1 and series_day >= $2::date and row_key = 'planejamento'`,

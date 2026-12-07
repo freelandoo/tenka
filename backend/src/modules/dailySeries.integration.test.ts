@@ -73,6 +73,20 @@ describe.skipIf(!enabled)('repetição dos post-its no Postgres', () => {
     expect(offsets.rows[0]!.reminder_personal_user_id).toBe(userId);
   });
 
+  it('trocar o dia da semana no meio da semana gera o novo dia daquela mesma semana', async () => {
+    // Quinta (07/01/2027) toda semana; a partir da quinta 14/01 vira segunda.
+    const id = await withActor(userId, (db) =>
+      createSeries(db, fields('Alinhamento'), { frequency: 'weekly', weekdays: [4], endsOn: null }, '2027-01-07'));
+    await generateOccurrences('2027-01-31');
+    const { rows } = await getPool().query<{ id: string }>(
+      "select id from public.daily_tasks where series_id = $1 and day = '2027-01-14'", [id]);
+    await withActor(userId, (db) =>
+      updateSeriesFrom(db, rows[0]!.id, fields('Alinhamento'), { frequency: 'weekly', weekdays: [1], endsOn: null }));
+    await generateOccurrences('2027-01-31');
+    // A segunda 11/01 (mesma semana da quinta editada) não fica de fora.
+    expect(await days(id)).toEqual(['2027-01-07', '2027-01-11', '2027-01-18', '2027-01-25']);
+  });
+
   it('"esta e as próximas" troca a regra e preserva o que já foi executado', async () => {
     const id = await withActor(userId, (db) =>
       createSeries(db, fields('Relatório'), { frequency: 'weekly', weekdays: [1], endsOn: null }, '2027-01-04'));
