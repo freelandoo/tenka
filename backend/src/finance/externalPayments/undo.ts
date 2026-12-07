@@ -1,4 +1,5 @@
 import { type Db, ReconcileError, type UndoRecord } from './model';
+import { undoLinkPaidOutside } from '../clientLinks/paidOutside';
 
 interface Allocation {
   id: string;
@@ -125,6 +126,7 @@ export async function undoReconciliation(db: Db, paymentId: string, userId: stri
     if (allocation.kind === 'existing' || allocation.kind === 'other' || allocation.kind === 'credit' || allocation.kind === 'ignored') continue;
     if (allocation.project_payment_id) await undoProjectPayment(db, allocation);
     else if (allocation.subscription_payment_id) await undoSubscriptionPayment(db, allocation);
+    if (allocation.undo?.clientLinkId) await undoLinkPaidOutside(db, allocation.undo.clientLinkId, userId);
   }
   await db.query(`update public.asaas_external_payments set resolution = 'pending', project_id = null,
       resolved_by = null, resolved_at = null, resolution_note = null, updated_at = now()

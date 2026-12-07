@@ -71,4 +71,6 @@ export interface UndoRecord {
   waivedCents?: number;
   serviceId?: string;
   subscriptionBefore?: { id: string; amountCents: number; serviceName: string; monthlyFeeCents: number };
+  /** Link do cliente que a conciliação quitou (Pix direto); desfazer o encerra. */
+  clientLinkId?: string;
 }

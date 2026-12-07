@@ -1,5 +1,5 @@
 import { splitStageForPartialPayment } from '../planAdjustments';
-import { IN_OPEN_CLIENT_LINK } from '../clientLinks/availability';
+import { PaidOutsideRefusal, releaseItemPaidOutside, settleLinkPaidOutside, type OutsideItem } from '../clientLinks/paidOutside';
 import { type Db, type LineOutcome, type ReconcileLine, ReconcileError } from './model';
 
 /** O que todo tratador de linha precisa saber sobre a conciliação em curso. */
@@ -22,26 +22,25 @@ async function ownProject(ctx: LineContext, projectId: string | null | undefined
   return projectId;
 }
 
-/** Cobrança num link do cliente aberto: o cliente pode pagar por lá; revogue o link antes. */
-async function refuseIfInClientLink(ctx: LineContext, column: 'project_payment_id' | 'subscription_payment_id', id: string) {
-  const { rows } = await ctx.db.query(`select 1 where ${IN_OPEN_CLIENT_LINK(column, '$1')}`, [id]);
-  if (rows[0]) throw new ReconcileError('cobranca-em-link-do-cliente');
-}
-
-/** Only an unchosen Tenka link can be retired when the money arrived elsewhere.
- * A chosen Pix/card link may still collect, so it must be resolved separately. */
-async function retireUnchosenMonthLinks(ctx: LineContext, id: string) {
-  const links = await ctx.db.query<{ id: string; method: string | null; item_count: number }>(
-    `select l.id, l.method, (select count(*)::int from public.finance_client_link_items all_items where all_items.link_id = l.id) as item_count from public.finance_client_link_items i
-      join public.finance_client_links l on l.id = i.link_id
-      where i.subscription_payment_id = $1 and l.status = 'open' for update of l`, [id]);
-  if (links.rows.some((link) => link.method !== null || Number(link.item_count) !== 1))
-    throw new ReconcileError('cobranca-em-link-do-cliente');
-  for (const link of links.rows) {
-    await ctx.db.query(`update public.finance_client_links
-      set status = 'revoked', revoked_at = now() where id = $1 and status = 'open' and method is null`, [link.id]);
+/**
+ * Cobrança num link do cliente aberto e paga por fora (Pix direto): o link
+ * libera a escolha (o Pix dele sai do Asaas) antes da baixa. Recusa se o link
+ * já tem pagamento — seria pagamento em dobro. Ver clientLinks/paidOutside.
+ */
+async function releaseFromClientLink(ctx: LineContext, column: OutsideItem, id: string): Promise<string | null> {
+  try {
+    return await releaseItemPaidOutside(ctx.db, column, id);
+  } catch (error) {
+    if (error instanceof PaidOutsideRefusal) throw new ReconcileError(error.message);
+    throw error;
   }
 }
+
+/** Depois da baixa: link com tudo pago fica pago; senão segue aberto com o que falta. */
+async function settleClientLink(ctx: LineContext, linkId: string | null, description: string) {
+  if (linkId) await settleLinkPaidOutside(ctx.db, linkId, { description, asaasPaymentId: ctx.paymentId, paidOn: ctx.paidOn });
+}
+
 /** A credit application is also a receipt, even though it is not an allocation. */
 async function refuseIfAlreadyProven(ctx: LineContext, column: 'project_payment_id' | 'subscription_payment_id', id: string) {
   const { rows } = await ctx.db.query(`select 1 where
@@ -105,9 +104,10 @@ const projectPayment: LineHandler = async (ctx, line) => {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     // Cobrança emitida no provedor recebe baixa no fluxo próprio, senão ele segue cobrando.
     if ((target.provider && !ownCharge) || target.mp_payment_id || (target.chosen && !ownCharge)) throw new ReconcileError('cobranca-emitida');
-    if (!ownCharge) await refuseIfInClientLink(ctx, 'project_payment_id', line.projectPaymentId!);
+    const linkId = await releaseFromClientLink(ctx, 'project_payment_id', line.projectPaymentId!);
     // Pago em parte: a diferença segue a escolha do operador (aberta, paga antes ou dispensada).
-    undo = { ...undo, ...await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId, remainder) };
+    undo = { ...undo, ...await splitStageForPartialPayment(ctx.db, line.projectPaymentId!, line.amountCents, ctx.userId, remainder),
+      ...(linkId ? { clientLinkId: linkId } : {}) };
     await ctx.db.query(`update public.project_payments set status = 'paid', paid_at = $2::date::timestamptz,
         payment_date = $2::date, billing_type = 'PIX', external_receipt_pending_at = null where id = $1`,
     [line.projectPaymentId, ctx.paidOn]);
@@ -115,6 +115,7 @@ const projectPayment: LineHandler = async (ctx, line) => {
     if (!ownCharge) await ctx.db.query(`update public.finance_project_payment_links set revoked_at = now()
         where project_payment_id = $1 and revoked_at is null`, [line.projectPaymentId]);
     if (!ownCharge) await logLocalReceipt(ctx, projectId, target.name, line.amountCents);
+    await settleClientLink(ctx, undo.clientLinkId ?? null, target.name);
   }
   return { projectId, projectPaymentId: line.projectPaymentId, undo };
 };
@@ -141,13 +142,15 @@ const subscriptionPayment: LineHandler = async (ctx, line) => {
     if (!['pending', 'overdue'].includes(target.status)) throw new ReconcileError('cobranca-nao-esta-em-aberto');
     if ((target.provider && !ownCharge) || target.mp_payment_id || (target.linked && !ownCharge))
       throw new ReconcileError('cobranca-emitida');
-    await retireUnchosenMonthLinks(ctx, line.subscriptionPaymentId!);
+    const linkId = await releaseFromClientLink(ctx, 'subscription_payment_id', line.subscriptionPaymentId!);
     await ctx.db.query(`update public.subscription_payments set status = case when $4::boolean then 'received' else 'legacy_paid' end,
         source = case when $4::boolean then 'asaas' when client_service_id is null then 'manual' else source end,
         paid_at = $2::date::timestamptz, received_at = $2::date::timestamptz, paid_by = $3,
         payment_date = $2::date, client_payment_date = $2::date, billing_type = 'PIX', updated_at = now()
       where id = $1`, [line.subscriptionPaymentId, ctx.paidOn, ctx.userId, ownCharge]);
-    return { projectId, subscriptionPaymentId: line.subscriptionPaymentId, undo: { prevStatus: target.status } };
+    await settleClientLink(ctx, linkId, 'Mensalidade/serviço');
+    return { projectId, subscriptionPaymentId: line.subscriptionPaymentId,
+      undo: { prevStatus: target.status, ...(linkId ? { clientLinkId: linkId } : {}) } };
   }
   return { projectId, subscriptionPaymentId: line.subscriptionPaymentId };
 };

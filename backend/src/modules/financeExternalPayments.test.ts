@@ -20,6 +20,11 @@ vi.mock('../db/pool', () => {
     withActor: async (_actor: unknown, fn: (client: typeof db) => Promise<unknown>) => fn(db) };
 });
 vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
+const mp = vi.hoisted(() => ({ listPayments: vi.fn(async () => [] as Array<{ status: string }>), expire: vi.fn(async () => undefined) }));
+vi.mock('../payments/mercadopago', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../payments/mercadopago')>(),
+  listPaymentsByExternalReference: mp.listPayments, expirePreference: mp.expire,
+}));
 vi.mock('../env', () => ({ hasAsaas: true }));
 vi.mock('../finance/asaas', () => ({
   AsaasError: class extends Error {},
@@ -60,7 +65,8 @@ afterAll(async () => { await app.close(); await state.db.close(); });
 beforeEach(async () => {
   state.deleteSubscription.mockClear(); state.deletePayment.mockClear(); state.getPayment.mockReset();
   state.getPayment.mockImplementation(async (id: string) => ({ id, status: 'PENDING' }));
-  await state.db.exec(`delete from finance_client_link_items; delete from finance_client_links; delete from external_credit_applications; delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
+  await state.db.exec(`delete from finance_client_link_events; delete from finance_client_link_items; delete from finance_client_links;
+    delete from client_billing_batch_items; delete from client_billing_batches; delete from external_credit_applications; delete from external_payment_allocations; delete from asaas_external_payments; delete from asaas_operations;
     delete from subscription_payments; delete from project_subscriptions; delete from project_payments; delete from projects; delete from clients;`);
   const client = await state.db.query<{ id: string }>(
     `insert into clients(name,email,cpf_cnpj) values ('Cliente','c@example.com','52998224725') returning id`);
@@ -342,24 +348,42 @@ describe('mensalidade em link e pagamento direto Asaas', () => {
       'select status, source, asaas_payment_id from subscription_payments where id = $1', [s.monthId]);
     expect(month.rows[0]).toMatchObject({ status: 'received', source: 'asaas', asaas_payment_id: 'pay_pix' });
     const link = await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId]);
-    expect(link.rows[0]!.status).toBe('revoked');
+    expect(link.rows[0]!.status).toBe('paid');
     expect(state.deletePayment).not.toHaveBeenCalled();
     expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).json().error)
       .toBe('mensalidade-ja-movimentada');
   });
 
-  it('pagamento diferente retira somente link Tenka sem metodo, e pode desfazer baixa local', async () => {
+  it('pagamento diferente quita o link Tenka sem metodo, e desfazer reabre a baixa e encerra o link', async () => {
     const s = await setup(null);
     expect((await reconcileMonth(s.projectId, s.monthId)).statusCode).toBe(200);
-    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('revoked');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('paid');
     expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
     expect((await state.db.query<{ status: string }>('select status from subscription_payments where id = $1', [s.monthId])).rows[0]!.status).toBe('pending');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('revoked');
     expect(state.deletePayment).not.toHaveBeenCalled();
   });
 
-  it.each(['pix', 'card'] as const)('nao baixa nem revoga link Tenka cujo metodo %s ja foi escolhido', async (method) => {
-    const s = await setup(null, method);
+  it('Pix escolhido mas ainda sem cobranca gerada: recusa e nao mexe no link', async () => {
+    const s = await setup(null, 'pix');
     expect((await reconcileMonth(s.projectId, s.monthId)).json().error).toBe('cobranca-em-link-do-cliente');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('open');
+  });
+
+  it('cartao escolhido sem pagamento: expira o checkout, quita a mensalidade e o link', async () => {
+    mp.listPayments.mockClear(); mp.expire.mockClear();
+    const s = await setup(null, 'card');
+    await state.db.query(`update finance_client_links set checkout_state = 'ready', mp_preference_id = 'pref_1' where id = $1`, [s.linkId]);
+    expect((await reconcileMonth(s.projectId, s.monthId)).statusCode).toBe(200);
+    expect(mp.expire).toHaveBeenCalledWith('pref_1');
+    expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('paid');
+  });
+
+  it('cartao com pagamento em analise no Mercado Pago: recusa, seria pagamento em dobro', async () => {
+    mp.listPayments.mockResolvedValueOnce([{ status: 'in_process' }]);
+    const s = await setup(null, 'card');
+    await state.db.query(`update finance_client_links set checkout_state = 'ready' where id = $1`, [s.linkId]);
+    expect((await reconcileMonth(s.projectId, s.monthId)).json().error).toBe('link-ja-pago');
     expect((await state.db.query<{ status: string }>('select status from finance_client_links where id = $1', [s.linkId])).rows[0]!.status).toBe('open');
   });
 
@@ -655,5 +679,86 @@ describe('crédito do excedente externo', () => {
     expect(duplicate.json().error).toBe('cobranca-ja-comprovada');
     const application = (await app.inject({ url: '/finance/credits' })).json().applications[0];
     expect((await app.inject({ method: 'POST', url: `/finance/credits/applications/${application.id}/undo` })).statusCode).toBe(200);
+  });
+});
+
+describe('Pix direto que paga cobrança de um link aberto', () => {
+  // Caso real: hospedagem de R$ 59,90 no link do mês, Pix do link já gerado no
+  // Asaas, e o cliente manda o Pix direto para a chave.
+  async function linkWithPix(items: number[] = [5990]) {
+    const project = await state.db.query<{ id: string }>(
+      `insert into projects(name, due_date, client_id, value_cents) values ('Site','2099-01-01',$1,100000) returning id`, [clientId]);
+    const projectId = project.rows[0]!.id;
+    const payments: string[] = [];
+    for (const [index, amount] of items.entries()) {
+      const sp = await state.db.query<{ id: string }>(
+        `insert into subscription_payments (project_id, competence, amount_cents, due_date, status, source)
+         values ($1, $2::date, $3, '2026-12-10', 'pending', 'manual') returning id`,
+        [projectId, `2026-${String(12 - index).padStart(2, '0')}-01`, amount]);
+      payments.push(sp.rows[0]!.id);
+    }
+    const total = items.reduce((a, b) => a + b, 0);
+    const batch = await state.db.query<{ id: string }>(
+      `insert into client_billing_batches (client_id, anchor_project_id, due_date, amount_cents, billing_type, status,
+         asaas_payment_id, external_reference, payment_url)
+       values ($1, $2, '2026-12-10', $3, 'PIX', 'synced', 'pay_link', 'finance-client-link-batch:t', 'https://asaas.test/link')
+       returning id`, [clientId, projectId, total]);
+    const link = await state.db.query<{ id: string }>(
+      `insert into finance_client_links (client_id, status, method, checkout_state, billing_batch_id, total_cents)
+       values ($1, 'open', 'pix', 'ready', $2, $3) returning id`, [clientId, batch.rows[0]!.id, total]);
+    for (const [index, id] of payments.entries()) {
+      await state.db.query(`insert into finance_client_link_items (link_id, project_id, subscription_payment_id, description, amount_cents)
+        values ($1, $2, $3, 'Hospedagem', $4)`, [link.rows[0]!.id, projectId, id, items[index]]);
+      await state.db.query(`insert into client_billing_batch_items (batch_id, project_id, kind, subscription_payment_id, amount_cents)
+        values ($1, $2, 'subscription', $3, $4)`, [batch.rows[0]!.id, projectId, id, items[index]]);
+    }
+    return { projectId, payments, linkId: link.rows[0]!.id, batchId: batch.rows[0]!.id };
+  }
+  const reconcile = (lines: unknown[]) => app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/reconcile',
+    payload: { clientId, lines } });
+  const linkState = async (id: string) => (await state.db.query<{ status: string; method: string | null }>(
+    'select status, method from finance_client_links where id = $1', [id])).rows[0];
+  const events = async (id: string) => (await state.db.query<{ kind: string }>(
+    'select kind from finance_client_link_events where link_id = $1 order by created_at, kind', [id])).rows.map((r) => r.kind);
+
+  it('quita a cobrança, apaga o Pix pendente do link no Asaas e dá o link como pago', async () => {
+    const s = await linkWithPix();
+    await recordExternalAsaasPayment({ event_at: '2026-12-02T10:00:00Z' }, pix({ value: 59.9, paymentDate: '2026-12-02' }), 'RECEIVED');
+    const done = await reconcile([{ kind: 'settled', subscriptionPaymentId: s.payments[0], amountCents: 5990 }]);
+    expect(done.statusCode, done.body).toBe(200);
+    expect(state.deletePayment).toHaveBeenCalledWith('pay_link');
+    const sp = await state.db.query<{ status: string; payment_date: string }>(
+      'select status, payment_date::text from subscription_payments where id = $1', [s.payments[0]]);
+    expect(sp.rows[0]).toEqual({ status: 'legacy_paid', payment_date: '2026-12-02' });
+    expect(await linkState(s.linkId)).toEqual({ status: 'paid', method: null });
+    expect(await events(s.linkId)).toEqual(expect.arrayContaining(['method_reset', 'item_paid_outside', 'paid']));
+    const batch = await state.db.query<{ status: string }>('select status from client_billing_batches where id = $1', [s.batchId]);
+    expect(batch.rows[0]!.status).toBe('cancelled');
+
+    // Desfazer: a cobrança volta a abrir e o link fica encerrado (sai outro pela Cobranças).
+    expect((await app.inject({ method: 'POST', url: '/finance/external-payments/pay_pix/undo' })).statusCode).toBe(200);
+    const back = await state.db.query<{ status: string }>('select status from subscription_payments where id = $1', [s.payments[0]]);
+    expect(back.rows[0]!.status).toBe('pending');
+    expect((await linkState(s.linkId))!.status).toBe('revoked');
+  });
+
+  it('Pix do link já pago no Asaas: recusa, seria pagamento em dobro', async () => {
+    const s = await linkWithPix();
+    state.getPayment.mockResolvedValueOnce({ id: 'pay_link', status: 'RECEIVED' });
+    await recordExternalAsaasPayment({ event_at: '2026-12-02T10:00:00Z' }, pix({ value: 59.9, paymentDate: '2026-12-02' }), 'RECEIVED');
+    const refused = await reconcile([{ kind: 'settled', subscriptionPaymentId: s.payments[0], amountCents: 5990 }]);
+    expect(refused.json().error).toBe('link-ja-pago');
+    expect(state.deletePayment).not.toHaveBeenCalled();
+    expect((await linkState(s.linkId))!.status).toBe('open');
+  });
+
+  it('paga só parte do link: o Pix do link sai e o link fica aberto com o que falta', async () => {
+    const s = await linkWithPix([5990, 5990]);
+    await recordExternalAsaasPayment({ event_at: '2026-12-02T10:00:00Z' }, pix({ value: 59.9, paymentDate: '2026-12-02' }), 'RECEIVED');
+    const done = await reconcile([{ kind: 'settled', subscriptionPaymentId: s.payments[0], amountCents: 5990 }]);
+    expect(done.statusCode, done.body).toBe(200);
+    expect(state.deletePayment).toHaveBeenCalledWith('pay_link');
+    // Aberto e sem forma escolhida: o cliente escolhe de novo, já só com o que falta.
+    expect(await linkState(s.linkId)).toEqual({ status: 'open', method: null });
   });
 });
