@@ -66,8 +66,41 @@ describe('mensagem "Projetos e diárias"', () => {
       '',
       '*Sem responsável* — 1 hoje',
       '▫️ e',
+      '',
+      '💬 *Sem responsável* — 1 cliente para avisar (ver Acompanhamento)',
     ].join('\n'));
     expect(sectionsFitCadence('weekly', ['agenda_list'])).toBe(false);
+  });
+
+  it('o responsável principal recebe "avisar o status do projeto" no próprio bloco', async () => {
+    const ana = (await db.query<{ id: string }>("select id from profiles where name = 'Ana'")).rows[0]!.id;
+    await db.query('update projects set lead_user_id = $1', [ana]);
+    const { text } = await buildReminderReport(pool(), 'daily', DATE, 'America/Sao_Paulo',
+      ['agenda_list'], new Date('2026-12-02T11:00:00Z'));
+    expect(text).toContain('*Ana* — 1 atrasada · 1 hoje · 1 cliente para avisar o status do projeto');
+    expect(text).toContain('💬 Cliente — sem conversa vinculada: falar com o cliente e vincular o grupo');
+    expect(text).not.toContain('💬 *Sem responsável*');
+    await db.query('update projects set lead_user_id = null');
+  });
+});
+
+describe('responsável principal acompanha os atribuídos (gatilho)', () => {
+  it('quem entra num projeto sem principal vira principal; se o principal sai, o próximo assume', async () => {
+    const ana = (await db.query<{ id: string }>("select id from profiles where name = 'Ana'")).rows[0]!.id;
+    const other = await db.query<{ id: string }>(`insert into users (email, password_hash) values ('bia@t.test', null) returning id`);
+    const bia = other.rows[0]!.id;
+    const project = await db.query<{ id: string }>(
+      `insert into projects (name, due_date, status, value_cents) values ('Lead', '2099-01-01', 'inicio', 1) returning id`);
+    const id = project.rows[0]!.id;
+    const lead = async () => (await db.query<{ lead_user_id: string | null }>('select lead_user_id from projects where id = $1', [id])).rows[0]!.lead_user_id;
+    await db.query(`insert into project_assignees (project_id, user_id, assigned_at) values ($1, $2, '2026-12-01')`, [id, ana]);
+    await db.query(`insert into project_assignees (project_id, user_id, assigned_at) values ($1, $2, '2026-12-02')`, [id, bia]);
+    expect(await lead()).toBe(ana);
+    await db.query('delete from project_assignees where project_id = $1 and user_id = $2', [id, ana]);
+    expect(await lead()).toBe(bia);
+    await db.query('delete from project_assignees where project_id = $1', [id]);
+    expect(await lead()).toBeNull();
+    await db.query('delete from projects where id = $1', [id]);
   });
 });
 

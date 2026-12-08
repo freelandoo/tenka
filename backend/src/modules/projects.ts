@@ -595,6 +595,10 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
           [i.name, i.description, i.valueCents, i.dueDate, i.colorKey, i.assigneeIds],
         );
         const newId = (rows[0] as { id: string }).id;
+        // "Responsável principal" do formulário vem primeiro na lista.
+        if (i.assigneeIds[0]) {
+          await client.query('update public.projects set lead_user_id = $2 where id = $1', [newId, i.assigneeIds[0]]);
+        }
         await client.query(
           `update public.projects
               set monthly_fee_cents = $2, subscription_active = $3,
@@ -1291,6 +1295,20 @@ export async function projectRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       return sendDbError(err, reply);
     }
+  });
+
+  /** Responsável principal: quem recebe o "avisar o status do projeto". */
+  app.put('/projects/:id/lead', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = z.object({ userId: z.string().uuid().nullable() }).safeParse(req.body);
+    if (!z.string().uuid().safeParse(id).success || !body.success) return reply.code(400).send({ error: 'invalid-body' });
+    const updated = await withActor(req.userId!, (client) => client.query(
+      `update public.projects set lead_user_id = $2
+        where id = $1 and ($2::uuid is null or exists (
+          select 1 from public.project_assignees pa where pa.project_id = $1 and pa.user_id = $2))
+        returning id`, [id, body.data.userId]));
+    if (!updated.rows[0]) return reply.code(409).send({ error: 'principal-precisa-estar-atribuido' });
+    return reply.send({ ok: true });
   });
 
   app.delete(

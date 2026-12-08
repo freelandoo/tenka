@@ -8,9 +8,9 @@ import { renderReminderPreview } from '../reminders/preview';
 import { renderPersonalDigest } from '../personalReports/digest';
 
 describe('faixas', () => {
-  it('entregue: fronteiras 6/7, 13/14, 20/21, 27/28', () => {
+  it('entregue a cada 2 semanas: fronteiras 12/13, 13/14, 20/21, 27/28, 34/35', () => {
     const at = (days: number) => bandFor('entregue', days, false);
-    expect([5, 6, 7, 13, 14, 20, 21, 27, 28].map(at)).toEqual([
+    expect([12, 13, 14, 20, 21, 27, 28, 34, 35].map(at)).toEqual([
       'em_dia', 'chegando', 'contatar', 'contatar', 'urgente', 'urgente', 'agora', 'agora', 'critico',
     ]);
   });
@@ -20,7 +20,7 @@ describe('faixas', () => {
       .toEqual(['em_dia', 'contatar', 'urgente', 'critico', 'critico']);
     expect(bandFor('producao', 0, true)).toBe('contatar');
     expect(bandFor('entregue', 0, true)).toBe('contatar');
-    expect(bandFor('entregue', 14, true)).toBe('agora');
+    expect(bandFor('entregue', 14, true)).toBe('urgente');
   });
 
   it('fim de semana não conta', () => {
@@ -31,12 +31,12 @@ describe('faixas', () => {
 });
 
 const SCHEMA = `
-create table public.profiles (id uuid primary key);
+create table public.profiles (id uuid primary key, name text not null default '');
 create table public.clients (id uuid primary key, name text not null, phone text not null default '', archived_at timestamptz);
 create table public.projects (
   id uuid primary key, name text not null, status text not null, client_id uuid,
   client_name text not null default '', client_phone text not null default '',
-  archived_at timestamptz, created_at timestamptz not null default '2026-11-01');
+  archived_at timestamptz, created_at timestamptz not null default '2026-11-01', lead_user_id uuid);
 create table public.project_assignees (project_id uuid, user_id uuid);
 create table public.project_activity (
   id uuid primary key default gen_random_uuid(), project_id uuid not null, actor_id uuid,
@@ -123,16 +123,18 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
     expect(items.map((i) => [i.projectName, i.band, i.elapsed, i.clientWaiting, i.paused])).toEqual([
       ['Site B', 'critico', 2, true, false],
       ['Site F', 'contatar', 1, false, false],
-      ['Site A', 'contatar', 11, false, false],
       ['Site C', 'sem_conversa', 22, false, false],
       ['App G', 'em_dia', 0, false, false],
+      // Entregue há 11 dias: em dia no ciclo de 2 semanas (era "contatar" no semanal).
+      ['Site A', 'em_dia', 11, false, false],
       ['Loja A', 'em_dia', 0, false, false],
       ['Site D', 'sem_conversa', 31, false, true],
     ]);
-    expect(items.filter(needsAction)).toHaveLength(4);
-    expect(summarize(items)).toEqual({ production: 2, delivered: 1, deliveredLate: 0, unlinked: 1 });
-    expect(items[2]!.conversationId).toBe(id(11));
-    expect(items[4]!.conversationId).toBe(id(15));
+    expect(items.filter(needsAction)).toHaveLength(3);
+    expect(summarize(items)).toEqual({ production: 2, delivered: 0, deliveredLate: 0, unlinked: 1 });
+    const byName = (name: string) => items.find((i) => i.projectName === name)!;
+    expect(byName('Site A').conversationId).toBe(id(11));
+    expect(byName('App G').conversationId).toBe(id(15));
 
     await db.query(`insert into public.project_assignees values ($1, $2)`, [id(3), id(99)]);
     const mine = await fetchFollowupRows(db as unknown as Pool, id(99));
@@ -166,7 +168,7 @@ describe('relatórios', () => {
     expect(followupLines({ production: 0, delivered: 0, deliveredLate: 0, unlinked: 0 })).toEqual([]);
     expect(followupLines({ production: 1, delivered: 2, deliveredLate: 1, unlinked: 0 })).toEqual([
       '1 site em produção sem mensagem nossa há 1+ dia útil',
-      '2 clientes entregues para contatar (1 há 14+ dias)',
+      '2 clientes entregues para contatar (1 há 3+ semanas)',
     ]);
     expect(followupLink('https://tenka.com.br/')).toBe('https://tenka.com.br/painel/atendimento?aba=acompanhamento');
     expect(followupLink('')).toBeNull();

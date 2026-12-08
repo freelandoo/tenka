@@ -31,7 +31,8 @@ export function bandFor(phase: Phase, elapsed: number, clientWaiting: boolean): 
   const scale = phase === 'producao' ? PRODUCAO : ENTREGUE;
   let index = phase === 'producao'
     ? Math.min(elapsed, 3)
-    : elapsed >= 28 ? 5 : elapsed >= 21 ? 4 : elapsed >= 14 ? 3 : elapsed >= 7 ? 2 : elapsed >= 6 ? 1 : 0;
+    // Entregue: a cada 2 semanas (13 = amanhã; 14–20 contatar; 21–27 urgente; 28–34 agora; 35+ crítico).
+    : elapsed >= 35 ? 5 : elapsed >= 28 ? 4 : elapsed >= 21 ? 3 : elapsed >= 14 ? 2 : elapsed >= 13 ? 1 : 0;
   // Cliente esperando resposta: no mínimo "contatar", e sobe uma faixa se já estava nela.
   if (clientWaiting) index = Math.max(index + 1, scale.indexOf('contatar'));
   return scale[Math.min(index, scale.length - 1)]!;
@@ -53,6 +54,9 @@ export interface FollowupRow {
   last_direction: 'in' | 'out' | null;
   conversation_id: string | null;
   conversation_count: number;
+  /** Responsável principal do projeto (recebe o "avisar o status"). */
+  lead_id: string | null;
+  lead_name: string | null;
 }
 
 export interface FollowupItem {
@@ -69,6 +73,8 @@ export interface FollowupItem {
   clientWaiting: boolean;
   conversationId: string | null;
   paused: boolean;
+  leadId: string | null;
+  leadName: string | null;
 }
 
 function latest(...values: (Date | string | null)[]): string | null {
@@ -95,7 +101,22 @@ export function classify(row: FollowupRow, now: Date): FollowupItem {
     projectId: row.project_id, projectName: row.project_name, clientId: row.client_id, clientName: row.client_name,
     phase, band, elapsed, lastContactAt, clientWaiting,
     conversationId: row.conversation_id, paused: row.paused,
+    leadId: row.lead_id, leadName: row.lead_name,
   };
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A tarefa do responsável, em português: o que fazer com este cliente. Usada
+ * no relatório "Projetos e diárias", no resumo pessoal e na tela.
+ */
+export function statusTask(item: FollowupItem): string {
+  const waiting = item.clientWaiting ? 'cliente aguardando resposta · ' : '';
+  if (item.band === 'sem_conversa') return `${waiting}sem conversa vinculada: falar com o cliente e vincular o grupo`;
+  if (item.phase === 'entregue') return `${waiting}perguntar como está o site (${plural(item.elapsed, 'dia', 'dias')} sem mensagem)`;
+  return waiting + (item.elapsed === 0 ? 'avisar o status do projeto hoje'
+    : `avisar o status do projeto (${plural(item.elapsed, 'dia útil', 'dias úteis')} sem mensagem)`);
 }
 
 /** Um item por cliente (o mais urgente), mais urgente primeiro, produção antes de entregue. */
@@ -167,6 +188,8 @@ export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string 
             coalesce(v.client_id::text, nullif(v.project_key, ''), v.id::text) as client_key,
             coalesce(v.registered_name, nullif(v.client_name, ''), v.name) as client_name,
             v.status, v.followup_paused as paused, v.created_at,
+            v.lead_user_id::text as lead_id,
+            (select pr.name from public.profiles pr where pr.id = v.lead_user_id) as lead_name,
             (select max(a.created_at) from public.project_activity a
               where a.project_id = v.id and a.action = 'projeto_finalizado') as finished_at,
             (select max(a.created_at) from public.project_activity a join family f on f.sibling_id = a.project_id
@@ -189,7 +212,7 @@ export async function fetchFollowupRows(db: Pick<Pool, 'query'>, userId: string 
 export interface FollowupSummary {
   production: number;
   delivered: number;
-  /** Entregues com 14+ dias sem contato (urgente, agora ou crítico). */
+  /** Entregues com 3+ semanas sem contato (urgente, agora ou crítico). */
   deliveredLate: number;
   unlinked: number;
 }
@@ -212,14 +235,13 @@ export async function followupSummary(db: Pick<Pool, 'query'>, userId: string | 
 
 /** Linhas curtas para WhatsApp; vazio quando ninguém espera contato. */
 export function followupLines(summary: FollowupSummary): string[] {
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const lines: string[] = [];
   if (summary.production) {
     lines.push(`${plural(summary.production, 'site em produção', 'sites em produção')} sem mensagem nossa há 1+ dia útil`);
   }
   if (summary.delivered) {
     lines.push(`${plural(summary.delivered, 'cliente entregue', 'clientes entregues')} para contatar`
-      + (summary.deliveredLate ? ` (${summary.deliveredLate} há 14+ dias)` : ''));
+      + (summary.deliveredLate ? ` (${summary.deliveredLate} há 3+ semanas)` : ''));
   }
   if (summary.unlinked) {
     lines.push(`${plural(summary.unlinked, 'projeto', 'projetos')} sem conversa vinculada`);

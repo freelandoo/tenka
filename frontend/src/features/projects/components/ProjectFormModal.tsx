@@ -84,8 +84,9 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
           dueDay: project.due_day?.toString() ?? '',
           dueDate: project.due_date,
           colorKey: project.color_key,
-          mainAssignee: project.assignees[0]?.user_id ?? '',
-          otherAssignees: project.assignees.slice(1).map((a) => a.user_id),
+          mainAssignee: project.lead_user_id ?? project.assignees[0]?.user_id ?? '',
+          otherAssignees: project.assignees.map((a) => a.user_id)
+            .filter((id) => id !== (project.lead_user_id ?? project.assignees[0]?.user_id)),
         }
       : {
           name: '',
@@ -297,6 +298,9 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
         for (const id of current) {
           if (!next.has(id)) await service.removeAssignee(project.id, id);
         }
+        // Principal é gravado à parte: trocar entre dois atribuídos não mexe na lista.
+        const lead = values.mainAssignee || null;
+        if (lead !== (project.lead_user_id ?? null)) await service.setProjectLead(project.id, lead);
         toast('success', 'Projeto atualizado.');
       }
       onSaved(createdId);

@@ -23,6 +23,7 @@ vi.mock('../services/projectsService', () => ({
   updateProject: vi.fn(),
   addAssignee: vi.fn(),
   removeAssignee: vi.fn(),
+  setProjectLead: vi.fn(),
 }));
 vi.mock('../../finance/financeService', () => ({
   fetchProjectFinance: vi.fn(),

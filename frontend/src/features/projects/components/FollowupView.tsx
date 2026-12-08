@@ -19,6 +19,8 @@ export interface FollowupItem {
   clientWaiting: boolean;
   conversationId: string | null;
   paused: boolean;
+  /** Responsável principal: quem precisa avisar o status do projeto. */
+  leadName: string | null;
 }
 
 const BAND_LABEL: Record<FollowupBand, string> = {
@@ -111,6 +113,7 @@ export function FollowupView({ onOpenProject, onOpenConversation }: FollowupView
             : elapsedLabel(item)}
         </span>
         {item.clientWaiting && <span className="followup__waiting">Cliente aguardando resposta</span>}
+        <span className="followup__when">{item.leadName ? `Avisa o status: ${item.leadName}` : 'Sem responsável principal'}</span>
       </div>
       <span className="followup__actions">
         {item.band === 'sem_conversa' && (

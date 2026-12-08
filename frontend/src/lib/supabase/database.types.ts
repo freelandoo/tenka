@@ -89,6 +89,8 @@ export interface ProjectRow {
   archive_subscription_action?: 'keep' | 'pause' | 'cancel' | null;
   financial_cleanup_status?: 'none' | 'pending' | 'attention' | 'complete';
   financial_cleanup_error?: string | null;
+  /** Responsável principal (recebe o "avisar o status" do Acompanhamento). */
+  lead_user_id?: string | null;
 }
 
 /** Linhas da grade de diárias: o dia é planejado em cima e executado embaixo. */

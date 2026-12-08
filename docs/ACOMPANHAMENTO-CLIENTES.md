@@ -14,7 +14,7 @@ Dois ritmos, definidos pelo status do projeto:
 | Fase do projeto | Status no Kanban | Ritmo esperado | Por quê |
 | --- | --- | --- | --- |
 | Em produção | `inicio`, `em_andamento` | contato **diário** | Site em construção: resposta tem que ser rápida. |
-| Entregue | `finalizado` | contato **semanal** | Pós-entrega: presença, "como está o site?", abrir porta para novos serviços. |
+| Entregue | `finalizado` | contato **a cada 2 semanas** | Pós-entrega: presença, "como está o site?", abrir porta para novos serviços. Semanal era próximo demais (mudado em 08/12/2026). |
 
 ## O relógio: "último contato nosso"
 
@@ -55,12 +55,12 @@ conversa é do cliente (`direction = 'in'`) e ainda não respondemos.
 
 | Dias sem contato nosso | Faixa | Leitura |
 | --- | --- | --- |
-| 0–5 | em dia | nada a fazer |
-| 6 | chegando | "amanhã é dia de falar com este cliente" |
-| 7–13 | contatar | hora de mandar mensagem |
-| 14–20 | urgente | já passou da semana |
-| 21–27 | contatar agora | |
-| 28+ | crítico | muito tempo sem mensagem |
+| 0–12 | em dia | nada a fazer |
+| 13 | chegando | "amanhã é dia de falar com este cliente" |
+| 14–20 | contatar | hora de mandar mensagem |
+| 21–27 | urgente | já passou do ciclo |
+| 28–34 | contatar agora | |
+| 35+ | crítico | muito tempo sem mensagem |
 
 O relógio começa, no mínimo, na data em que o projeto foi finalizado (última
 `project_activity` com `action = 'projeto_finalizado'`), para um projeto recém
@@ -201,3 +201,22 @@ Ordem do processo:
 Rotas: `GET/POST /clients/:id/representatives`,
 `DELETE /clients/:id/representatives/:id`, `PUT /whatsapp/conversations/:id/project`
 (`backend/src/modules/conversationLinks.ts`).
+
+
+## Responsável principal (08/12/2026)
+
+- Cada projeto tem `projects.lead_user_id`, o "Responsável principal" do
+  formulário (antes era só o primeiro da lista de atribuídos e não dava para
+  trocar). Migração 0091 preencheu os projetos com o primeiro atribuído e um
+  gatilho mantém o campo: quem entra num projeto sem principal vira principal;
+  se o principal sai, o próximo atribuído assume.
+- O Acompanhamento vira tarefa dele: na mensagem "Projetos e diárias", o bloco
+  da pessoa mostra "N clientes para avisar o status do projeto" e uma linha por
+  cliente (`statusTask`): em andamento "avisar o status do projeto (N dias
+  úteis sem mensagem)"; entregue "perguntar como está o site (N dias sem
+  mensagem)". O resumo pessoal no WhatsApp traz a mesma lista, com nomes.
+- Some sozinho quando alguém da equipe manda mensagem ao cliente (grupo ou
+  privado); não há post-it nem marcação manual.
+- Sem responsável: fica na aba Acompanhamento, com o mesmo ritmo, e vira uma
+  linha "Sem responsável — N clientes para avisar" no fim da mensagem.
+- Projeto ou cliente arquivado continua fora.

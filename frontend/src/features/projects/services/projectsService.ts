@@ -188,6 +188,11 @@ export async function addAssignee(
   });
 }
 
+/** Responsável principal (precisa estar atribuído ao projeto). */
+export async function setProjectLead(projectId: string, userId: string | null): Promise<void> {
+  await apiRequest(`/projects/${projectId}/lead`, { method: 'PUT', body: { userId } });
+}
+
 export async function removeAssignee(projectId: string, userId: string): Promise<void> {
   await apiRequest(`/projects/${projectId}/assignees/${userId}`, { method: 'DELETE' });
 }

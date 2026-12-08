@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { env } from '../env';
-import { followupLines, followupLink, followupSummary, type FollowupSummary } from '../followup/followup';
+import { buildList, fetchFollowupRows, followupLines, followupLink, followupSummary, needsAction, statusTask,
+  type FollowupSummary } from '../followup/followup';
 
 interface Task { title: string; day: string; row_key: string; project_name: string | null }
 interface Project { name: string; due_date: string }
@@ -16,6 +17,8 @@ export interface PersonalDigest {
   followup?: FollowupSummary;
   /** A lista fica no Atendimento, que é só de admin: o link só vai para admin. */
   isAdmin?: boolean;
+  /** Clientes em que a pessoa é a responsável principal e precisa avisar o status. */
+  statusTasks?: Array<{ client: string; task: string }>;
 }
 
 /** Só lê trabalho atribuído ao destinatário. Nenhuma consulta financeira entra aqui. */
@@ -24,6 +27,10 @@ export async function collectPersonalDigest(db: Pick<Pool, 'query'>, userId: str
      from public.daily_tasks t left join public.projects p on p.id = t.project_id
     where t.assignee_id = $1 and `;
   const followup = followupSummary(db, userId, now).catch(() => undefined);
+  const statusTasks = fetchFollowupRows(db, null)
+    .then((rows) => buildList(rows, now).filter((item) => needsAction(item) && item.leadId === userId)
+      .map((item) => ({ client: item.clientName, task: statusTask(item) })))
+    .catch(() => undefined);
   const role = db.query<{ role: string }>('select role from public.profiles where id = $1', [userId])
     .then((r) => r.rows[0]?.role === 'admin').catch(() => false);
   const [today, overdue, projects, assignments] = await Promise.all([
@@ -48,7 +55,7 @@ export async function collectPersonalDigest(db: Pick<Pool, 'query'>, userId: str
         order by pa.assigned_at desc, p.id limit 6`, [userId, date, now]),
   ]);
   return { date, name, tasks: [...today.rows, ...overdue.rows],
-    projects: projects.rows, assignments: assignments.rows, followup: await followup,
+    projects: projects.rows, assignments: assignments.rows, followup: await followup, statusTasks: await statusTasks,
     isAdmin: await role };
 }
 
@@ -76,7 +83,11 @@ export function renderPersonalDigest(digest: PersonalDigest): string {
   if (overdue.length) sections.push(`*Planejamento atrasado*\n${list(overdue, taskLine)}`);
   if (digest.projects.length) sections.push(`*Prazos dos seus projetos*\n${list(digest.projects, (project) => `${clean(project.name)} · ${dateLabel(project.due_date)}${project.due_date < digest.date ? ' (atrasado)' : ''}`)}`);
   if (digest.assignments.length) sections.push(`*Novas atribuições*\n${list(digest.assignments, (project) => clean(project.name))}`);
-  const followup = digest.followup ? followupLines(digest.followup) : [];
+  // Responsável principal: a lista com nome (resumo pessoal é privado).
+  if (digest.statusTasks?.length) {
+    sections.push(`*Avisar o status do projeto*\n${list(digest.statusTasks, (t) => `${clean(t.client)} — ${t.task}`)}`);
+  }
+  const followup = digest.statusTasks ? [] : digest.followup ? followupLines(digest.followup) : [];
   if (followup.length) {
     const link = digest.isAdmin ? followupLink(env.panelUrl) : null;
     const lines = followup.map((line) => `• ${line}`).join('\n');
