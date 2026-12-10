@@ -1,6 +1,7 @@
 import { getPool } from '../db/pool';
 import { generateOccurrences } from '../modules/dailySeries';
 import { localDate } from '../reminders/preview';
+import { messageText } from '../whatsapp/messageFormat';
 import { listGroups } from '../whatsapp/evolution';
 import {
   requireConnectedInstance,
@@ -49,12 +50,11 @@ export function formatOffset(minutes: number): string {
 export function renderReminder(
   due: Pick<Due, 'title' | 'start_time' | 'offset_minutes' | 'project_name'> & { user_name?: string | null },
 ): string {
-  const lines = [
-    `⏰ Em ${formatOffset(due.offset_minutes)} (${due.start_time.slice(0, 5)}): ${due.title}`,
-  ];
-  if (due.user_name) lines.push(`Responsável: ${due.user_name}`);
-  if (due.project_name) lines.push(`Projeto: ${due.project_name}`);
-  return lines.join('\n');
+  const timing = `⏰ *${due.start_time.slice(0, 5)}* · em ${formatOffset(due.offset_minutes)}`;
+  const details = [];
+  if (due.user_name) details.push(`Responsável: ${messageText(due.user_name)}`);
+  if (due.project_name) details.push(`Projeto: ${messageText(due.project_name)}`);
+  return [`*${messageText(due.title)}*\n${timing}`, ...(details.length ? [details.join('\n')] : [])].join('\n\n');
 }
 
 async function findDue(): Promise<Due[]> {

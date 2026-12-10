@@ -118,7 +118,7 @@ describe('prévia diária', () => {
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
       expect(Object.fromEntries(snapshot.indicators.map((item) => [item.key, item.value])))
         .toEqual({ outgoing_calls_today: 2, messages_sent_today: 4 });
-      expect(renderReminderPreview(snapshot)).toBe('*Tenka · 30/11*\n📞 Ligações registradas: 2\n💬 Mensagens enviadas: 4');
+      expect(renderReminderPreview(snapshot)).toBe('*Tenka · Resumo diário · 30/11*\n\n📞 *Ligações registradas* — 2\n💬 Mensagens enviadas: 4');
       await db.exec("insert into personal_report_settings values ('5511999990003', now())");
       const withoutTeamNumber = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
@@ -126,11 +126,11 @@ describe('prévia diária', () => {
       await db.exec('delete from wa_sales_calls');
       const noEvidence = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
-      expect(renderReminderPreview(noEvidence)).toContain('📞 Ligações: dado indisponível');
+      expect(renderReminderPreview(noEvidence)).toContain('📞 *Ligações* — dado indisponível');
       await db.exec("insert into wa_sales_calls values (1,'older','5511999990001','2026-11-29 13:00+00')");
       const zeroToday = await collectReminderSnapshot(db as unknown as Pick<Pool, 'query'>,
         '2026-11-30', 'America/Sao_Paulo', ['sales'], new Date('2026-11-30T20:00:00Z'));
-      expect(renderReminderPreview(zeroToday)).toContain('📞 Ligações registradas: 0');
+      expect(renderReminderPreview(zeroToday)).toContain('📞 *Ligações registradas* — 0');
     } finally {
       await db.close();
     }

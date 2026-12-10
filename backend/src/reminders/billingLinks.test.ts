@@ -18,23 +18,22 @@ describe('resumo diário curto', () => {
         indicator('due_today_cents', 0, 'cents'), indicator('overdue_cents', 184940, 'cents'),
         indicator('recurring_mrr_cents', 155637, 'cents'), indicator('recurring_clients', 10),
       ],
-      details: { agenda: ['👥 Alex: 3 atrasadas · João: 3 hoje'] },
+      details: { agenda: ['• Alex — 3 atrasadas', '• João — 3 hoje'] },
     } as never);
     expect(text).toBe([
-      '*Tenka · 02/12*',
-      '📨 Cobrar hoje: 2 clientes (1 com +30 dias de atraso)',
-      '📁 Projetos: 4 em andamento · 4 com prazo vencido',
-      '🗓️ Tarefas: 3 para hoje · 3 atrasadas',
-      '👥 Alex: 3 atrasadas · João: 3 hoje',
-      '💰 A receber: R$ 1.849 em atraso',
-      '🔁 Recorrência: R$ 1.556/mês (10 clientes)',
-    ].join('\n'));
+      '*Tenka · Resumo diário · 02/12*',
+      '📨 *Cobrar hoje* — 2 clientes\nNa carteira, 1 cliente com mais de 30 dias de atraso.',
+      '📁 *Projetos* — 4 em andamento · 4 com prazo vencido',
+      '🗓️ *Tarefas* — 3 para hoje · 3 atrasadas\n• Alex — 3 atrasadas\n• João — 3 hoje',
+      '💰 *A receber* — R$ 1.849 em atraso',
+      '🔁 *Recorrência* — R$ 1.556/mês (10 clientes)',
+    ].join('\n\n'));
     expect(text).not.toMatch(/https?:/);
   });
 
   it('sem cobrança urgente, uma linha só', () => {
     const text = renderReminderPreview({ date: '2026-12-02', timeZone: 'America/Sao_Paulo', asOf: '',
       indicators: Object.keys(COLLECTIONS).map((key) => indicator(key, 0)) } as never);
-    expect(text).toBe('*Tenka · 02/12*\n📨 Cobrança: nada urgente hoje');
+    expect(text).toBe('*Tenka · Resumo diário · 02/12*\n\n📨 *Cobrança* — nada urgente hoje');
   });
 });

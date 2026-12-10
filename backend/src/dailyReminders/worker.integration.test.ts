@@ -21,9 +21,9 @@ const enabled = process.env.TENKA_MONTHLY_DB_TEST === '1'
 it('formata antecedência e mensagem', () => {
   expect([10, 60, 90, 1440].map(formatOffset)).toEqual(['10 min', '1 h', '1 h 30 min', '1 dia']);
   expect(renderReminder({ title: 'Reunião', start_time: '10:00:00', offset_minutes: 60, project_name: 'Tenka' }))
-    .toBe('⏰ Em 1 h (10:00): Reunião\nProjeto: Tenka');
+    .toBe('*Reunião*\n⏰ *10:00* · em 1 h\n\nProjeto: Tenka');
   expect(renderReminder({ title: 'Reunião', start_time: '10:00', offset_minutes: 10, project_name: null, user_name: 'Ana' }))
-    .toBe('⏰ Em 10 min (10:00): Reunião\nResponsável: Ana');
+    .toBe('*Reunião*\n⏰ *10:00* · em 10 min\n\nResponsável: Ana');
 });
 
 describe.skipIf(!enabled)('avisos das diárias no Postgres', () => {

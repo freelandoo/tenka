@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { env } from '../env';
+import { countedHeading, messageText } from '../whatsapp/messageFormat';
 import { buildList, fetchFollowupRows, followupLines, followupLink, followupSummary, needsAction, statusTask,
   type FollowupSummary } from '../followup/followup';
 
@@ -60,7 +61,7 @@ export async function collectPersonalDigest(db: Pick<Pool, 'query'>, userId: str
 }
 
 function clean(value: string): string {
-  return value.replace(/[\r\n\t*_~`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+  return messageText(value).slice(0, 90);
 }
 
 function dateLabel(date: string): string {
@@ -85,13 +86,17 @@ export function renderPersonalDigest(digest: PersonalDigest): string {
   if (digest.assignments.length) sections.push(`*Novas atribuições*\n${list(digest.assignments, (project) => clean(project.name))}`);
   // Responsável principal: a lista com nome (resumo pessoal é privado).
   if (digest.statusTasks?.length) {
-    sections.push(`*Avisar o status do projeto*\n${list(digest.statusTasks, (t) => `${clean(t.client)} — ${t.task}`)}`);
+    const visible = digest.statusTasks.slice(0, 5).map((t) => `*${clean(t.client)}* — ${t.task}`);
+    if (digest.statusTasks.length > visible.length) {
+      visible.push(`+${digest.statusTasks.length - visible.length} em Acompanhamento`);
+    }
+    sections.push(`❤️ ${countedHeading('Acompanhamento', digest.statusTasks.length)}`, ...visible);
   }
   const followup = digest.statusTasks ? [] : digest.followup ? followupLines(digest.followup) : [];
   if (followup.length) {
     const link = digest.isAdmin ? followupLink(env.panelUrl) : null;
     const lines = followup.map((line) => `• ${line}`).join('\n');
-    sections.push(`*Acompanhamento de clientes*\n${lines}${link ? `\nLista: ${link}` : ''}`);
+    sections.push(`❤️ *Acompanhamento de clientes*\n${lines}${link ? `\n\nVer acompanhamento — ${link}` : ''}`);
   }
   if (sections.length === 2) sections.push('Você não tem tarefas atribuídas nem prazos de projetos próximos.');
   return sections.join('\n\n');

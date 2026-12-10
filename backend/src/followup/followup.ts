@@ -107,16 +107,16 @@ export function classify(row: FollowupRow, now: Date): FollowupItem {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/**
- * A tarefa do responsável, em português: o que fazer com este cliente. Usada
- * no relatório "Projetos e diárias", no resumo pessoal e na tela.
- */
 export function statusTask(item: FollowupItem): string {
-  const waiting = item.clientWaiting ? 'cliente aguardando resposta · ' : '';
-  if (item.band === 'sem_conversa') return `${waiting}sem conversa vinculada: falar com o cliente e vincular o grupo`;
-  if (item.phase === 'entregue') return `${waiting}perguntar como está o site (${plural(item.elapsed, 'dia', 'dias')} sem mensagem)`;
-  return waiting + (item.elapsed === 0 ? 'avisar o status do projeto hoje'
-    : `avisar o status do projeto (${plural(item.elapsed, 'dia útil', 'dias úteis')} sem mensagem)`);
+  if (item.band === 'sem_conversa') return 'Contatar e vincular a conversa\nSem conversa vinculada';
+  const delivered = item.phase === 'entregue';
+  const action = delivered || item.clientWaiting ? 'Contatar' : 'Enviar atualização do projeto';
+  const phase = delivered ? 'Projeto entregue' : 'Projeto em andamento';
+  const elapsed = delivered ? plural(item.elapsed, 'dia', 'dias') : plural(item.elapsed, 'dia útil', 'dias úteis');
+  const reason = item.elapsed
+    ? ` · ${elapsed} sem ${delivered ? 'contato' : 'atualização'}`
+    : item.clientWaiting ? ' · responder hoje' : ' · atualizar hoje';
+  return `${action}\n${phase}${reason}`;
 }
 
 /** Um item por cliente (o mais urgente), mais urgente primeiro, produção antes de entregue. */
@@ -237,11 +237,11 @@ export async function followupSummary(db: Pick<Pool, 'query'>, userId: string | 
 export function followupLines(summary: FollowupSummary): string[] {
   const lines: string[] = [];
   if (summary.production) {
-    lines.push(`${plural(summary.production, 'site em produção', 'sites em produção')} sem mensagem nossa há 1+ dia útil`);
+    lines.push(`${plural(summary.production, 'projeto em andamento', 'projetos em andamento')} sem atualização há pelo menos 1 dia útil`);
   }
   if (summary.delivered) {
-    lines.push(`${plural(summary.delivered, 'cliente entregue', 'clientes entregues')} para contatar`
-      + (summary.deliveredLate ? ` (${summary.deliveredLate} há 3+ semanas)` : ''));
+    lines.push(`${plural(summary.delivered, 'cliente', 'clientes')} para contatar após a entrega`
+      + (summary.deliveredLate ? ` (${summary.deliveredLate} há 3 semanas ou mais sem contato)` : ''));
   }
   if (summary.unlinked) {
     lines.push(`${plural(summary.unlinked, 'projeto', 'projetos')} sem conversa vinculada`);

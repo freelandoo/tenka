@@ -57,22 +57,29 @@ export async function collectReminderSnapshot(
  * Diário: curto de propósito (umas 6 linhas), com o que pede ação hoje. Cada
  * seção vira uma ou duas linhas; o detalhe fica no painel e no semanal.
  */
-export function renderReminderPreview(snapshot: ReminderSnapshot): string {
-  const header = `*Tenka · ${snapshot.date.split('-').reverse().join('/').slice(0, 5)}*`;
-  return [header, ...compactLines(snapshot)].join('\n');
+export function renderReminderPreview(snapshot: ReminderSnapshot, covered: ReminderSection[] = []): string {
+  const detailed = snapshot.indicators.some((item) => item.key === 'projects_open' || item.key === 'tasks_pending');
+  const title = detailed ? 'Projetos e diárias' : 'Resumo diário';
+  const header = `*Tenka · ${title} · ${snapshot.date.split('-').reverse().join('/').slice(0, 5)}*`;
+  const blocks = compactBlocks(snapshot, covered);
+  return [header, ...(blocks.length ? blocks : compactBlocks(snapshot))].join('\n\n');
 }
 
-/** Uma ou duas linhas por seção, na ordem do registro (diário ou semanal). */
-export function compactLines(snapshot: ReminderSnapshot): string[] {
+/** Cada seção ocupa um bloco, na ordem do registro. */
+export function compactBlocks(snapshot: ReminderSnapshot, covered: ReminderSection[] = []): string[] {
   const cadence = snapshot.cadence ?? 'daily';
   return SECTION_MODULES.flatMap((module) => {
+    if (covered.includes(module.key)) return [];
     const part = cadence === 'weekly' ? module.weekly : module.daily;
     if (!part) return [];
     const keys = part.metrics.map(([key]) => key);
     const items = snapshot.indicators.filter((indicator) => keys.includes(indicator.key));
     if (!items.length) return [];
     const extra = snapshot.details?.[module.key] ?? [];
-    return part.compact ? part.compact(items, extra)
+    const lines = part.compact ? part.compact(items, extra)
       : [`${module.title}: ${items.map((item) => `${item.label.toLowerCase()} ${formatValue(item)}`).join(' · ')}`];
+    if (!lines.length) return [];
+    const [first, ...rest] = lines;
+    return [[first!.replace(/^(\S+ )([^:\n*]+): /, '$1*$2* — '), ...rest].join('\n')];
   });
 }

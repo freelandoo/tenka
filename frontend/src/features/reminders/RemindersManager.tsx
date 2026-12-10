@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
+import { ReminderMessagePreview } from './ReminderMessagePreview';
 
 type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'billing_links'
   | 'projects' | 'leads' | 'recurring' | 'weekly_growth' | 'projects_list' | 'agenda_list';
@@ -169,7 +170,8 @@ export function RemindersManager() {
     setBusy(true); setError('');
     try {
       const result = await apiRequest<{ text: string }>('/internal-reminders/preview', {
-        method: 'POST', body: { timeZone: form.timeZone, sectionKeys: form.sectionKeys, cadence: form.cadence },
+        method: 'POST', body: { timeZone: form.timeZone, sectionKeys: form.sectionKeys, cadence: form.cadence,
+          targetGroupJid: form.targetGroupJid, reminderId: editingId },
       });
       setPreview(result.text);
     } catch { setError('Não foi possível montar a prévia.'); }
@@ -234,7 +236,7 @@ export function RemindersManager() {
           <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
           {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Cancelar edição</button>}
         </div>
-        {preview && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit', lineHeight: 1.6 }}>{preview}</pre>}
+        {preview && <ReminderMessagePreview message={preview} />}
       </div>
 
       <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>

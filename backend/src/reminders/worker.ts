@@ -140,7 +140,8 @@ async function send(claimed: Claimed, now: Date): Promise<'sent' | 'failed' | 'u
       return 'failed';
     }
     const { snapshot, text: summary, valuesAvailable } = await buildReminderReport(
-      getPool(), reminder.cadence, date, reminder.time_zone, reminder.section_keys, now);
+      getPool(), reminder.cadence, date, reminder.time_zone, reminder.section_keys, now,
+      { conversationId: reminder.target_conversation_id, reminderId: reminder.id });
     if (!valuesAvailable) {
       await finish(id, 'failed', 'dados-indisponiveis');
       return 'failed';

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { adminOnly } from '../auth/middleware';
 import { getPool, withActor } from '../db/pool';
-import { ensureConversation } from '../whatsapp/repo';
+import { currentInstance, ensureConversation } from '../whatsapp/repo';
 import { applyWebhook, listGroups } from '../whatsapp/evolution';
 import { requireConnectedInstance } from '../whatsapp/outbound';
 import { reminderDefinitionBaseSchema, reminderSections, sectionsFitCadence } from './contracts';
@@ -12,6 +12,8 @@ import { sendTestReminder } from './worker';
 
 const previewSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  reminderId: z.string().uuid().nullable().optional(),
+  targetGroupJid: z.string().regex(/^[^@\s]+@g\.us$/).nullable().optional(),
   timeZone: z.string().max(100).refine((value) => {
     try { new Intl.DateTimeFormat('pt-BR', { timeZone: value }); return true; }
     catch { return false; }
@@ -251,7 +253,14 @@ export async function reminderRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'invalid-date' });
     }
     try {
-      const report = await buildReminderReport(getPool(), cadence, date, timeZone, sectionKeys);
+      const db = getPool();
+      const { targetGroupJid, reminderId } = parsed.data;
+      const instance = targetGroupJid ? await currentInstance() : null;
+      const target = instance ? (await db.query<{ id: string }>(
+        'select id from public.wa_conversations where instance_id = $1 and remote_jid = $2 and is_group',
+        [instance.id, targetGroupJid])).rows[0] : null;
+      const report = await buildReminderReport(db, cadence, date, timeZone, sectionKeys, new Date(),
+        target ? { conversationId: target.id, reminderId: reminderId ?? undefined } : undefined);
       return reply.send({ snapshot: report.snapshot, text: report.text });
     } catch (err) {
       req.log.error({ err }, 'lembretes.preview.falha');

@@ -1,100 +1,100 @@
 import { buildList, fetchFollowupRows, needsAction, statusTask } from '../../followup/followup';
+import { countedHeading, messageText } from '../../whatsapp/messageFormat';
 import { plural } from './format';
 import type { SectionModule } from './types';
 
-/**
- * Listas com nome para a mensagem "Projetos e diárias" (segunda mensagem da
- * manhã, separada do resumo curto). Diferente das outras seções, mostram nome
- * de projeto e título de tarefa: o grupo é só da equipe (decisão de 02/12/2026).
- */
-
 const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
-const MAX_PER_LIST = 5;
-
-/** Até MAX_PER_LIST linhas; o excedente vira "+N …". */
-function capped(lines: string[], rest: (n: number) => string): string[] {
-  return lines.length > MAX_PER_LIST
-    ? [...lines.slice(0, MAX_PER_LIST), rest(lines.length - MAX_PER_LIST)] : lines;
-}
-
-const stages = [['em_andamento', 'Em andamento'], ['inicio', 'Começando']] as const;
 
 export const projectsList: SectionModule = {
   key: 'projects_list', title: '📁 Projetos em aberto', source: 'projects',
   daily: {
     metrics: [['projects_open', 'Projetos em aberto', 'count']],
-    async load({ db, date }) {
-      const { rows } = await db.query<{ name: string; status: string; due: string; late: number }>(
-        `select name, status, to_char(due_date, 'YYYY-MM-DD') as due, ($1::date - due_date)::int as late
-           from public.projects
-          where archived_at is null and status <> 'finalizado'
-          order by due_date, name`, [date]);
-      const lines = stages.flatMap(([status, label]) => {
-        const group = rows.filter((row) => row.status === status);
-        return group.length ? [`_${label}_`, ...group.map((row) => `• ${row.name} — entrega ${ddmm(row.due)}`
-          + (row.late > 0 ? ` ⚠️ ${plural(row.late, 'dia', 'dias')} atrasado` : ''))] : [];
-      });
+    async load({ db, date, timeZone }) {
+      const { rows } = await db.query<{ name: string; status: string; due: string; late: number; started: string | null; registered: string }>(
+        `select p.name, p.status, to_char(p.due_date, 'YYYY-MM-DD') as due, ($1::date - p.due_date)::int as late,
+                to_char(started.at at time zone $2, 'YYYY-MM-DD') as started,
+                to_char(p.created_at at time zone $2, 'YYYY-MM-DD') as registered
+           from public.projects p
+           left join lateral (
+             select min(a.created_at) as at from public.project_activity a
+              where a.project_id = p.id and a.action in ('status_alterado', 'projeto_reaberto')
+                and a.metadata->>'to' = 'em_andamento'
+           ) started on true
+          where p.archived_at is null and p.status <> 'finalizado'
+          order by p.due_date, p.name, p.id`, [date, timeZone]);
+      const lines = rows.map((row) => [
+        `*${messageText(row.name)}*`,
+        `Entrega ${ddmm(row.due)}` + (row.late > 0 ? ` · ${plural(row.late, 'dia', 'dias')} de atraso` : ''),
+        (row.started ? `Início ${ddmm(row.started)}` : `Cadastro ${ddmm(row.registered)}`)
+          + (row.status === 'inicio' ? ' · Começando' : ''),
+      ].join('\n'));
       return { values: { projects_open: rows.length }, lines };
     },
     compact(items, lines) {
       const open = items[0]?.value ?? null;
-      if (open === null) return ['', '📁 *Projetos em aberto*: indisponível'];
-      if (!open) return ['', '📁 *Projetos em aberto*: nenhum'];
-      return ['', `📁 *Projetos em aberto (${open})*`, ...lines];
+      if (open === null) return ['📁 *Projetos em aberto* — indisponível'];
+      if (!open) return ['📁 *Projetos em aberto* — nenhum'];
+      return [`📁 ${countedHeading('Projetos em aberto', open)}\n\n${lines.join('\n\n')}`];
     },
   },
 };
 
-interface Task { title: string; day: string; name: string; admin: boolean; late: boolean }
+interface Task { title: string; day: string; assignee_id: string | null; name: string; admin: boolean; late: boolean }
 
-/**
- * Diárias por pessoa e, junto, os clientes em que ela é a responsável
- * principal e precisa avisar o status (Acompanhamento). Some sozinho quando
- * alguém da equipe manda mensagem ao cliente. Sem responsável: fica no
- * Acompanhamento, numa linha no fim.
- */
+function taskBlock(title: string, tasks: Task[]): string[] {
+  if (!tasks.length) return [];
+  const visible = tasks.slice(0, 5).map((task) =>
+    `• ${messageText(task.title)}${task.late ? ` — ${ddmm(task.day)}` : ''}`);
+  if (tasks.length > visible.length) visible.push(`+${tasks.length - visible.length} no painel`);
+  return [[countedHeading(title, tasks.length), ...visible].join('\n')];
+}
+
 export const dailiesList: SectionModule = {
   key: 'agenda_list', title: '🗓️ Diárias', source: 'dailies',
   daily: {
     metrics: [['tasks_pending', 'Diárias pendentes', 'count'], ['status_pending', 'Clientes para avisar o status', 'count']],
     async load({ db, date, now }) {
-      const followup = await fetchFollowupRows(db, null)
-        .then((rows) => buildList(rows, now).filter(needsAction)).catch(() => []);
-      const { rows } = await db.query<Task>(
-        `select t.title, to_char(t.day, 'YYYY-MM-DD') as day, coalesce(pr.name, 'Sem responsável') as name,
-                coalesce(pr.role = 'admin', false) as admin, t.day < $1::date as late
-           from public.daily_tasks t left join public.profiles pr on pr.id = t.assignee_id
-          where t.row_key = 'planejamento' and t.day <= $1::date
-          order by t.day, t.position, t.created_at`, [date]);
-      const names = [...new Set([...rows.map((row) => row.name),
-        ...followup.flatMap((item) => (item.leadName ? [item.leadName] : []))])];
-      const people = names.map((name) => {
-        const tasks = rows.filter((row) => row.name === name);
-        return { name, admin: tasks[0]?.admin ?? false, late: tasks.filter((t) => t.late), today: tasks.filter((t) => !t.late),
-          status: followup.filter((item) => item.leadName === name) };
-      }).sort((a, b) => Number(b.admin) - Number(a.admin) || b.late.length - a.late.length
-        || b.today.length - a.today.length || b.status.length - a.status.length || a.name.localeCompare(b.name));
-      const lines = people.flatMap((p) => [
-        '',
-        `*${p.name}* — ${[p.late.length ? plural(p.late.length, 'atrasada', 'atrasadas') : '',
-          p.today.length ? `${p.today.length} hoje` : '',
-          p.status.length ? `${plural(p.status.length, 'cliente', 'clientes')} para avisar o status do projeto` : '',
-        ].filter(Boolean).join(' · ')}`,
-        ...capped(p.status.map((item) => `💬 ${item.clientName} — ${statusTask(item)}`),
-          (n) => `+${plural(n, 'cliente', 'clientes')} para avisar`),
-        ...capped(p.late.map((t) => `⏰ ${t.title} (${ddmm(t.day)})`), (n) => `+${plural(n, 'atrasada', 'atrasadas')}`),
-        ...capped(p.today.map((t) => `▫️ ${t.title}`), (n) => `+${n} para hoje`),
+      const [followup, { rows }] = await Promise.all([
+        fetchFollowupRows(db, null).then((rows) => buildList(rows, now).filter(needsAction)).catch(() => null),
+        db.query<Task>(
+          `select t.title, to_char(t.day, 'YYYY-MM-DD') as day, t.assignee_id,
+                  coalesce(pr.name, 'Sem responsável') as name,
+                  coalesce(pr.role = 'admin', false) as admin, t.day < $1::date as late
+             from public.daily_tasks t left join public.profiles pr on pr.id = t.assignee_id
+            where t.row_key = 'planejamento' and t.day <= $1::date
+            order by t.day, t.position, t.created_at`, [date]),
       ]);
-      const orphan = followup.filter((item) => !item.leadName).length;
-      if (orphan) lines.push('', `💬 *Sem responsável* — ${plural(orphan, 'cliente', 'clientes')} para avisar (ver Acompanhamento)`);
-      return { values: { tasks_pending: rows.length, status_pending: followup.length }, lines };
+      const people = new Map<string | null, { name: string; admin: boolean; late: Task[]; today: Task[] }>();
+      for (const task of rows) {
+        const person = people.get(task.assignee_id) ?? { name: task.name, admin: task.admin, late: [], today: [] };
+        (task.late ? person.late : person.today).push(task);
+        people.set(task.assignee_id, person);
+      }
+      const lines = [...people.values()].sort((a, b) => Number(b.admin) - Number(a.admin)
+        || b.late.length - a.late.length || b.today.length - a.today.length || a.name.localeCompare(b.name))
+        .flatMap((p) => [`🗓️ *${messageText(p.name)} · Diárias*`, ...taskBlock('Atrasadas', p.late), ...taskBlock('Hoje', p.today)]);
+      const clients = new Map<string | null, { name: string; lines: string[] }>();
+      for (const item of followup ?? []) {
+        const person = clients.get(item.leadId) ?? { name: item.leadName ?? 'Sem responsável', lines: [] };
+        person.lines.push(`*${messageText(item.clientName)}* — ${statusTask(item)}`);
+        clients.set(item.leadId, person);
+      }
+      const followupGroups = [...clients.values()];
+      const unassigned = clients.get(null);
+      if (unassigned) followupGroups.splice(followupGroups.indexOf(unassigned), 1);
+      if (unassigned) followupGroups.push(unassigned);
+      for (const group of followupGroups) {
+        const visible = group.lines.slice(0, 5);
+        if (group.lines.length > visible.length) visible.push(`+${group.lines.length - visible.length} em Acompanhamento`);
+        lines.push(`❤️ ${countedHeading(`Acompanhamento · ${messageText(group.name)}`, group.lines.length)}`, ...visible);
+      }
+      if (followup === null) lines.push('❤️ *Acompanhamento* — indisponível');
+      return { values: { tasks_pending: rows.length, status_pending: followup?.length ?? null }, lines };
     },
     compact(items, lines) {
-      const value = (key: string) => items.find((item) => item.key === key)?.value ?? null;
-      const pending = value('tasks_pending');
-      if (pending === null) return ['', '🗓️ *Diárias*: indisponível'];
-      if (!pending && !value('status_pending')) return ['', '🗓️ *Diárias*: nada para hoje 🎉'];
-      return ['', '🗓️ *Diárias*', ...lines];
+      const pending = items.find((item) => item.key === 'tasks_pending')?.value ?? null;
+      if (pending === null) return ['🗓️ *Diárias* — indisponível'];
+      return lines.length ? [lines.join('\n\n')] : ['🗓️ *Diárias* — nada para hoje'];
     },
   },
 };

@@ -25,11 +25,14 @@ vi.mock('../whatsapp/repo', () => ({
 }));
 vi.mock('./preview', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./preview')>();
-  return { ...actual, collectReminderSnapshot: async (_db: unknown, date: string, timeZone: string) => ({
+  return { ...actual, collectReminderSnapshot: async (_db: unknown, date: string, timeZone: string, sections: string[]) => ({
     date, timeZone, asOf: '2026-11-30T11:00:00.000Z', indicators: [{
       key: 'tasks_today', label: 'Para hoje', value: 2,
       unit: 'count', source: 'dailies', asOf: '2026-11-30T11:00:00.000Z',
-    }],
+    }, ...(sections.includes('billing_links') ? [{
+      key: 'collections_to_notify', label: 'Para avisar hoje', value: 2,
+      unit: 'count', source: 'finance', asOf: '2026-11-30T11:00:00.000Z',
+    }] : [])],
   }) };
 });
 vi.mock('./weekly', async (importOriginal) => {
@@ -44,6 +47,7 @@ vi.mock('./weekly', async (importOriginal) => {
 });
 
 import { deliver } from '../whatsapp/outbound';
+import { buildReminderReport } from './report';
 import { dueDate, runReminderWorker, sendTestReminder } from './worker';
 
 const monday = new Date('2026-11-30T11:00:00.000Z'); // segunda, 08:00 em São Paulo
@@ -83,7 +87,7 @@ describe('worker dos lembretes internos', () => {
       'select status, local_date::text as local_date, message_text, snapshot from public.internal_reminder_deliveries');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'sent', local_date: '2026-11-30' });
-    expect(rows[0]?.message_text).toContain('🗓️ Tarefas: 2 para hoje');
+    expect(rows[0]?.message_text).toContain('🗓️ *Tarefas* — 2 para hoje');
     expect(rows[0]?.snapshot.indicators).toHaveLength(1);
   });
 
@@ -97,6 +101,29 @@ describe('worker dos lembretes internos', () => {
     expect(dueDate(reminder, new Date('2026-11-30T12:05:00Z'))).toBeNull();
     expect(dueDate({ ...reminder, cadence: 'weekly', enabled_at: '2026-11-30T10:00:00Z' }, monday))
       .toBe('2026-11-30');
+  });
+
+  it('suprime um total duplicado só com a lista habilitada para o mesmo grupo e dia', async () => {
+    const { rows: [companion] } = await db.query<{ id: string }>(`insert into public.internal_reminders
+      (name, cadence, weekdays, local_time, section_keys, target_conversation_id, enabled, enabled_at)
+      values ('Projetos e diárias', 'daily', array[1]::smallint[], '08:10', array['agenda_list'], $1,
+        true, '2026-11-30T10:00:00Z') returning id`, [conversationId]);
+    const preview = (target = conversationId, day = '2026-11-30') => buildReminderReport(
+      db as unknown as Parameters<typeof buildReminderReport>[0], 'daily', day, 'America/Sao_Paulo',
+      ['agenda', 'billing_links'], monday, { conversationId: target });
+    expect((await preview()).text).not.toContain('*Tarefas*');
+    expect((await preview(instanceId)).text).toContain('*Tarefas*');
+    expect((await preview(conversationId, '2026-12-01')).text).toContain('*Tarefas*');
+    await db.query(`insert into public.internal_reminder_deliveries
+      (reminder_id, reminder_name, local_date, local_time, time_zone, group_jid, group_name, status)
+      values ($1, 'Projetos e diárias', '2026-11-30', '08:10', 'America/Sao_Paulo', $2, 'Equipe Tenka', 'failed')`,
+    [companion!.id, jid]);
+    expect((await preview()).text).toContain('*Tarefas*');
+    await db.query(`update public.internal_reminder_deliveries set status = 'sent',
+      snapshot = '{"indicators":[{"key":"tasks_pending","value":0},{"key":"status_pending","value":null}]}'`);
+    expect((await preview()).text).not.toContain('*Tarefas*');
+    await db.query('update public.internal_reminders set enabled = false where id = $1', [companion!.id]);
+    expect((await preview()).text).toContain('*Tarefas*');
   });
 
   it('registra horário perdido sem disparar um resumo da manhã tarde demais', async () => {
@@ -136,7 +163,7 @@ describe('worker dos lembretes internos', () => {
     expect(sent).toMatchObject({ status: 'sent' });
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('🧪 *TESTE — envio manual*');
-    expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('🗓️ Tarefas: 2 para hoje');
+    expect(vi.mocked(deliver).mock.calls[0]?.[1].body).toContain('🗓️ *Tarefas* — 2 para hoje');
     expect(await sendTestReminder(reminderId, instanceId, now)).toEqual({ error: 'test-too-soon' });
     const history = await db.query<{ kind: string; initiated_by: string; status: string }>(
       'select kind, initiated_by, status from public.internal_reminder_deliveries');
@@ -179,6 +206,6 @@ describe('worker dos lembretes internos', () => {
     const body = vi.mocked(deliver).mock.calls[0]?.[1].body;
     expect(body).toContain('🧪 *TESTE — envio manual*');
     expect(body).toContain('*Tenka · semana 23/11 a 29/11*');
-    expect(body).toContain('💵 Recebido:');
+    expect(body).toContain('💵 *Recebido* —');
   });
 });

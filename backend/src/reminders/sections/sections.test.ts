@@ -34,7 +34,9 @@ beforeAll(async () => {
     [`P${i}`, i === 0 ? '2026-11-30' : '2099-01-01', status, client.rows[0]!.id])).rows[0]!.id));
   await db.query(`insert into project_activity (project_id, action, created_at) values
     ($1, 'projeto_finalizado', '2026-12-01 12:00-03'), ($1, 'projeto_finalizado', '2026-11-26 12:00-03')`, [done]);
-  void running; void starting;
+  await db.query(`insert into project_activity (project_id, action, created_at, metadata) values
+    ($1, 'status_alterado', '2026-11-26 22:00-03', '{"from":"inicio","to":"em_andamento"}')`, [running]);
+  void starting;
   await db.query(`insert into daily_tasks (title, day, row_key, assignee_id) values
     ('a', '2026-12-02', 'planejamento', $1), ('b', '2026-11-30', 'planejamento', $1),
     ('c', '2026-12-01', 'execucao', $1), ('d', '2026-11-24', 'execucao', $1), ('e', '2026-12-02', 'planejamento', null)`,
@@ -46,29 +48,22 @@ beforeAll(async () => {
 afterAll(async () => { await db.close(); });
 
 describe('mensagem "Projetos e diárias"', () => {
-  it('lista projetos por etapa com prazo e diárias por pessoa (atrasadas antes, depois hoje)', async () => {
+  it('lista prazos em ordem, distingue início de cadastro e separa diárias de acompanhamento', async () => {
     const { text } = await buildReminderReport(pool(), 'daily', DATE, 'America/Sao_Paulo',
       ['projects_list', 'agenda_list'], new Date('2026-12-02T11:00:00Z'));
     expect(text).toBe([
-      '*Tenka · 02/12*',
-      '',
-      '📁 *Projetos em aberto (2)*',
-      '_Em andamento_',
-      '• P0 — entrega 30/11 ⚠️ 2 dias atrasado',
-      '_Começando_',
-      '• P1 — entrega 01/01',
-      '',
-      '🗓️ *Diárias*',
-      '',
-      '*Ana* — 1 atrasada · 1 hoje',
-      '⏰ b (30/11)',
-      '▫️ a',
-      '',
-      '*Sem responsável* — 1 hoje',
-      '▫️ e',
-      '',
-      '💬 *Sem responsável* — 1 cliente para avisar (ver Acompanhamento)',
-    ].join('\n'));
+      '*Tenka · Projetos e diárias · 02/12*',
+      '📁 *Projetos em aberto*',
+      '*P0*\nEntrega 30/11 · 2 dias de atraso\nInício 26/11',
+      '*P1*\nEntrega 01/01\nCadastro 25/11 · Começando',
+      '🗓️ *Ana · Diárias*',
+      '*Atrasadas*\n• b — 30/11',
+      '*Hoje*\n• a',
+      '🗓️ *Sem responsável · Diárias*',
+      '*Hoje*\n• e',
+      '❤️ *Acompanhamento · Sem responsável*',
+      '*Cliente* — Contatar e vincular a conversa\nSem conversa vinculada',
+    ].join('\n\n'));
     expect(sectionsFitCadence('weekly', ['agenda_list'])).toBe(false);
   });
 
@@ -77,10 +72,19 @@ describe('mensagem "Projetos e diárias"', () => {
     await db.query('update projects set lead_user_id = $1', [ana]);
     const { text } = await buildReminderReport(pool(), 'daily', DATE, 'America/Sao_Paulo',
       ['agenda_list'], new Date('2026-12-02T11:00:00Z'));
-    expect(text).toContain('*Ana* — 1 atrasada · 1 hoje · 1 cliente para avisar o status do projeto');
-    expect(text).toContain('💬 Cliente — sem conversa vinculada: falar com o cliente e vincular o grupo');
-    expect(text).not.toContain('💬 *Sem responsável*');
+    expect(text).toContain('❤️ *Acompanhamento · Ana*\n\n*Cliente* — Contatar e vincular a conversa');
+    expect(text).not.toContain('❤️ *Acompanhamento · Sem responsável*');
     await db.query('update projects set lead_user_id = null');
+  });
+
+  it('mostra o total a partir do quinto projeto', async () => {
+    for (let i = 1; i <= 3; i++) {
+      await db.query("insert into projects (name, due_date) values ($1, '2026-12-10')", [`Contagem ${i}`]);
+      if (i === 1) continue;
+      const { text } = await buildReminderReport(pool(), 'daily', DATE, 'America/Sao_Paulo', ['projects_list']);
+      expect(text.split('\n')[2]).toBe(i === 2 ? '📁 *Projetos em aberto*' : '📁 *Projetos em aberto (5)*');
+    }
+    await db.query("delete from projects where name like 'Contagem %'");
   });
 });
 
@@ -114,7 +118,7 @@ describe('relatório diário: projetos, diárias e leads', () => {
       tasks_done_yesterday: 1, tasks_today: 2, tasks_overdue: 1,
       leads_new_clients_yesterday: 1, leads_site_forms_yesterday: 1, leads_active_clients: 1,
     });
-    expect(snapshot.details?.agenda).toEqual(['👥 Ana: 1 hoje, 1 atrasada · Sem responsável: 1 hoje']);
+    expect(snapshot.details?.agenda).toEqual(['• Ana — 1 hoje, 1 atrasada', '• Sem responsável — 1 hoje']);
   });
 });
 
@@ -135,9 +139,9 @@ describe('relatório semanal', () => {
       collections_sent_week: 0, recurring_clients: 0,
     });
     expect(report.text).toContain('*Tenka · semana 23/11 a 29/11*');
-    expect(report.text).toContain('📞 Vendas: 0 contatos novos · 3 projetos vendidos (R$ 3.000)');
-    expect(report.text).toContain('📁 Projetos: 3 novos · 1 entregue · 1 em andamento');
-    expect(report.text).toContain('👥 Feitas: Ana 1');
+    expect(report.text).toContain('📞 *Vendas* — 0 contatos novos · 3 projetos vendidos (R$ 3.000)');
+    expect(report.text).toContain('📁 *Projetos* — 3 novos · 1 entregue · 1 em andamento');
+    expect(report.text).toContain('• Ana — 1 feita');
     expect(report.valuesAvailable).toBe(true);
   });
 });

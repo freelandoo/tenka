@@ -1,5 +1,6 @@
 import { followupLines, followupSummary, type FollowupSummary } from '../../followup/followup';
 import { listCollections } from '../../collections/list';
+import { messageText } from '../../whatsapp/messageFormat';
 import { pick, plural } from './format';
 import type { ReminderIndicator } from '../contracts';
 import type { SectionModule } from './types';
@@ -38,7 +39,8 @@ export const collections: SectionModule = {
       const notify = n('collections_to_notify');
       const late30 = n('collections_late_30');
       if (!notify) return ['📨 Cobrança: nada urgente hoje'];
-      return [`📨 Cobrar hoje: ${plural(notify, 'cliente', 'clientes')}${late30 ? ` (${late30} com +30 dias de atraso)` : ''}`];
+      return [`📨 Cobrar hoje: ${plural(notify, 'cliente', 'clientes')}`,
+        ...(late30 ? [`Na carteira, ${plural(late30, 'cliente', 'clientes')} com mais de 30 dias de atraso.`] : [])];
     },
   },
   weekly: {
@@ -160,9 +162,9 @@ export const dailies: SectionModule = {
           group by 1 order by 1`, [date]).catch(() => null);
       const perPerson = (people?.rows ?? []).filter((p) => p.today > 0 || p.overdue > 0)
         .sort((a, b) => b.overdue - a.overdue || b.today - a.today)
-        .map((p) => `${p.name}: ${[p.today ? `${p.today} hoje` : '', p.overdue ? plural(p.overdue, 'atrasada', 'atrasadas') : '']
+        .map((p) => `• ${messageText(p.name)} — ${[p.today ? `${p.today} hoje` : '', p.overdue ? plural(p.overdue, 'atrasada', 'atrasadas') : '']
           .filter(Boolean).join(', ')}`);
-      return { values: rows[0]!, lines: perPerson.length ? [`👥 ${perPerson.join(' · ')}`] : [] };
+      return { values: rows[0]!, lines: perPerson };
     },
     compact(items, lines) {
       if (items.some((item) => item.value === null)) return ['🗓️ Tarefas: indisponível'];
@@ -186,8 +188,8 @@ export const dailies: SectionModule = {
             where t.row_key = 'execucao' and t.day >= $1::date and t.day < $2::date
             group by 1 order by 2 desc, 1`, [week.from, week.to]).catch(() => null),
       ]);
-      const list = people?.rows.map((p) => `${p.name} ${p.done}`).join(' · ');
-      return { values: totals.rows[0]!, lines: list ? [`👥 Feitas: ${list}`] : [] };
+      const list = people?.rows.map((p) => `• ${messageText(p.name)} — ${plural(p.done, 'feita', 'feitas')}`);
+      return { values: totals.rows[0]!, lines: list ?? [] };
     },
     compact(items, lines) {
       if (items.some((item) => item.value === null)) return ['🗓️ Diárias: indisponível'];
@@ -226,8 +228,9 @@ export const followup: SectionModule = {
     },
     compact(items) {
       const lines = followupOccurrences(items);
-      if (!lines) return ['🤝 Acompanhamento: indisponível'];
-      return [`🤝 Acompanhamento: ${lines.length ? lines.join(' · ') : 'ninguém esperando contato'}`];
+      if (!lines) return ['❤️ Acompanhamento: indisponível'];
+      return lines.length ? ['❤️ *Acompanhamento*', ...lines.map((line) => `• ${line}`)]
+        : ['❤️ Acompanhamento: ninguém esperando contato'];
     },
   },
 };

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
-import { bandFor, buildList, businessDaysBetween, fetchFollowupRows, followupLines, followupLink, needsAction, summarize } from './followup';
+import { bandFor, buildList, businessDaysBetween, fetchFollowupRows, followupLines, followupLink, needsAction, statusTask, summarize } from './followup';
 import { renderReminderPreview } from '../reminders/preview';
 import { renderPersonalDigest } from '../personalReports/digest';
 
@@ -135,6 +135,9 @@ it('consulta: relógio pelas mensagens nossas, grupo vinculado, telefone, pausa 
     const byName = (name: string) => items.find((i) => i.projectName === name)!;
     expect(byName('Site A').conversationId).toBe(id(11));
     expect(byName('App G').conversationId).toBe(id(15));
+    expect(statusTask(byName('Site F'))).toBe('Enviar atualização do projeto\nProjeto em andamento · 1 dia útil sem atualização');
+    expect(statusTask(byName('Site B'))).toBe('Contatar\nProjeto em andamento · 2 dias úteis sem atualização');
+    expect(statusTask({ ...byName('Site A'), elapsed: 14 })).toBe('Contatar\nProjeto entregue · 14 dias sem contato');
 
     await db.query(`insert into public.project_assignees values ($1, $2)`, [id(3), id(99)]);
     const mine = await fetchFollowupRows(db as unknown as Pool, id(99));
@@ -167,8 +170,8 @@ describe('relatórios', () => {
   it('linhas resumidas, só com ocorrência', () => {
     expect(followupLines({ production: 0, delivered: 0, deliveredLate: 0, unlinked: 0 })).toEqual([]);
     expect(followupLines({ production: 1, delivered: 2, deliveredLate: 1, unlinked: 0 })).toEqual([
-      '1 site em produção sem mensagem nossa há 1+ dia útil',
-      '2 clientes entregues para contatar (1 há 3+ semanas)',
+      '1 projeto em andamento sem atualização há pelo menos 1 dia útil',
+      '2 clientes para contatar após a entrega (1 há 3 semanas ou mais sem contato)',
     ]);
     expect(followupLink('https://tenka.com.br/')).toBe('https://tenka.com.br/painel/atendimento?aba=acompanhamento');
     expect(followupLink('')).toBeNull();
@@ -183,14 +186,14 @@ describe('relatórios', () => {
       indicators: [indicator('followup_production', production), indicator('followup_delivered', 2),
         indicator('followup_delivered_late', 0), indicator('followup_unlinked', 0)],
     });
-    expect(renderReminderPreview(snapshot(0))).toContain('🤝 Acompanhamento: 2 clientes entregues para contatar');
-    expect(renderReminderPreview(snapshot(null))).toContain('🤝 Acompanhamento: indisponível');
+    expect(renderReminderPreview(snapshot(0))).toContain('❤️ *Acompanhamento*\n• 2 clientes para contatar após a entrega');
+    expect(renderReminderPreview(snapshot(null))).toContain('❤️ *Acompanhamento* — indisponível');
   });
 
   it('relatório pessoal: linha só quando há contato pendente', () => {
     const base = { date: '2026-12-01', name: 'Ana', tasks: [], projects: [], assignments: [] };
     expect(renderPersonalDigest({ ...base, followup: { production: 1, delivered: 0, deliveredLate: 0, unlinked: 0 } }))
-      .toContain('*Acompanhamento de clientes*\n• 1 site em produção');
+      .toContain('*Acompanhamento de clientes*\n• 1 projeto em andamento');
     expect(renderPersonalDigest({ ...base, followup: { production: 0, delivered: 0, deliveredLate: 0, unlinked: 0 } }))
       .not.toContain('Acompanhamento');
   });
