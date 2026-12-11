@@ -50,7 +50,7 @@ export function DailyReminderTargets({
         {notifyPerson && (
           <>
             <select className="panel-select" aria-label="WhatsApp pessoal de" {...register('reminderPersonalUserId')}>
-              <option value="">Responsável: {assigneeName ?? 'selecione acima'}</option>
+              <option value="">{assigneeName ? `Responsável: ${assigneeName}` : 'Selecione uma pessoa…'}</option>
               {selectedPersonalUserId && recipients && !recipients.has(selectedPersonalUserId) && (
                 <option value={selectedPersonalUserId}>Número sem verificação — escolha outro</option>
               )}

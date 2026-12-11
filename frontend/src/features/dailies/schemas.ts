@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { POSTIT_COLOR_KEYS } from '../projects/colors';
 import type { DailyRepeatRule } from '../../lib/supabase/database.types';
 
+export const TEAM_ASSIGNEE = 'equipe';
+
 export const dailyTaskFormSchema = z.object({
   title: z
     .string()
@@ -40,6 +42,11 @@ export const dailyScheduleFormSchema = dailyTaskFormSchema
   .refine((v) => v.repeatMode !== 'weekly' || v.weekdays.length > 0, {
     path: ['weekdays'],
     message: 'Escolha pelo menos um dia.',
+  })
+  .refine((v) => reminderOffsetsFor(v).length === 0 || !v.reminderNotifyAssignee
+    || v.assigneeId !== TEAM_ASSIGNEE || Boolean(v.reminderPersonalUserId), {
+    path: ['reminderPersonalUserId'],
+    message: 'Escolha uma pessoa para receber o aviso ou desative o WhatsApp pessoal.',
   })
   .refine((v) => reminderOffsetsFor(v).length === 0 || v.startTime !== '', {
     path: ['startTime'],

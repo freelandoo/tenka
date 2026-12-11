@@ -34,7 +34,7 @@ interface UseDailiesResult {
   overdueTaskIds: Set<string>;
   refresh(): Promise<void>;
   /** Move otimista: aplica local, persiste via RPC, restaura se falhar. */
-  move(id: string, toDay: string, toRow: DailyRowKey, toIndex: number): Promise<MoveResult>;
+  move(id: string, toDay: string, toRow: DailyRowKey, toIndex?: number): Promise<MoveResult>;
 }
 
 export interface PromotedDailies {
@@ -91,27 +91,29 @@ export function useDailies(
   // Segura o refetch do polling enquanto há movimento otimista em voo, para
   // não sobrescrever o estado local com posições intermediárias.
   const inFlight = useRef(0);
-  const pendingRefresh = useRef(false);
+  const refreshVersion = useRef(0);
+  const latestRefresh = useRef<() => Promise<void>>(async () => {});
 
   const refresh = useCallback(async () => {
-    if (!startDay || !endDay) return;
-    if (inFlight.current > 0) {
-      pendingRefresh.current = true;
-      return;
-    }
+    if (!startDay || !endDay || inFlight.current > 0) return;
+    const version = ++refreshVersion.current;
     try {
       const loaded = await service.fetchRange(startDay, endDay, carryDay !== null);
+      if (version !== refreshVersion.current) return;
       const promoted = promoteOverduePlanning(loaded, startDay, carryDay);
       setTasks(promoted.tasks);
       setOverdueTaskIds(promoted.overdueTaskIds);
       setStatus('ready');
     } catch {
-      setStatus((current) => (current === 'ready' ? current : 'error'));
+      if (version === refreshVersion.current) {
+        setStatus((current) => (current === 'ready' ? current : 'error'));
+      }
     }
   }, [startDay, endDay, carryDay]);
 
   useEffect(() => {
     if (!enabled || !startDay || !endDay) return;
+    latestRefresh.current = refresh;
     setStatus('loading');
     void refresh();
 
@@ -127,6 +129,7 @@ export function useDailies(
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
+      refreshVersion.current += 1;
       window.clearTimeout(timer);
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisible);
@@ -138,8 +141,9 @@ export function useDailies(
       id: string,
       toDay: string,
       toRow: DailyRowKey,
-      toIndex: number,
+      toIndex?: number,
     ): Promise<MoveResult> => {
+      if (inFlight.current > 0) return { ok: false, message: 'Aguarde o movimento anterior terminar.' };
       const snapshot = tasks;
       const overdueSnapshot = overdueTaskIds;
       const task = tasks.find((t) => t.id === id);
@@ -151,7 +155,7 @@ export function useDailies(
 
       const source = (cells.get(fromKey) ?? []).filter((t) => t.id !== id);
       const target = fromKey === toKey ? source : [...(cells.get(toKey) ?? [])];
-      const clampedIndex = Math.max(0, Math.min(toIndex, target.length));
+      const clampedIndex = Math.max(0, Math.min(toIndex ?? target.length, target.length));
       target.splice(clampedIndex, 0, { ...task, day: toDay, row_key: toRow });
 
       cells.set(fromKey, source);
@@ -174,8 +178,9 @@ export function useDailies(
         });
       }
       inFlight.current += 1;
+      refreshVersion.current += 1;
       try {
-        await service.moveDailyTask(id, toDay, toRow, clampedIndex);
+        await service.moveDailyTask(id, toDay, toRow, toIndex === undefined ? undefined : clampedIndex);
         return { ok: true };
       } catch (error) {
         setTasks(snapshot);
@@ -186,13 +191,10 @@ export function useDailies(
         };
       } finally {
         inFlight.current -= 1;
-        if (inFlight.current === 0 && pendingRefresh.current) {
-          pendingRefresh.current = false;
-          void refresh();
-        }
+        void latestRefresh.current();
       }
     },
-    [tasks, overdueTaskIds, refresh],
+    [tasks, overdueTaskIds],
   );
 
   const cells = useMemo(() => groupByCell(tasks), [tasks]);

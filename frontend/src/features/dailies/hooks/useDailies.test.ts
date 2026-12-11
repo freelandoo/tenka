@@ -13,6 +13,7 @@ function task(id: string, day: string, row_key: DailyTaskRow['row_key']): DailyT
     position: 0,
     project_id: null,
     assignee_id: null,
+    assigned_to_team: false,
     start_time: null,
     series_id: null,
     series_day: null,

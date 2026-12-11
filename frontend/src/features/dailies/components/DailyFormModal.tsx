@@ -17,6 +17,7 @@ import {
   dailyScheduleFormSchema,
   reminderModeOf,
   reminderOffsetsFor,
+  TEAM_ASSIGNEE,
   toRepeatRule,
   type DailyScheduleFormValues,
 } from '../schemas';
@@ -47,6 +48,7 @@ interface DailyFormModalProps {
   currentUserId: string | null;
   onClose(): void;
   onSaved(): void;
+  onMoveToDate?(day: string): Promise<void>;
 }
 
 export function DailyFormModal({
@@ -58,10 +60,13 @@ export function DailyFormModal({
   currentUserId,
   onClose,
   onSaved,
+  onMoveToDate,
 }: DailyFormModalProps) {
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveDay, setMoveDay] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const isEdit = task !== null;
@@ -86,7 +91,7 @@ export function DailyFormModal({
             description: task.description,
             colorKey: task.color_key,
             projectId: task.project_id ?? '',
-            assigneeId: task.assignee_id ?? '',
+            assigneeId: task.assigned_to_team ? TEAM_ASSIGNEE : task.assignee_id ?? '',
             startTime: task.start_time?.slice(0, 5) ?? '',
           }
         : {
@@ -133,6 +138,7 @@ export function DailyFormModal({
     service.fetchReminderRecipients().then(setRecipients).catch(() => undefined);
   }, [reminderMode, recipients]);
   const assigneeName = profiles.find((p) => p.id === assigneeId)?.name ?? null;
+  const assigneeLabel = assigneeId === TEAM_ASSIGNEE ? 'Equipe' : assigneeName;
   const personalName = personalUserId
     ? profiles.find((p) => p.id === personalUserId)?.name ?? null
     : assigneeName;
@@ -168,6 +174,8 @@ export function DailyFormModal({
     const reminderPersonalUserId = values.reminderNotifyAssignee && reminderOffsetsFor(values).length
       ? values.reminderPersonalUserId || null : null;
     const reminderGroups = reminderOffsetsFor(values).length ? values.reminderGroups : [];
+    const assignedToTeam = values.assigneeId === TEAM_ASSIGNEE;
+    const selectedAssigneeId = assignedToTeam ? null : values.assigneeId || null;
     setSubmitting(true);
     try {
       const startTime = values.startTime === '' ? null : values.startTime;
@@ -179,7 +187,8 @@ export function DailyFormModal({
           description: values.description,
           colorKey: values.colorKey as PostItColorKey,
           projectId: values.projectId === '' ? null : values.projectId,
-          assigneeId: values.assigneeId === '' ? null : values.assigneeId,
+          assigneeId: selectedAssigneeId,
+          assignedToTeam,
           startTime,
           reminderOffsets,
           reminderNotifyAssignee,
@@ -195,7 +204,8 @@ export function DailyFormModal({
           description: values.description,
           color_key: values.colorKey as PostItColorKey,
           project_id: values.projectId === '' ? null : values.projectId,
-          assignee_id: values.assigneeId === '' ? null : values.assigneeId,
+          assignee_id: selectedAssigneeId,
+          assigned_to_team: assignedToTeam,
           start_time: startTime,
           reminder_offsets: reminderOffsets,
           reminder_notify_assignee: reminderNotifyAssignee,
@@ -212,7 +222,8 @@ export function DailyFormModal({
           day,
           rowKey,
           projectId: values.projectId === '' ? null : values.projectId,
-          assigneeId: values.assigneeId === '' ? null : values.assigneeId,
+          assigneeId: selectedAssigneeId,
+          assignedToTeam,
           startTime,
           reminderOffsets,
           reminderNotifyAssignee,
@@ -250,7 +261,7 @@ export function DailyFormModal({
       : `${firstOffset} min`;
   const previewText = [
     `⏰ Em ${leadTime} (${startTimeValue || '--:--'}): ${titleValue || 'Título do post-it'}`,
-    `Responsável: ${assigneeName ?? '—'}`,
+    `Responsável: ${assigneeLabel ?? '—'}`,
   ].join('\n');
 
   const onDelete = async () => {
@@ -268,7 +279,17 @@ export function DailyFormModal({
     }
   };
 
-  const busy = submitting || deleting;
+  const busy = submitting || deleting || moving;
+
+  async function moveToDate() {
+    if (!onMoveToDate || !moveDay || moveDay === day) return;
+    setMoving(true);
+    try {
+      await onMoveToDate(moveDay);
+    } finally {
+      setMoving(false);
+    }
+  }
   const steps = canRepeat
     ? ['Tarefa', 'Horário e avisos', 'Repetição', 'Detalhes']
     : ['Tarefa', 'Horário e avisos', 'Detalhes'];
@@ -331,9 +352,16 @@ export function DailyFormModal({
             id="daily-assignee"
             className="panel-select"
             aria-invalid={Boolean(errors.assigneeId)}
-            {...register('assigneeId')}
+            {...register('assigneeId', {
+              onChange: (event) => {
+                if (event.target.value === TEAM_ASSIGNEE && !personalUserId) {
+                  setValue('reminderNotifyAssignee', false);
+                }
+              },
+            })}
           >
             <option value="">Selecione quem vai fazer…</option>
+            <option value={TEAM_ASSIGNEE}>Equipe</option>
             {profiles.map((profile) => (
               <option key={profile.id} value={profile.id}>
                 {profile.name}
@@ -387,7 +415,8 @@ export function DailyFormModal({
           reminderMode={reminderMode}
           hasTime={startTimeValue !== ''}
           personalName={personalName}
-          assigneeReachable={recipients && (personalUserId || assigneeId) ? recipients.has(personalUserId || assigneeId) : null}
+          assigneeReachable={recipients && (personalUserId || assigneeId)
+            ? recipients.has(personalUserId || assigneeId) : null}
           notifyAssignee={notifyAssignee}
         />
         {errors.reminderOffsets && <p className="panel-field__error">{errors.reminderOffsets.message}</p>}
@@ -406,6 +435,7 @@ export function DailyFormModal({
             groupsError={groupsError}
           />
         )}
+        {errors.reminderPersonalUserId && <p className="panel-field__error">{errors.reminderPersonalUserId.message}</p>}
         {errors.reminderGroups && <p className="panel-field__error">{errors.reminderGroups.message}</p>}
 
         </>}
@@ -500,6 +530,11 @@ export function DailyFormModal({
               {applyToSeries ? 'Parar de repetir' : 'Remover'}
             </button>
           )}
+          {onMoveToDate && step === 0 && moveDay === null && (
+            <button type="button" className="panel-btn" onClick={() => setMoveDay(day)} disabled={busy}>
+              Mover para data
+            </button>
+          )}
           <button type="button" className="panel-btn" onClick={onClose} disabled={busy}>
             Cancelar
           </button>
@@ -513,6 +548,19 @@ export function DailyFormModal({
             {step < lastStep ? 'Próximo' : isEdit ? 'Salvar' : repeatMode !== 'none' ? 'Criar repetição' : 'Colar post-it'}
           </button>
         </div>
+        {onMoveToDate && step === 0 && moveDay !== null && (
+          <div className="daily-move-date">
+            <div className="panel-field">
+              <label htmlFor="daily-move-day">Nova data</label>
+              <input id="daily-move-day" className="panel-input" type="date" autoFocus
+                value={moveDay} onInput={(event) => setMoveDay(event.currentTarget.value)} />
+            </div>
+            <button type="button" className="panel-btn" onClick={() => void moveToDate()}
+              disabled={busy || !moveDay || moveDay === day}>
+              {moving ? 'Movendo…' : 'Mover post-it'}
+            </button>
+          </div>
+        )}
       </form>
     </PanelOverlay>
   );

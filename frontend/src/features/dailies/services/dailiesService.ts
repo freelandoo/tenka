@@ -14,6 +14,7 @@ export interface CreateDailyTaskInput {
   rowKey: DailyRowKey;
   projectId: string | null;
   assigneeId: string | null;
+  assignedToTeam: boolean;
   /** `HH:MM` ou null. */
   startTime: string | null;
   /** Minutos antes do horário; [] = sem aviso. */
@@ -37,6 +38,7 @@ export interface UpdateDailyTaskInput {
   color_key?: PostItColorKey;
   project_id?: string | null;
   assignee_id?: string | null;
+  assigned_to_team?: boolean;
   start_time?: string | null;
   reminder_offsets?: number[];
   reminder_notify_assignee?: boolean;
@@ -114,7 +116,7 @@ export async function moveDailyTask(
   id: string,
   toDay: string,
   toRow: DailyRowKey,
-  toIndex: number,
+  toIndex?: number,
 ): Promise<void> {
   await apiRequest(`/dailies/${id}/move`, {
     method: 'POST',

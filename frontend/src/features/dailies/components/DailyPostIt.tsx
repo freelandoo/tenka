@@ -13,6 +13,7 @@ interface DailyPostItProps {
   assigneeName: string | null;
   /** Planning item promoted from a previous week. */
   isOverdue?: boolean;
+  isHighlighted?: boolean;
   onOpen(taskId: string): void;
   /** true logo após um drag — suprime o click fantasma que o segue. */
   dragGuard?: MutableRefObject<boolean>;
@@ -27,6 +28,7 @@ export function DailyPostIt({
   projectName,
   assigneeName,
   isOverdue = false,
+  isHighlighted = false,
   onOpen,
   dragGuard,
 }: DailyPostItProps) {
@@ -64,6 +66,7 @@ export function DailyPostIt({
       style={style}
       data-postit-color={task.color_key}
       data-task-id={task.id}
+      data-rescheduled={isHighlighted || undefined}
       className={`postit postit--daily${isOverdue ? ' postit--overdue' : ''}${
         isDragging ? ' postit--dragging' : ''
       }`}

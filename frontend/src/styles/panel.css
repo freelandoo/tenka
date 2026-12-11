@@ -1987,6 +1987,25 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 .diarias__period label { cursor: pointer; }
 .diarias__select { min-width: 132px; }
 
+.diarias__filter {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.diarias__filter-button[aria-pressed='true'] {
+  color: var(--panel-text);
+  background: var(--panel-accent-soft);
+  border-color: var(--panel-accent);
+}
+
+.daily-move-date {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+
 /* ---- abas de semana ---- */
 .diarias__weeks {
   display: flex;
@@ -2033,6 +2052,19 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 }
 
 .diarias__week[aria-selected='true'] .diarias__week-range { color: var(--panel-text-dim); }
+
+.diarias__week.diarias__week--over {
+  background: var(--panel-accent-soft);
+  border-color: var(--panel-accent);
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -2px;
+  color: var(--panel-text);
+}
+
+.postit--daily[data-rescheduled='true'] {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: 2px;
+}
 
 /* ---- grade ---- */
 .diarias__scroll {

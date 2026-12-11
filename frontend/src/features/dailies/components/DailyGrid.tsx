@@ -7,6 +7,7 @@ import {
   TouchSensor,
   closestCorners,
   pointerWithin,
+  useDroppable,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -17,12 +18,16 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import type { DailyRowKey, DailyTaskRow } from '../../../lib/supabase/database.types';
 import { DAILY_ROWS, DAILY_ROW_LABELS, cellKey } from '../hooks/useDailies';
-import { WEEKDAY_LABELS, formatDayShort, isInMonth } from '../weeks';
+import { WEEKDAY_LABELS, formatDayShort, isInMonth, type DailyWeek } from '../weeks';
 import { CELL_DROPPABLE_PREFIX, DailyCell } from './DailyCell';
 import { DailyPostItOverlay } from './DailyPostIt';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
 interface DailyGridProps {
+  weeks: DailyWeek[];
+  activeWeekStart: string | undefined;
+  onSelectWeek(index: number): void;
+  showDays: boolean;
   /** Os 7 dias da semana exibida, de segunda a domingo. */
   days: string[];
   /** Mês/ano em foco — dias fora dele aparecem esmaecidos. */
@@ -30,22 +35,39 @@ interface DailyGridProps {
   month: number;
   today: string;
   cells: Map<string, DailyTaskRow[]>;
+  visibleTaskIds: Set<string>;
+  highlightedTaskId: string | null;
   taskById: Map<string, DailyTaskRow>;
   overdueTaskIds: Set<string>;
   projectNameById: Map<string, string>;
   assigneeNameById: Map<string, string>;
   onMove(id: string, toDay: string, toRow: DailyRowKey, toIndex: number): void;
+  onMoveToWeek(task: DailyTaskRow, monday: string): void;
   onOpen(taskId: string): void;
   onAdd(day: string, rowKey: DailyRowKey): void;
 }
 
-// Mesma estratégia do Kanban: closestCorners sozinho nunca resolve para uma
-// célula vazia, então o post-it da célula vizinha vencia sempre a colisão. O
-// fallback preserva o arraste por teclado, que não tem ponteiro.
-const collisionDetection: CollisionDetection = (args) => {
-  const pointerCollisions = pointerWithin(args);
-  return pointerCollisions.length > 0 ? pointerCollisions : closestCorners(args);
-};
+const WEEK_DROP_PREFIX = 'week:';
+const collisionDetection: CollisionDetection = (args) =>
+  args.pointerCoordinates ? pointerWithin(args) : closestCorners(args);
+
+function DailyWeekTab({ week, selected, onSelect }: {
+  week: DailyWeek;
+  selected: boolean;
+  onSelect(): void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: WEEK_DROP_PREFIX + week.start,
+  });
+  return (
+    <button ref={setNodeRef} type="button" role="tab" aria-selected={selected}
+      className={`diarias__week${isOver ? ' diarias__week--over' : ''}`} onClick={onSelect}
+    >
+      <span className="diarias__week-index">S{week.index}</span>
+      <span className="diarias__week-range">{week.label}</span>
+    </button>
+  );
+}
 
 interface CellTarget {
   day: string;
@@ -62,16 +84,23 @@ function cellOf(id: string, taskById: Map<string, DailyTaskRow>): CellTarget | n
 }
 
 export function DailyGrid({
+  weeks,
+  activeWeekStart,
+  onSelectWeek,
+  showDays,
   days,
   year,
   month,
   today,
   cells,
+  visibleTaskIds,
+  highlightedTaskId,
   taskById,
   overdueTaskIds,
   projectNameById,
   assigneeNameById,
   onMove,
+  onMoveToWeek,
   onOpen,
   onAdd,
 }: DailyGridProps) {
@@ -105,7 +134,11 @@ export function DailyGrid({
         over: { id: string | number } | null;
       }) {
         if (!over) return undefined;
-        const target = cellOf(String(over.id), taskById);
+        const overId = String(over.id);
+        if (overId.startsWith(WEEK_DROP_PREFIX)) {
+          return `${taskTitle(active.id)} sobre a semana de ${formatDayShort(overId.slice(WEEK_DROP_PREFIX.length))}.`;
+        }
+        const target = cellOf(overId, taskById);
         return target
           ? `${taskTitle(active.id)} sobre ${DAILY_ROW_LABELS[target.rowKey]} de ${formatDayShort(
               target.day,
@@ -163,6 +196,10 @@ export function DailyGrid({
     if (!task) return;
 
     const overId = String(over.id);
+    if (overId.startsWith(WEEK_DROP_PREFIX)) {
+      onMoveToWeek(task, overId.slice(WEEK_DROP_PREFIX.length));
+      return;
+    }
     const target = cellOf(overId, taskById);
     if (!target) return;
 
@@ -179,7 +216,7 @@ export function DailyGrid({
 
     if (task.day === target.day && task.row_key === target.rowKey) {
       const currentIndex = targetList.findIndex((t) => t.id === activeId);
-      if (currentIndex === targetIndex) return;
+      if (currentIndex === targetIndex && !overdueTaskIds.has(activeId)) return;
     }
 
     onMove(activeId, target.day, target.rowKey, targetIndex);
@@ -206,7 +243,16 @@ export function DailyGrid({
         setOverCell(null);
       }}
     >
-      <div className="diarias__scroll">
+      <div className="diarias__weeks" role="tablist" aria-label="Semanas do mês">
+        {weeks.map((week, index) => (
+          <DailyWeekTab key={week.start} week={week} selected={week.start === activeWeekStart}
+            onSelect={() => {
+              if (!dragGuard.current) onSelectWeek(index);
+            }}
+          />
+        ))}
+      </div>
+      {showDays && <div className="diarias__scroll">
         <div className="diarias__grid">
           {/* Cabeçalho: canto vazio + os 7 dias */}
           <div className="diarias__corner" aria-hidden="true" />
@@ -229,6 +275,8 @@ export function DailyGrid({
               days={days}
               today={today}
               cells={cells}
+              visibleTaskIds={visibleTaskIds}
+              highlightedTaskId={highlightedTaskId}
               overdueTaskIds={overdueTaskIds}
               projectNameById={projectNameById}
               assigneeNameById={assigneeNameById}
@@ -240,7 +288,7 @@ export function DailyGrid({
             />
           ))}
         </div>
-      </div>
+      </div>}
 
       <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
         {activeTask ? (
@@ -250,7 +298,8 @@ export function DailyGrid({
               activeTask.project_id ? projectNameById.get(activeTask.project_id) ?? null : null
             }
             assigneeName={
-              activeTask.assignee_id ? assigneeNameById.get(activeTask.assignee_id) ?? null : null
+              activeTask.assigned_to_team ? 'Equipe'
+                : activeTask.assignee_id ? assigneeNameById.get(activeTask.assignee_id) ?? null : null
             }
             isOverdue={overdueTaskIds.has(activeTask.id)}
           />
@@ -265,6 +314,8 @@ interface RowProps {
   days: string[];
   today: string;
   cells: Map<string, DailyTaskRow[]>;
+  visibleTaskIds: Set<string>;
+  highlightedTaskId: string | null;
   overdueTaskIds: Set<string>;
   projectNameById: Map<string, string>;
   assigneeNameById: Map<string, string>;
@@ -280,6 +331,8 @@ function Row({
   days,
   today,
   cells,
+  visibleTaskIds,
+  highlightedTaskId,
   overdueTaskIds,
   projectNameById,
   assigneeNameById,
@@ -304,7 +357,8 @@ function Row({
             <DailyCell
               day={day}
               rowKey={rowKey}
-              tasks={cells.get(key) ?? []}
+              tasks={cells.get(key)?.filter((task) => visibleTaskIds.has(task.id)) ?? []}
+              highlightedTaskId={highlightedTaskId}
               overdueTaskIds={overdueTaskIds}
               projectNameById={projectNameById}
               assigneeNameById={assigneeNameById}

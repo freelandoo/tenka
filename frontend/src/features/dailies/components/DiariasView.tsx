@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type {
   DailyRowKey,
@@ -11,6 +11,7 @@ import { useDailies } from '../hooks/useDailies';
 import {
   MONTH_LABELS,
   defaultWeekIndex,
+  formatDayShort,
   todayISO,
   weeksOfMonth,
   yearOptions,
@@ -46,6 +47,8 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
   const [month, setMonth] = useState(initial.month);
   const [weekIndex, setWeekIndex] = useState(initial.weekIndex);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
+  const [filter, setFilter] = useState<'mine' | 'all'>('mine');
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
 
   const weeks = useMemo(() => weeksOfMonth(year, month), [year, month]);
   // Meses têm de 4 a 6 semanas; o clamp evita índice órfão ao trocar de mês.
@@ -59,6 +62,20 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     true,
     isCurrentWeek ? today : null,
   );
+  const visibleTaskIds = useMemo(() => new Set(
+    [...taskById.values()]
+      .filter((task) => filter === 'all' || task.assigned_to_team
+        || (currentUserId !== null && task.assignee_id === currentUserId))
+      .map((task) => task.id),
+  ), [taskById, filter, currentUserId]);
+
+  const showHighlight = status === 'ready' && highlightedTaskId !== null
+    && visibleTaskIds.has(highlightedTaskId);
+  useEffect(() => {
+    if (!showHighlight) return;
+    const timeout = window.setTimeout(() => setHighlightedTaskId(null), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [showHighlight, highlightedTaskId]);
 
   const projectNameById = useMemo(
     () => new Map(projects.map((p) => [p.id, p.name])),
@@ -91,6 +108,27 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     },
     [move, toast],
   );
+
+  async function moveToDate(task: DailyTaskRow, toDay: string): Promise<boolean> {
+    const result = await move(task.id, toDay, task.row_key);
+    if (!result.ok) {
+      toast('error', result.message ?? 'Falha ao mover o post-it. Posição restaurada.');
+      return false;
+    }
+    const index = weeks.findIndex((item) => toDay >= item.start && toDay <= item.end);
+    if (index >= 0) {
+      setWeekIndex(index);
+    } else {
+      const nextYear = Number(toDay.slice(0, 4));
+      const nextMonth = Number(toDay.slice(5, 7));
+      setYear(nextYear);
+      setMonth(nextMonth);
+      setWeekIndex(defaultWeekIndex(weeksOfMonth(nextYear, nextMonth), toDay));
+    }
+    setHighlightedTaskId(task.id);
+    toast('success', `Post-it movido para ${formatDayShort(toDay)}.`);
+    return true;
+  }
 
   const handleOpen = useCallback(
     (taskId: string) => {
@@ -135,30 +173,46 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
             value={year}
             onChange={(event) => changeYear(Number(event.target.value))}
           >
-            {yearOptions(initial.year).map((option) => (
+            {[...new Set([...yearOptions(initial.year), year])].sort((a, b) => a - b).map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
             ))}
           </select>
         </div>
+        <div className="diarias__filter" role="group" aria-label="Filtrar post-its por responsável">
+          <button type="button" className="panel-btn diarias__filter-button"
+            aria-pressed={filter === 'mine'} onClick={() => setFilter('mine')}>Minhas</button>
+          <button type="button" className="panel-btn diarias__filter-button"
+            aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
+        </div>
       </div>
 
-      <div className="diarias__weeks" role="tablist" aria-label="Semanas do mês">
-        {weeks.map((item, index) => (
-          <button
-            key={item.start}
-            type="button"
-            role="tab"
-            aria-selected={index === Math.min(weekIndex, weeks.length - 1)}
-            className="diarias__week"
-            onClick={() => setWeekIndex(index)}
-          >
-            <span className="diarias__week-index">S{item.index}</span>
-            <span className="diarias__week-range">{item.label}</span>
-          </button>
-        ))}
-      </div>
+      <DailyGrid
+        weeks={weeks}
+        activeWeekStart={week?.start}
+        onSelectWeek={setWeekIndex}
+        showDays={status === 'ready' && Boolean(week)}
+        days={week?.days ?? []}
+        year={year}
+        month={month}
+        today={today}
+        cells={cells}
+        taskById={taskById}
+        overdueTaskIds={overdueTaskIds}
+        projectNameById={projectNameById}
+        assigneeNameById={assigneeNameById}
+        visibleTaskIds={visibleTaskIds}
+        highlightedTaskId={showHighlight ? highlightedTaskId : null}
+        onMove={handleMove}
+        onMoveToWeek={(task, monday) => { void moveToDate(task, monday); }}
+        onOpen={handleOpen}
+        onAdd={handleAdd}
+      />
+
+      {status === 'ready' && filter === 'mine' && taskById.size > 0 && visibleTaskIds.size === 0 && (
+        <p className="panel-field__hint">Os outros post-its desta semana estão em Todos.</p>
+      )}
 
       {status === 'loading' && (
         <p
@@ -183,23 +237,6 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
         </div>
       )}
 
-      {status === 'ready' && week && (
-        <DailyGrid
-          days={week.days}
-          year={year}
-          month={month}
-          today={today}
-          cells={cells}
-          taskById={taskById}
-          overdueTaskIds={overdueTaskIds}
-          projectNameById={projectNameById}
-          assigneeNameById={assigneeNameById}
-          onMove={handleMove}
-          onOpen={handleOpen}
-          onAdd={handleAdd}
-        />
-      )}
-
       {form.mode !== 'closed' && (
         <DailyFormModal
           task={form.mode === 'edit' ? form.task : null}
@@ -208,6 +245,9 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
           projects={projects}
           profiles={profiles}
           currentUserId={currentUserId}
+          onMoveToDate={form.mode === 'edit' ? async (day) => {
+            if (await moveToDate(form.task, day)) setForm({ mode: 'closed' });
+          } : undefined}
           onClose={() => setForm({ mode: 'closed' })}
           onSaved={() => void refresh()}
         />

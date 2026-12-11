@@ -73,6 +73,22 @@ describe.skipIf(!enabled)('repetição dos post-its no Postgres', () => {
     expect(offsets.rows[0]!.reminder_personal_user_id).toBe(userId);
   });
 
+  it('propaga Equipe nas recorrências e move só a ocorrência escolhida', async () => {
+    const id = await withActor(userId, (db) =>
+      createSeries(db, { ...fields('Alinhamento semanal'), assignedToTeam: true },
+        { frequency: 'weekly', weekdays: [1], endsOn: '2027-01-11' }, '2027-01-04'));
+    await generateOccurrences('2027-01-11');
+    const query = `select id, assignee_id, assigned_to_team, day::text, series_day::text
+                   from public.daily_tasks where series_id = $1 order by series_day`;
+    const { rows } = await getPool().query(query, [id]);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.assigned_to_team && row.assignee_id === null)).toBe(true);
+    await withActor(userId, (db) => db.query(
+      "select public.move_daily_task($1, '2027-01-18', 'planejamento', 2147483647)", [rows[0]!.id]));
+    const moved = await getPool().query(query, [id]);
+    expect(moved.rows).toEqual([{ ...rows[0], day: '2027-01-18' }, rows[1]]);
+  });
+
   it('trocar o dia da semana no meio da semana gera o novo dia daquela mesma semana', async () => {
     // Quinta (07/01/2027) toda semana; a partir da quinta 14/01 vira segunda.
     const id = await withActor(userId, (db) =>

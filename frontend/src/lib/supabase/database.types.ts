@@ -116,6 +116,7 @@ export interface DailyTaskRow {
    * um perfil não pode apagar o registro do trabalho já feito.
    */
   assignee_id: string | null;
+  assigned_to_team: boolean;
   /** Horário opcional `HH:MM:SS` (coluna `time`, hora local de SP). */
   start_time: string | null;
   /** Série de repetição (migration 0078); null para post-it avulso. */

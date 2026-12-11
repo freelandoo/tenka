@@ -38,6 +38,7 @@ export interface SeriesFields {
   colorKey: string;
   projectId: string | null;
   assigneeId: string | null;
+  assignedToTeam?: boolean;
   startTime: string | null;
   reminderOffsets: number[];
   reminderNotifyAssignee: boolean;
@@ -112,7 +113,8 @@ export async function createSeries(
   rule: RepeatRule,
   startsOn: string,
 ): Promise<string> {
-  await assertAssignee(db, fields.assigneeId);
+  const assigneeId = fields.assignedToTeam ? null : fields.assigneeId;
+  await assertAssignee(db, assigneeId);
   assertEnd(rule, startsOn);
   const { weekdays, monthDay } = ruleColumns(rule);
   const { rows } = await db.query<{ id: string }>(
@@ -120,17 +122,17 @@ export async function createSeries(
        (title, description, color_key, project_id, assignee_id, start_time,
         frequency, weekdays, month_day, starts_on, ends_on, generated_until, created_by,
         reminder_offsets, reminder_notify_assignee, reminder_groups, reminder_confirmed_groups,
-        reminder_personal_user_id)
-     values (trim($1), $2, $3, $4, coalesce($5, public.current_user_id()), $6,
+        reminder_personal_user_id, assigned_to_team)
+     values (trim($1), $2, $3, $4, case when $18 then null else coalesce($5, public.current_user_id()) end, $6,
              $7, $8::smallint[], $9, $10::date, $11,
              -- Não gera passado distante: uma data antiga criaria milhares de post-its.
              greatest($10::date - 1, timezone('America/Sao_Paulo', now())::date - $12::int),
-             public.current_user_id(), $13::smallint[], $14, $15::text[], $16::text[], $17)
+             public.current_user_id(), $13::smallint[], $14, $15::text[], $16::text[], $17, $18)
      returning id`,
-    [fields.title, fields.description, fields.colorKey, fields.projectId, fields.assigneeId,
+    [fields.title, fields.description, fields.colorKey, fields.projectId, assigneeId,
      fields.startTime, rule.frequency, weekdays, monthDay, startsOn, rule.endsOn, MAX_BEHIND_DAYS,
      uniqueOffsets(fields.reminderOffsets), fields.reminderNotifyAssignee, fields.reminderGroups,
-     fields.reminderConfirmedGroups, fields.reminderPersonalUserId],
+     fields.reminderConfirmedGroups, fields.reminderPersonalUserId, fields.assignedToTeam ?? false],
   );
   return rows[0]!.id;
 }
@@ -165,7 +167,8 @@ export async function updateSeriesFrom(
   rule: RepeatRule,
 ): Promise<void> {
   const { seriesId, from: occurrenceDay } = await lockOccurrence(db, taskId);
-  await assertAssignee(db, fields.assigneeId);
+  const assigneeId = fields.assignedToTeam ? null : fields.assigneeId;
+  await assertAssignee(db, assigneeId);
   assertEnd(rule, occurrenceDay);
   const { weekdays, monthDay } = ruleColumns(rule);
   const start = await db.query<{ from: string }>(
@@ -188,12 +191,12 @@ export async function updateSeriesFrom(
             month_day = $10, ends_on = $11, reminder_offsets = $13::smallint[],
             reminder_notify_assignee = $14, reminder_groups = $15::text[],
             reminder_confirmed_groups = $16::text[], reminder_personal_user_id = $17,
-            generated_until = $12::date - 1
+            assigned_to_team = $18, generated_until = $12::date - 1
       where id = $1`,
     [seriesId, fields.title, fields.description, fields.colorKey, fields.projectId,
-     fields.assigneeId, fields.startTime, rule.frequency, weekdays, monthDay, rule.endsOn, from,
+     assigneeId, fields.startTime, rule.frequency, weekdays, monthDay, rule.endsOn, from,
      uniqueOffsets(fields.reminderOffsets), fields.reminderNotifyAssignee, fields.reminderGroups,
-     fields.reminderConfirmedGroups, fields.reminderPersonalUserId],
+     fields.reminderConfirmedGroups, fields.reminderPersonalUserId, fields.assignedToTeam ?? false],
   );
 }
 

@@ -27,7 +27,7 @@ import {
 const DAILY_PATCH_COLS = [
   'title', 'description', 'color_key', 'project_id', 'assignee_id', 'start_time',
   'reminder_offsets', 'reminder_notify_assignee', 'reminder_groups', 'reminder_confirmed_groups',
-  'reminder_personal_user_id',
+  'reminder_personal_user_id', 'assigned_to_team',
 ] as const;
 
 const groupsSchema = z.array(z.string()).max(100).default([]);
@@ -48,6 +48,7 @@ const createSchema = z.object({
   rowKey: z.enum(['planejamento', 'execucao']),
   projectId: z.string().uuid().nullable().default(null),
   assigneeId: z.string().uuid().nullable().default(null),
+  assignedToTeam: z.boolean().default(false),
   startTime: timeSchema,
   reminderOffsets: reminderOffsetsSchema,
   reminderNotifyAssignee: z.boolean().default(true),
@@ -64,7 +65,7 @@ const seriesSchema = createSchema.omit({ day: true, rowKey: true }).extend({ rep
 const moveSchema = z.object({
   day: z.string(),
   rowKey: z.enum(['planejamento', 'execucao']),
-  index: z.number().int().nonnegative(),
+  index: z.number().int().min(0).max(2147483647).default(2147483647),
 });
 
 const rangeSchema = z.object({
@@ -126,15 +127,16 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
           [i.title, i.day, i.rowKey, i.colorKey, i.description, i.projectId, i.assigneeId],
         );
         const created = (rows[0] as { id: string }).id;
-        if (i.startTime || i.reminderOffsets.length) {
+        if (i.startTime || i.reminderOffsets.length || i.assignedToTeam) {
           await client.query(
             `update public.daily_tasks
                 set start_time = $2, reminder_offsets = $3::smallint[], reminder_notify_assignee = $4,
                     reminder_groups = $5::text[], reminder_confirmed_groups = $6::text[],
-                    reminder_personal_user_id = $7
+                    reminder_personal_user_id = $7, assigned_to_team = $8,
+                    assignee_id = case when $8 then null else assignee_id end
               where id = $1`,
             [created, i.startTime, uniqueOffsets(i.reminderOffsets), i.reminderNotifyAssignee,
-             i.reminderGroups, confirmed, i.reminderPersonalUserId],
+             i.reminderGroups, confirmed, i.reminderPersonalUserId, i.assignedToTeam],
           );
         }
         return created;
@@ -148,6 +150,11 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/dailies/:id', staffOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = { ...((req.body ?? {}) as Record<string, unknown>) };
+    if (body.assigned_to_team !== undefined && typeof body.assigned_to_team !== 'boolean') {
+      return reply.code(400).send({ error: 'invalid-body' });
+    }
+    if (body.assigned_to_team === true) body.assignee_id = null;
+    else if (typeof body.assignee_id === 'string') body.assigned_to_team = false;
     if (body.reminder_offsets !== undefined) {
       const offsets = reminderOffsetsSchema.safeParse(body.reminder_offsets);
       if (!offsets.success) return reply.code(400).send({ error: 'invalid-body' });
@@ -268,7 +275,7 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     const q = rangeSchema.safeParse(req.query);
     if (!q.success) return reply.code(400).send({ error: 'invalid-query' });
     const { rows } = await getPool().query(
-      `select assignee_id, project_id, row_key from public.daily_tasks
+      `select assignee_id, assigned_to_team, project_id, row_key from public.daily_tasks
         where day >= $1 and day <= $2`,
       [q.data.start, q.data.end],
     );

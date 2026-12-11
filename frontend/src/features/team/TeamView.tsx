@@ -6,6 +6,7 @@ import { MONTH_LABELS, monthRange, todayISO, yearOptions } from '../dailies/week
 import { FinanceView } from './FinanceView';
 import * as service from './teamService';
 import type { MonthStats, Tally } from './teamService';
+import { TEAM_ASSIGNEE } from '../dailies/schemas';
 
 interface TeamViewProps {
   projects: BoardProject[];
@@ -63,6 +64,7 @@ export function TeamView({ projects, profiles }: TeamViewProps) {
   const assigneeLines = useMemo<StatLine[]>(() => {
     if (!stats) return [];
     const nameById = new Map(profiles.map((p) => [p.id, p.name]));
+    nameById.set(TEAM_ASSIGNEE, 'Equipe');
     return [...stats.byAssignee.entries()]
       .map(([id, tally]) => ({
         key: id ?? 'sem-responsavel',

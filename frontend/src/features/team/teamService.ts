@@ -1,5 +1,6 @@
 import { apiRequest } from '../../lib/api/client';
 import type { DailyRowKey } from '../../lib/supabase/database.types';
+import { TEAM_ASSIGNEE } from '../dailies/schemas';
 
 /**
  * Contagem de post-its da diária. `planejadas` e `executadas` saem das duas
@@ -16,6 +17,7 @@ export interface Tally {
 /** Linha crua reduzida ao que a contagem precisa. */
 interface StatRow {
   assignee_id: string | null;
+  assigned_to_team?: boolean;
   project_id: string | null;
   row_key: DailyRowKey;
 }
@@ -52,7 +54,7 @@ export function tallyRows(rows: StatRow[]): MonthStats {
     total: emptyTally(),
   };
   for (const row of rows) {
-    bump(stats.byAssignee, row.assignee_id, row.row_key);
+    bump(stats.byAssignee, row.assigned_to_team ? TEAM_ASSIGNEE : row.assignee_id, row.row_key);
     bump(stats.byProject, row.project_id, row.row_key);
     add(stats.total, row.row_key);
   }

@@ -11,6 +11,7 @@ interface DailyCellProps {
   day: string;
   rowKey: DailyRowKey;
   tasks: DailyTaskRow[];
+  highlightedTaskId: string | null;
   overdueTaskIds: Set<string>;
   projectNameById: Map<string, string>;
   assigneeNameById: Map<string, string>;
@@ -27,6 +28,7 @@ export function DailyCell({
   day,
   rowKey,
   tasks,
+  highlightedTaskId,
   overdueTaskIds,
   projectNameById,
   assigneeNameById,
@@ -55,8 +57,10 @@ export function DailyCell({
             key={task.id}
             task={task}
             projectName={task.project_id ? projectNameById.get(task.project_id) ?? null : null}
-            assigneeName={task.assignee_id ? assigneeNameById.get(task.assignee_id) ?? null : null}
+            assigneeName={task.assigned_to_team ? 'Equipe'
+              : task.assignee_id ? assigneeNameById.get(task.assignee_id) ?? null : null}
             isOverdue={overdueTaskIds.has(task.id)}
+            isHighlighted={task.id === highlightedTaskId}
             onOpen={onOpen}
             dragGuard={dragGuard}
           />

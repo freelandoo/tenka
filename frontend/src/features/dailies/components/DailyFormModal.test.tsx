@@ -28,12 +28,14 @@ describe('criação do post-it em etapas', () => {
       projects={[]} profiles={profiles} currentUserId={me} onClose={() => {}} onSaved={() => {}} />);
 
     await user.type(screen.getByRole('textbox', { name: 'O que será feito? *' }), 'Reunião semanal');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Responsável *' }), 'equipe');
     await user.click(screen.getByRole('button', { name: 'Próximo' }));
     expect(screen.getByText('Defina um horário acima para ativar os avisos.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Avisos no WhatsApp' })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Horário (opcional)'), { target: { value: '10:00' } });
     await user.selectOptions(screen.getByRole('combobox', { name: 'Avisos no WhatsApp' }), 'important');
+    await user.click(await screen.findByRole('checkbox', { name: 'Avisar uma pessoa no WhatsApp' }));
     await user.selectOptions(await screen.findByRole('combobox', { name: 'WhatsApp pessoal de' }), ana);
     await user.click(screen.getByRole('button', { name: 'Próximo' }));
     expect(screen.getByRole('heading', { name: 'Repetição' })).toBeInTheDocument();
@@ -42,6 +44,7 @@ describe('criação do post-it em etapas', () => {
     await user.click(screen.getByRole('button', { name: 'Criar repetição' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Reunião semanal', startTime: '10:00', reminderOffsets: [60, 10],
+      assigneeId: null, assignedToTeam: true,
       reminderPersonalUserId: ana, repeat: { frequency: 'weekly', weekdays: [4], endsOn: null },
     })));
   });
