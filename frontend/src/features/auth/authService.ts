@@ -46,6 +46,7 @@ export async function me(): Promise<ProfileRow> {
  */
 export async function logout(): Promise<void> {
   const tokens = loadTokens();
+  clearTokens();
   if (tokens) {
     try {
       // Chamada direta (sem apiRequest) para não disparar o fluxo de refresh.
@@ -58,7 +59,6 @@ export async function logout(): Promise<void> {
       /* ignore — limpar local basta para deslogar o navegador */
     }
   }
-  clearTokens();
 }
 
 /** Troca a própria senha (autenticado). */
