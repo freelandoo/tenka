@@ -191,6 +191,24 @@
   text-transform: uppercase;
 }
 
+.panel-session-recovery {
+  padding: 28px;
+  text-align: center;
+  letter-spacing: normal;
+  text-transform: none;
+  font-family: var(--panel-font, 'Inter', sans-serif);
+  font-size: 15px;
+}
+.panel-session-recovery h1 {
+  max-width: 32rem;
+  margin: 0 auto 12px;
+  color: #f3f4f6;
+  font-size: 22px;
+  line-height: 1.35;
+}
+.panel-session-recovery p { max-width: 30rem; margin: 0; line-height: 1.6; }
+.panel-session-recovery button:focus-visible { outline: 2px solid #f15a24; outline-offset: 4px; }
+
 .panel-session-loading__pulse {
   width: 34px;
   height: 34px;

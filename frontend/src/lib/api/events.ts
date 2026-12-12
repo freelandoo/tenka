@@ -92,8 +92,10 @@ function scheduleReopen(): void {
     reconnectTimer = null;
     if (refCount === 0) return;
     // O token pode ter expirado (foi ele que derrubou o stream) — renova antes.
-    await refreshAccessToken();
-    if (refCount > 0) open();
+    const renewed = await refreshAccessToken();
+    // null também pode ser uma falha transitória com rotação incerta.
+    // Não reabre com o token antigo nem repete refresh por timer nesse caso.
+    if (renewed && refCount > 0) open();
   }, 3000);
 }
 
