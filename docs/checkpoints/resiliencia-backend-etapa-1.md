@@ -71,4 +71,7 @@ npm test -- src/db/pool.integration.test.ts
 
 ## Git e revisão
 
-Implementação e checkpoint preparados para commit/push somente nesta branch. PR draft para master será registrado abaixo após sua criação; sem merge/auto-merge.
+- Commit de implementação/testes/checkpoint: `4b7ffbb` (`fix(backend): contain idle pool errors and finance tick rejections`).
+- Push confirmado para `origin/codex/tenka-resilience-backend`, com upstream configurado.
+- [PR #1](https://github.com/freelandoo/tenka/pull/1), **draft**, base `master`, anexado ao chat; sem merge/auto-merge.
+- Esta atualização documental registra a entrega após criar o PR e será enviada à mesma branch. Worktree limpa após o commit final de documentação; nenhum arquivo de outro trabalho incluído.
