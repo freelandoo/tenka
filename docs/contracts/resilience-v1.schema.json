@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tenka:contracts:resilience:v1",
+  "title": "Tenka resilience v1 — target additive contracts",
+  "description": "Schemas for newly standardized infrastructure responses, not a replacement for every legacy domain response.",
+  "$defs": {
+    "InfrastructureError": {
+      "type": "object",
+      "required": ["error", "message", "requestId", "retryable"],
+      "properties": {
+        "error": { "enum": ["service-unavailable", "dependency-timeout", "operation-uncertain", "internal-error"] },
+        "message": { "type": "string", "minLength": 1 },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "retryable": { "type": "boolean", "description": "Transient condition, never permission to replay a mutation." },
+        "retryAfterSeconds": { "type": "integer", "minimum": 1, "maximum": 30 }
+      },
+      "allOf": [{
+        "if": { "properties": { "error": { "enum": ["operation-uncertain", "internal-error"] } }, "required": ["error"] },
+        "then": { "properties": { "retryable": { "const": false } } }
+      }],
+      "additionalProperties": true
+    },
+    "Readiness": {
+      "type": "object",
+      "required": ["status", "service", "db", "time", "state"],
+      "properties": {
+        "status": { "enum": ["ready", "not-ready"] },
+        "service": { "const": "tenka-backend" },
+        "db": { "type": "boolean" },
+        "time": { "type": "string", "format": "date-time" },
+        "state": { "enum": ["starting", "ready", "degraded", "draining", "failed"] }
+      },
+      "allOf": [{
+        "if": { "properties": { "status": { "const": "ready" } }, "required": ["status"] },
+        "then": { "properties": { "db": { "const": true }, "state": { "const": "ready" } } },
+        "else": { "properties": { "state": { "enum": ["starting", "degraded", "draining", "failed"] } } }
+      }],
+      "additionalProperties": true
+    }
+  }
+}

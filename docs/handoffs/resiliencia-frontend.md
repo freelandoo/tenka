@@ -1,0 +1,19 @@
+# Chat frontend — etapa 1 da resiliência
+
+Você é responsável exclusivamente por frontend na ETAPA 1 do [plano](../plans/resiliencia-tenka.md). Leia a [ADR](../architecture/0001-resiliencia.md), o [schema](../contracts/resilience-v1.schema.json), AGENTS/CLAUDE e a skill local `.agents/skills/diagnosing-bugs/SKILL.md`. Use `project-start-check`, `codebase-memory`, `codex-claude-design-stack`, `impeccable-design-polish` e `delivery-evidence`.
+
+Trabalhe somente em `C:/Users/Victor/.codex/worktrees/tenka-resilience-frontend/tenka`, branch `codex/tenka-resilience-frontend`. Antes de editar, confira cwd e branch, e anexe essa worktree ao seu chat com `attach_worktree` se disponível. Não criar outra worktree.
+
+Você não está sozinho no repositório: há um chat backend em outra worktree e o coordenador é dono de integração, ADR, contrato e plano. Não reverter alterações de outros. Não editar backend, Innovation Week, regras globais, outras skills ou o checkout principal. Preserve alterações preexistentes no principal: `backend/src/modules/auditEvents.test.ts` e `docs/diagnostico-comercial-financeiro.md`.
+
+Escopo F1: classificar resultado do refresh e preservar sessão em falha transitória; estado recuperável de bootstrap em AuthContext e TODOS os guards; mensagem acessível de recuperação e testes. Dono: `frontend/src/lib/api/client.ts`, consumidores diretamente necessários (`events.ts` somente para compatibilidade da chamada de refresh), `frontend/src/features/auth/`, estilos/componentes estritamente necessários e testes correspondentes. Não adicionar banner global, polling, política geral de retry, SSE novo, redesign ou reformular telas financeiras nesta etapa.
+
+Riscos confirmados: doRefresh limpa tokens em qualquer HTTP não OK; apiRequest pode limpar tokens por 401 original mesmo se refresh falhou por rede; AuthContext transforma qualquer erro de me em signed-out. Preserve single-flight, rotação e isolamento por papel. Código real de refresh inválido: `invalid-refresh` 401; `user-disabled` 403 também invalida. 403 de recurso não faz logout global. Logout explícito continua funcionando. Não repetir refresh cegamente após timeout: a rotação pode ter ocorrido.
+
+Ao adicionar estado temporariamente indisponível, nenhum guard pode cair no retorno default e abrir conteúdo protegido antes de perfil confirmado. Com perfil já verificado, preservá-lo em falha transitória, sem inventar nova autorização. Preservar rota e dados de formulário; não armazenar novos dados sensíveis em localStorage. Manter assinatura de ApiError e compatibilidade com API antiga sem novos campos obrigatórios.
+
+Grafo principal consultado em 12/12: geração 17:13:46 UTC, cobertura best-effort sem lacuna nos arquivos centrais; rastreio apiRequest parcialmente paginado encontrou amplo impacto. Conferir consumidores necessários antes de mudar tipos/exportações; não assumir inventário exaustivo. Worktree pode não estar indexada: usar fallback por fonte conforme skill.
+
+Testes vermelhos para refresh 503, rede, access401 seguido de refresh indisponível, refresh inválido, conta desativada, single-flight e bootstrap com guards de admin/staff/client. Depois `npm run build` e `npm test` em frontend. QA visual pelo navegador integrado do Codex, com mocks/dados fictícios locais e 360/768/1440 px; sem Playwright MCP. Não usar tokens reais em fixture, console ou screenshot. Se browser integrado indisponível, registrar bloqueio de QA. Não usar produção como ambiente de teste de falha.
+
+Finalize etapa 1: checkpoint `docs/checkpoints/resiliencia-frontend-etapa-1.md`, commit somente dos seus arquivos, push da sua branch e PR draft para master com evidências, sem merge/auto-merge. Anexe PR ao chat se ferramenta existir. Não publicar código novo nem alterar produção. Pare após a etapa 1; o coordenador revisa os dois lados antes da etapa 2. Relate limitações e não declare todas as fases implementadas.
