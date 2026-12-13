@@ -1,6 +1,7 @@
 import { Pool, types, type PoolClient } from 'pg';
 import { Kysely, PostgresDialect } from 'kysely';
 import { env, hasDatabase } from '../env';
+import { reportFailure } from '../runtime/reportFailure';
 
 // O driver pg converte `date` (OID 1082) num Date do JS, que ao virar JSON
 // ganha hora e fuso ("2026-07-23T00:00:00.000Z"). O frontend trata toda coluna
@@ -50,7 +51,12 @@ export function getPool(): Pool {
           ? { rejectUnauthorized: env.databaseSslRejectUnauthorized }
           : undefined,
       max: 10,
+      // Bounds new connections and the wait for a free pool slot, not SQL.
+      // Migrations and long jobs keep their own query/execution budgets.
+      connectionTimeoutMillis: 5_000,
     });
+    // pg removes the broken idle client itself. Keep other transactions alive.
+    pool.on('error', (error) => reportFailure('db.pool.idle_error', error));
   }
   return pool;
 }

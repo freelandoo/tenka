@@ -1,4 +1,5 @@
 import { getPool, withActor } from '../db/pool';
+import { reportFailure } from '../runtime/reportFailure';
 import type { PoolClient } from 'pg';
 import { env, hasAsaas } from '../env';
 import { asaas, AsaasError } from './asaas';
@@ -2472,17 +2473,25 @@ export async function runFinanceWorker(): Promise<void> {
   }
 }
 
+function runBackgroundTick(source: 'start' | 'timer' | 'kick'): void {
+  // Keep explicit awaited runs rejecting; only these detached entry points own
+  // reporting. runFinanceWorker's finally releases the existing in-flight guard.
+  void runFinanceWorker().catch((error: unknown) => {
+    reportFailure('finance.worker.tick_failed', error, source);
+  });
+}
+
 export const financeWorker = {
   start(): void {
     if (timer) return;
-    void runFinanceWorker();
-    timer = setInterval(() => void runFinanceWorker(), 10_000);
+    runBackgroundTick('start');
+    timer = setInterval(() => runBackgroundTick('timer'), 10_000);
   },
   stop(): void {
     if (timer) clearInterval(timer);
     timer = null;
   },
   kick(): void {
-    setImmediate(() => void runFinanceWorker());
+    setImmediate(() => runBackgroundTick('kick'));
   },
 };
