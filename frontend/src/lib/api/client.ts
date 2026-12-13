@@ -14,11 +14,11 @@
  * Nenhum dado de domínio é persistido em storage — só os tokens de sessão.
  */
 
-const API_BASE_URL = (
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8080'
-).replace(/\/+$/, '');
-
-export { API_BASE_URL };
+import { API_BASE_URL } from './config';
+import { ApiError } from './errors';
+import { fetchJson, withDeadline, waitForSignal, reportTransport, UNCERTAIN_MESSAGE } from './transport';
+import { requestTimeoutMs } from './requestBudget';
+export { API_BASE_URL, ApiError };
 
 /**
  * O cliente sempre tem uma base URL (cai para localhost:8080 em dev), então
@@ -112,18 +112,6 @@ function notifyUnauthorized(): void {
   for (const fn of unauthorizedListeners) fn();
 }
 
-/** Erro de API com status HTTP e código estável (o `{ error }` do backend). */
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message?: string,
-  ) {
-    super(message ?? code);
-    this.name = 'ApiError';
-  }
-}
-
 // --- Renovação de token (single-flight) --------------------------------------
 type RefreshResult =
   | { kind: 'renewed'; accessToken: string }
@@ -141,25 +129,12 @@ async function doRefresh(): Promise<RefreshResult> {
   const tokens = loadTokens();
   if (!tokens) return { kind: 'invalid', error: new ApiError(401, 'no-session') };
   try {
-    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    const { data } = await withDeadline(signal => fetchJson(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-    });
-    const data = await parseBody(res);
-    // Logout/login may have happened while the rotating refresh was in flight.
+    }, signal), 15_000);
     if (loadTokens()?.refreshToken !== tokens.refreshToken) {
       return { kind: 'unavailable', error: new ApiError(0, 'session-changed') };
-    }
-    if (!res.ok) {
-      const code = errorCode(data, res.status);
-      const error = new ApiError(res.status, code, errorMessage(data, code));
-      if ((res.status === 401 && (code === 'invalid-refresh' || code === 'not-found')) ||
-          ((res.status === 401 || res.status === 403) && code === 'user-disabled')) {
-        invalidateSession();
-        return { kind: 'invalid', error };
-      }
-      return { kind: 'unavailable', error };
     }
     if (!data || typeof data !== 'object' ||
         !('accessToken' in data) || typeof data.accessToken !== 'string' || !data.accessToken ||
@@ -168,9 +143,19 @@ async function doRefresh(): Promise<RefreshResult> {
     }
     saveTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
     return { kind: 'renewed', accessToken: data.accessToken };
-  } catch {
+  } catch (caught) {
+    const error = caught instanceof ApiError ? caught : new ApiError(0, 'network', 'Sem conexão com o servidor.');
+    if (loadTokens()?.refreshToken !== tokens.refreshToken) {
+      return { kind: 'unavailable', error: new ApiError(0, 'session-changed') };
+    }
+    if ((error.status === 401 && ['invalid-refresh', 'not-found', 'user-disabled'].includes(error.code)) ||
+        (error.status === 403 && error.code === 'user-disabled')) {
+      invalidateSession();
+      return { kind: 'invalid', error };
+    }
     // No automatic replay: the server may already have rotated the refresh.
-    return { kind: 'unavailable', error: new ApiError(0, 'network', 'Sem conexão com o servidor.') };
+    reportTransport({ type: 'failure', error });
+    return { kind: 'unavailable', error };
   }
 }
 
@@ -194,6 +179,9 @@ export interface RequestOptions {
   query?: Record<string, string | number | undefined>;
   /** `false` para rotas públicas (login/refresh) — não anexa nem renova token. */
   auth?: boolean;
+  signal?: AbortSignal;
+  /** Full request budget; null only for audited unbounded legacy operations. */
+  timeoutMs?: number | null;
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -206,71 +194,41 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return url.toString();
 }
 
-async function parseBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-function errorCode(data: unknown, status: number): string {
-  if (data && typeof data === 'object' && 'error' in data) {
-    return String((data as { error: unknown }).error);
-  }
-  return `http-${status}`;
-}
-
-function errorMessage(data: unknown, fallback: string): string {
-  if (data && typeof data === 'object' && 'message' in data) {
-    const message = (data as { message: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return message;
-  }
-  return fallback;
-}
-
-export async function apiRequest<T = unknown>(
-  path: string,
-  options: RequestOptions = {},
-): Promise<T> {
+export async function apiRequest<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, query, auth = true } = options;
   const url = buildUrl(path, query);
-
-  const send = async (token: string | null): Promise<Response> => {
-    const headers: Record<string, string> = {};
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (auth && token) headers.Authorization = `Bearer ${token}`;
-    try {
-      return await fetch(url, {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      });
-    } catch {
-      throw new ApiError(0, 'network', 'Sem conexão com o servidor.');
+  try {
+    const result = await withDeadline(async signal => {
+      const send = (token: string | null) => {
+        const headers: Record<string, string> = {};
+        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        if (auth && token) headers.Authorization = `Bearer ${token}`;
+        return fetchJson(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }, signal);
+      };
+      const token = auth ? loadTokens()?.accessToken ?? null : null;
+      try {
+        return await send(token);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401 || !auth) throw error;
+        if (signal.aborted) throw signal.reason;
+        const refreshed = await waitForSignal(refreshOnce(), signal);
+        if (signal.aborted) throw signal.reason;
+        if (refreshed.kind !== 'renewed') throw refreshed.error;
+        try { return await send(refreshed.accessToken); } catch (retryError) {
+          if (retryError instanceof ApiError && retryError.status === 401 && loadTokens()?.accessToken === refreshed.accessToken) invalidateSession();
+          throw retryError;
+        }
+      }
+    }, options.timeoutMs === undefined ? requestTimeoutMs(path, method) : options.timeoutMs, options.signal);
+    reportTransport({ type: 'success' });
+    return result.data as T;
+  } catch (caught) {
+    const error = caught instanceof ApiError ? caught : new ApiError(0, 'network', 'Sem conexão com o servidor.');
+    if (method !== 'GET' && ['timeout', 'network'].includes(error.code)) {
+      error.outcomeUnknown = true;
+      error.message = UNCERTAIN_MESSAGE;
     }
-  };
-
-  const token = auth ? (loadTokens()?.accessToken ?? null) : null;
-  let res = await send(token);
-
-  // An unavailable refresh must never reuse the original 401 as invalidation.
-  if (res.status === 401 && auth) {
-    const result = await refreshOnce();
-    if (result.kind !== 'renewed') throw result.error;
-    res = await send(result.accessToken);
-    if (res.status === 401 && loadTokens()?.accessToken === result.accessToken) {
-      invalidateSession();
-    }
+    if (error.code !== 'cancelled' && error.code !== 'session-changed') reportTransport({ type: 'failure', error });
+    throw error;
   }
-
-  if (!res.ok) {
-    const data = await parseBody(res);
-    const code = errorCode(data, res.status);
-    throw new ApiError(res.status, code, errorMessage(data, code));
-  }
-
-  return (await parseBody(res)) as T;
 }
