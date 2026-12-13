@@ -10,6 +10,7 @@ import { fetchClientAttention } from '../features/clients/clientsService';
 import { subscribeRealtime } from '../lib/api/events';
 import { PANEL_ROLE_LABELS } from '../lib/supabase/database.types';
 import { panelNavFor } from './panelNav';
+import { ConnectionStatus } from '../components/connectivity/ConnectionStatus';
 
 function AccountMenu() {
   const { profile, role, signOut } = useAuth();
@@ -157,6 +158,8 @@ export default function PanelLayout() {
   return (
     <NotificationsProvider>
       <div className="tenka-panel panel-shell">
+        <div className="panel-topbar">
+          <ConnectionStatus active />
         <header className="panel-header">
           <button
             type="button"
@@ -189,6 +192,7 @@ export default function PanelLayout() {
           {isStaff && <NotificationBell />}
           <AccountMenu />
         </header>
+        </div>
 
         <div className="panel-body">
           <aside

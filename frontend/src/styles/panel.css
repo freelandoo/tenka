@@ -4502,3 +4502,35 @@ a.fees__billing-icon { text-decoration: none; }
   .collection-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .collection-row .followup__actions { justify-content: flex-start; flex-wrap: wrap; }
 }
+
+/* Shared panel connectivity notice; occupies document flow without covering controls. */
+.panel-connection {
+  position: relative;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 20px;
+  background: #272016;
+  border-bottom: 1px solid #785332;
+  color: #ffe1b3;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.panel-connection p { margin: 0; max-width: 72ch; }
+.panel-connection button {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  border: 1px solid #b89669;
+  border-radius: 6px;
+  color: #ffe1b3;
+  background: transparent;
+  cursor: pointer;
+}
+.panel-connection button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 480px) { .panel-connection { align-items: flex-start; gap: 10px; padding: 10px 14px; } }
+
+.panel-topbar { position: sticky; top: 0; z-index: 40; }
+.panel-topbar .panel-header { position: static; }

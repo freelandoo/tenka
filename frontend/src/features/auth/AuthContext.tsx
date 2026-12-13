@@ -12,6 +12,7 @@ import {
 import { ApiError, loadTokens, onUnauthorized } from '../../lib/api/client';
 import type { PanelRole, ProfileRow } from '../../lib/supabase/database.types';
 import * as auth from './authService';
+import { ConnectionStatus } from '../../components/connectivity/ConnectionStatus';
 
 export type AuthStatus = 'loading' | 'unavailable' | 'signed-out' | 'signed-in';
 
@@ -67,17 +68,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hadSessionRef = useRef(false);
 
   const requestVersion = useRef(0);
+  const profileRequest = useRef<AbortController | null>(null);
 
   const verifySession = useCallback(async () => {
     const version = ++requestVersion.current;
+    profileRequest.current?.abort();
     if (!loadTokens()) {
       setProfile(null);
       setStatus('signed-out');
       return;
     }
     if (!hadSessionRef.current) setStatus('loading');
+    const controller = new AbortController();
+    profileRequest.current = controller;
     try {
-      const next = await auth.me();
+      const next = await auth.me(controller.signal);
       if (version !== requestVersion.current) return;
       hadSessionRef.current = true;
       setProfile(next);
@@ -93,12 +98,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (!hadSessionRef.current) {
         setStatus('unavailable');
       }
+    } finally {
+      if (profileRequest.current === controller) profileRequest.current = null;
     }
   }, []);
 
   useEffect(() => {
     const unsubscribe = onUnauthorized(() => {
       ++requestVersion.current;
+      profileRequest.current?.abort();
       if (hadSessionRef.current) setSessionExpired(true);
       hadSessionRef.current = false;
       setProfile(null);
@@ -107,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (loadTokens()) void verifySession();
     return () => {
       ++requestVersion.current;
+      profileRequest.current?.abort();
       unsubscribe();
     };
   }, [verifySession]);
@@ -114,6 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string, remember: boolean): Promise<SignInResult> => {
       const version = ++requestVersion.current;
+      profileRequest.current?.abort();
       try {
         const next = await auth.login(email, password, remember);
         if (version !== requestVersion.current) return { ok: false, error: 'unknown' };
@@ -139,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     ++requestVersion.current;
+    profileRequest.current?.abort();
     hadSessionRef.current = false;
     setProfile(null);
     setStatus('signed-out');
@@ -168,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [status, profile, sessionExpired, signIn, signOut, refreshProfile, verifySession]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}><ConnectionStatus active={status !== 'signed-out'} monitorOnly={status === 'signed-in'} />{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

@@ -53,3 +53,23 @@ it('does not let an older login overwrite a newer successful login', async () =>
   expect(auth.profile?.id).toBe(profile.id);
   expect(loadTokens()?.accessToken).toBe('fictional-newer-access');
 });
+
+it('cancels a real bootstrap request when the provider unmounts, without reporting network failure', async () => {
+  const { saveTokens } = await import('../../lib/api/client');
+  const { subscribeTransport } = await import('../../lib/api/transport');
+  saveTokens({ accessToken: 'fictional-bootstrap', refreshToken: 'fictional-bootstrap-refresh' });
+  let signal!: AbortSignal;
+  vi.stubGlobal('fetch', vi.fn().mockImplementation((_url, init: RequestInit) => {
+    signal = init.signal!;
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  }));
+  const listener = vi.fn(); const off = subscribeTransport(listener);
+  try {
+    const view = render(<AuthProvider><Probe /></AuthProvider>);
+    view.unmount();
+    await act(async () => { await Promise.resolve(); });
+    expect(signal.aborted).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+    expect(loadTokens()).not.toBeNull();
+  } finally { off(); }
+});
