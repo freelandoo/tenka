@@ -78,3 +78,21 @@ Revisão final de isolamento: novo cenário com códigos específicos Asaas 502/
 Registro de estabilidade: uma repetição de suíte após o ajuste de isolamento terminou com 439 aprovados e 1 falha no teste financeiro existente “avisa quando o mês escolhido já passou e oferece o próximo ciclo” (SubscriptionList.test.tsx:350, valor de mês ainda 2026-09 logo após clique). Component/teste não têm diff contra 45f0739; nova execução isolada do arquivo em Node 22.23.4 aprovou os 24 testes, sem qualquer edição. Suíte repetida para verificar o conjunto; não atribuir causa definitiva nem corrigir esse teste fora do escopo F2.
 
 Revalidação final após ajustes de isolamento/upload: suíte completa **440 aprovados, 1 opt-in pulado, zero falhas**, 66 arquivos, 441 testes, 96,49 s. Focado continua 67 aprovados/1 pulado. Oscilação financeira mencionada acima passou na repetição completa, sem editar componente/teste financeiro.
+
+## Fechamento F2 solicitado pelo Gate 2 — 13/12/2026
+
+Coordenador pediu revisão pontual da classificação de timeout essencial, alfabeto de requestId e auditoria de sonda/cancelamento. Mesma worktree/branch frontend; nenhum arquivo de backend, contrato, financeiro ou integração alterado. Fontes consultadas em leitura por git show: `origin/codex/tenka-resilience-backend-stage2` (`edd6b1c1f43e55502867d5d49aa7f49d37ce36af`), `backend/src/runtime/errors.ts` e `backend/src/app.ts`, além dos adaptadores Asaas/MP da base. Pesquisa de AbortSignal/Retry-After e decisão de transporte nativo da F2 continuam aplicáveis.
+
+Reprodução: Node 22.23.4 + vitest run src/lib/api/transport.test.ts src/lib/api/connectivity.test.ts --maxWorkers=2: **3 falhas / 20 aprovados**. Corpo real de B2 com HTTP504 `{error:'dependency-timeout',retryable:true,requestId:...}` mantinha fase healthy; requestId com `:` era descartado tanto no header quanto no corpo.
+
+Decisão/correção: classificar como indisponibilidade essencial o código reservado `dependency-timeout` em **HTTP504 com retryable:true**, sem transformar códigos específicos Asaas/MP em falha global. Não exigir requestId como condição de classificação, preservando metadados opcionais. `dependency-timeout` legado sem marcação retryable continua local, assim como mensagens específicas atuais dos provedores. A sonda apenas consulta readiness; retryable não repete a operação original. O alfabeto de requestId agora coincide com backend: `[A-Za-z0-9._:-]`, comprimento 1–128; espaços, markup e IDs longos continuam rejeitados.
+
+Auditoria de invariantes acrescentada aos testes reais de apiRequest/monitor com fetch fictício:
+
+- Corpo padronizado B2 aciona unavailable e sonda confirma recovered; timeout Asaas504 e MP502 com suas mensagens específicas mantêm a recuperação global inativa.
+- Header Retry-After **60 s** não antecipa sonda, inclusive após hidden/offline/online; o mesmo header na resposta da própria sonda também mantém 60 s (não é reduzido ao teto de backoff 30 s).
+- Deadline de **3 s** da sonda aborta efetivamente o signal do body pendurado.
+- POST com body pendurado abortado pelo usuário ou deadline não é repetido, mesmo após avançar o relógio em mais 120 s; testes anteriores de fetch/refresh e cancelamento continuam.
+- requestId com `:` aceito do header/corpo; valores com markup/espaço ou mais de 128 caracteres rejeitados.
+
+Sem alteração visual: usa o mesmo aviso/layout já verificado no IAB; nova validação é comportamental, sem repetir QA de layout ou abrir produção. Sem retry/SSE/etapa 3 ou mudança de contrato. Validação do fechamento: **75 aprovados / 1 opt-in pulado** no conjunto focado; build completo aprovado em Node **22.23.4** (inclui Innovation Week); suíte completa executada após o build: **448 aprovados / 1 opt-in pulado, zero falhas**, 66 arquivos/449 testes, 223,59 s. `git diff --check` aprovado. Fechamento entregue na mesma branch `codex/tenka-resilience-frontend-stage2` e no [PR draft #5](https://github.com/freelandoo/tenka/pull/5); evidência de commit/push no histórico da branch. Aguardar integração/revisão do coordenador no Gate 2, sem merge ou deploy manual.

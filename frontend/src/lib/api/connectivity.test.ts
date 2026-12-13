@@ -74,3 +74,61 @@ it('never lets exponential probe backoff exceed 30 seconds', async () => {
   await vi.advanceTimersByTimeAsync(95_000);
   expect(attempts.slice(1).map((time, index) => time - attempts[index])).toEqual([10_000, 20_000, 30_000, 30_000]);
 });
+
+it('activates recovery for the B2 essential timeout contract while keeping provider errors local', async () => {
+  const { apiRequest } = await import('./client');
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  cleanups.push(activateConnectivity());
+  for (const [status, error] of [
+    [504, 'Tempo esgotado ao comunicar com o Asaas.'],
+    [502, 'Mercado Pago indisponível (AbortError). Tente de novo em instantes.'],
+  ] as const) {
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status }));
+    await expect(apiRequest('/provider-check')).rejects.toMatchObject({ status, code: error });
+    expect(getConnectionState().phase).toBe('healthy');
+  }
+  fetcher.mockResolvedValueOnce(new Response(JSON.stringify({
+    error: 'dependency-timeout',
+    message: 'Tempo de resposta excedido. Confira o estado da operação antes de tentar novamente.',
+    requestId: 'gate2:essential-timeout', retryable: true, retryAfterSeconds: 5,
+  }), { status: 504 }));
+  await expect(apiRequest('/projects')).rejects.toMatchObject({ status: 504, code: 'dependency-timeout', retryable: true });
+  expect(getConnectionState().phase).toBe('unavailable');
+  fetcher.mockResolvedValueOnce(ready());
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(getConnectionState().phase).toBe('recovered');
+});
+it('never probes before a 60 second Retry-After, including visibility and online events', async () => {
+  const { apiRequest } = await import('./client');
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: 'service-unavailable' }), { status: 503, headers: { 'Retry-After': '60' } })).mockImplementation(async () => ready());
+  vi.stubGlobal('fetch', fetcher); cleanups.push(activateConnectivity());
+  await expect(apiRequest('/projects')).rejects.toMatchObject({ retryAfterSeconds: 60 });
+  await vi.advanceTimersByTimeAsync(30_000);
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'); document.dispatchEvent(new Event('visibilitychange'));
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); window.dispatchEvent(new Event('offline'));
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true); window.dispatchEvent(new Event('online'));
+  await vi.advanceTimersByTimeAsync(29_999); expect(fetcher).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1); expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('honors Retry-After 60 from readiness itself without capping it at 30', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ error: 'service-unavailable', retryable: true }), { status: 503, headers: { 'Retry-After': '60' } })).mockImplementation(async () => ready());
+  vi.stubGlobal('fetch', fetcher); cleanups.push(activateConnectivity()); fail();
+  await vi.advanceTimersByTimeAsync(5000); expect(fetcher).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(59_999); expect(fetcher).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1); expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(getConnectionState().phase).toBe('recovered');
+});
+it('aborts a readiness response body at its 3 second deadline', async () => {
+  let signal!: AbortSignal;
+  const fetcher = vi.fn().mockImplementation((_url, init: RequestInit) => {
+    signal = init.signal!;
+    return Promise.resolve({ ok: true, status: 200, text: () => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })) });
+  });
+  vi.stubGlobal('fetch', fetcher); cleanups.push(activateConnectivity()); fail();
+  await vi.advanceTimersByTimeAsync(5000); expect(signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(2999); expect(signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1); expect(signal.aborted).toBe(true);
+  expect(getConnectionState().phase).toBe('unavailable');
+});
