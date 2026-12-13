@@ -17,6 +17,7 @@ vi.mock('../env', () => {
 });
 
 import { closeDb, getPool, withActor } from './pool';
+import { probeDb } from './probe';
 
 afterEach(async () => {
   await closeDb();
@@ -24,6 +25,23 @@ afterEach(async () => {
 });
 
 describe.skipIf(!process.env.TENKA_RESILIENCE_TEST_DATABASE_URL)('pool against disposable Postgres', () => {
+  it('readiness uses a separate connection when every normal pool slot is held', async () => {
+    const pool = getPool();
+    const held = await Promise.all(Array.from({ length: 10 }, () => pool.connect()));
+    try {
+      const start = performance.now();
+      expect(await probeDb()).toBe(true);
+      expect(performance.now() - start).toBeLessThan(2_000);
+      expect(pool.totalCount).toBe(10);
+      expect(pool.waitingCount).toBe(0);
+    } finally {
+      held.forEach((client) => client.release());
+    }
+    const { rows } = await pool.query<{ count: number }>(
+      "select count(*)::int as count from pg_stat_activity where application_name = 'tenka-readiness'",
+    );
+    expect(rows[0]!.count).toBe(0);
+  });
   it('survives termination of a real idle connection and acquires a replacement', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const pool = getPool();
