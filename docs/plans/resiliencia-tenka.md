@@ -2,6 +2,8 @@
 
 Base: [ADR 0001](../architecture/0001-resiliencia.md). Pedido do operador: definir arquitetura primeiro, dividir frontend/backend em dois chats e implementar aos poucos, com plano etapa a etapa.
 
+Estado em 13/12/2026: Gate 1 validado pelo coordenador na branch `codex/tenka-resilience-integration`, com Node 22.23.4, suítes combinadas verdes e restart de Postgres descartável. [Evidências](../checkpoints/resiliencia-integracao-etapa-1.md). Etapa 2 liberada em novas branches a partir do gate, sem antecipar etapa 3 ou publicar código; handoffs [backend B2](../handoffs/resiliencia-backend-etapa-2.md) e [frontend F2](../handoffs/resiliencia-frontend-etapa-2.md). Master/produção ainda não recebem as correções preventivas.
+
 ## Método de execução
 
 Uma etapa ativa por vez. Os dois chats podem trabalhar em paralelo dentro da etapa; não antecipam a próxima. Cada um confirma pasta/regras/git, escreve reprodução que falha antes da correção, implementa o menor recorte e registra evidências. Integração fica no chat coordenador; merge/publicação de código novo fica depois da revisão de ambos, sem auto-merge pelos implementadores. Commit/push de cada branch segue a regra do projeto.
@@ -18,7 +20,7 @@ Branches de trabalho: `codex/tenka-resilience-backend` e `codex/tenka-resilience
 
 Aceite: evidência de recuperação e documentos versionados, sem confundir planejamento com correção preventiva publicada. Estado inicial: recuperação e arquitetura concluídas; registro dos chats será anexado ao checkpoint.
 
-## Etapa 1 — conter quedas e preservar sessão (única etapa liberada inicialmente)
+## Etapa 1 — conter quedas e preservar sessão (gate validado em integração)
 
 ### Backend — B1
 
