@@ -90,3 +90,24 @@ it('does not send a caller already cancelled', async () => {
   await expect(apiRequest('/projects', { signal: controller.signal })).rejects.toMatchObject({ code: 'cancelled' });
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it.each(['header', 'body'])('accepts safe requestId with colon from %s and rejects unsafe identifiers', async (source) => {
+  for (const id of ['gate2:timeout_1.-', 'unsafe/<script>', 'x'.repeat(129), 'with space']) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'dependency-timeout', retryable: true, ...(source === 'body' ? { requestId: id } : {}) }), { status: 504, headers: source === 'header' ? { 'X-Request-Id': id } : {} })));
+    await expect(apiRequest('/projects')).rejects.toMatchObject({ requestId: id === 'gate2:timeout_1.-' ? id : undefined });
+  }
+});
+it.each(['cancel', 'timeout'])('aborts a pending mutation body on %s and never replays it', async (reason) => {
+  const controller = new AbortController(); let signal!: AbortSignal;
+  const fetcher = vi.fn().mockImplementation((_url, init) => {
+    signal = init.signal;
+    return Promise.resolve({ ok: true, status: 200, headers: new Headers(), text: () => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })) });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const pending = apiRequest('/projects', { method: 'POST', body: {}, signal: controller.signal });
+  const assertion = expect(pending).rejects.toMatchObject({ code: reason === 'cancel' ? 'cancelled' : 'timeout' });
+  await vi.advanceTimersByTimeAsync(1);
+  if (reason === 'cancel') controller.abort(); else await vi.advanceTimersByTimeAsync(14_999);
+  await assertion; expect(signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(120_000); expect(fetcher).toHaveBeenCalledTimes(1);
+});

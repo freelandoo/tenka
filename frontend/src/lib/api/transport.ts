@@ -8,6 +8,7 @@ export function subscribeTransport(listener: (event: TransportEvent) => void) {
 export function reportTransport(event: TransportEvent) { for (const listener of listeners) listener(event); }
 export function isAvailabilityFailure(error: ApiError): boolean {
   return error.code === 'network' || error.code === 'timeout' || error.code === 'service-unavailable' ||
+    (error.status === 504 && error.code === 'dependency-timeout' && error.retryable === true) ||
     ([502, 503, 504].includes(error.status) && [
       `http-${error.status}`, 'invalid-response', 'invalid-refresh-response',
     ].includes(error.code));
@@ -48,7 +49,7 @@ export function retryAfterSeconds(value: string | null, now = Date.now()): numbe
 function metadata(res: Response, data: Record<string, unknown>): ApiErrorMetadata {
   const requestId = res.headers.get('X-Request-Id') ?? data.requestId;
   return {
-    requestId: typeof requestId === 'string' && /^[\w.-]{1,128}$/.test(requestId) ? requestId : undefined,
+    requestId: typeof requestId === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : undefined,
     retryAfterSeconds: retryAfterSeconds(res.headers.get('Retry-After')) ??
       (Number.isInteger(data.retryAfterSeconds) && Number(data.retryAfterSeconds) >= 1 && Number(data.retryAfterSeconds) <= 30 ? Number(data.retryAfterSeconds) : undefined),
     retryable: typeof data.retryable === 'boolean' ? data.retryable : undefined,
