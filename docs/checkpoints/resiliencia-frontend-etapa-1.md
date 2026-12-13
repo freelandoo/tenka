@@ -53,3 +53,17 @@ Screenshots observadas a **360×800, 768×900 e 1440×900**, com scrollWidth igu
 - Compatibilidade exercitada por mocks do formato antigo de erros/tokens/perfil. Gate 1 ainda exige integração com backend antigo/novo e Postgres descartável pelo coordenador. Não houve homologação de pagamentos/envios reais.
 - Limpeza recursiva da extração de baseline foi bloqueada pela política automática de execução. Artefatos de diagnóstico preservados localmente fora do commit; nenhuma solicitação de permissão foi necessária para entregar código/PR.
 - Implementação commitada em `d0dc236` e enviada para `origin/codex/tenka-resilience-frontend`. [PR draft #2](https://github.com/freelandoo/tenka/pull/2), base master, anexado ao chat. Este checkpoint recebe um commit documental de fechamento na mesma branch. Próxima ação: coordenador revisar ambos os PRs e validar Gate 1 antes de autorizar etapa 2. Não avançar sozinho.
+
+## Ajuste solicitado no Gate 1 — 13/12/2026
+
+Revisão do coordenador confirmou em `backend/src/auth/service.ts:123` que refresh com token existente e perfil ausente devolve `not-found` 401. Escopo adicional restrito à F1, mesma branch/worktree; nenhum arquivo backend alterado.
+
+Reprodução antes da correção: `npm test -- src/lib/api/client.test.ts src/features/auth/AuthContext.integration.test.tsx`: **2 falhas / 15 aprovados**. O not-found 401 do refresh mantinha credenciais; login em voo seguido de signOut deixava contexto signed-out, mas authService.login persistia tokens tardios.
+
+Correção: doRefresh também invalida not-found **somente em 401 de /auth/refresh**. Teste separado garante not-found 404 de recurso sem logout. authService mantém uma geração de intenção de login/logout em memória e rejeita login obsoleto antes de salvar tokens. Reutiliza o mecanismo de geração já adotado no AuthContext, sem novo armazenamento, biblioteca, retry ou contrato público.
+
+Novo teste integrado monta AuthProvider com authService/client reais e fetch fictício controlável, cobrindo logout antes de resposta de login, login normal e resposta antiga após login mais recente. O teste do logout reproduziu a persistência indevida antes da correção. Todos os dados são fictícios.
+
+Validação atual: `npm test -- src/lib/api src/features/auth --maxWorkers=2`: **45 aprovados, 6 arquivos**. Build `npm run build`: aprovado, incluindo Innovation Week e os avisos de tamanho de chunks já conhecidos. Suíte completa, após terminar o build: `npm test -- --maxWorkers=2 --reporter=dot`: **416 aprovados / 2 falhas financeiras preexistentes, 61 arquivos, 418 testes**, duração 77,95 s. `git diff --check`: aprovado. Alterações sem impacto de layout; nenhum QA visual novo necessário para este ajuste de classificação/concorrência, permanecendo a evidência visual anterior. Falhas financeiras preexistentes fora do escopo.
+
+Entrega deste ajuste: commit/push na mesma branch e atualização do PR draft #2, sem merge/deploy. Próxima ação continua sendo revisão do coordenador no Gate 1; etapa 2 não iniciada.

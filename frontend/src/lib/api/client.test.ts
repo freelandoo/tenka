@@ -23,7 +23,7 @@ describe('session resilience', () => {
       expect(fetcher).toHaveBeenCalledTimes(2);
     } finally { off(); }
   });
-  it.each([[401, 'invalid-refresh'], [403, 'user-disabled']])('invalidates confirmed %s %s', async (status, code) => {
+  it.each([[401, 'invalid-refresh'], [403, 'user-disabled'], [401, 'not-found']])('invalidates confirmed %s %s', async (status, code) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(status as number, { error: code })));
     const listener = vi.fn(); const off = onUnauthorized(listener);
     try {
@@ -71,4 +71,15 @@ describe('uncertain refresh results', () => {
     saveTokens(next); release(json(200, { accessToken: 'fictional-old-rotated', refreshToken: 'fictional-old-rotated-refresh' }));
     expect(await pending).toBeNull(); expect(loadTokens()).toEqual(next);
   });
+});
+
+
+it('resource not-found 404 does not invalidate the session', async () => {
+  const listener = vi.fn(); const off = onUnauthorized(listener);
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(404, { error: 'not-found' })));
+  try {
+    await expect(apiRequest('/projects/missing')).rejects.toMatchObject({ status: 404, code: 'not-found' });
+    expect(loadTokens()).toEqual(tokens);
+    expect(listener).not.toHaveBeenCalled();
+  } finally { off(); }
 });
