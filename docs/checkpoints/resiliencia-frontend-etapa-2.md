@@ -71,7 +71,7 @@ QA identificou que aviso fora do cabeçalho saía da tela ao continuar edição;
 
 ## Entrega e próxima ação
 
-Commit/push e PR draft: EM CONSOLIDAÇÃO. Base do PR é **codex/tenka-resilience-integration**, não master. Sem merge, auto-merge, deploy, alteração backend/contrato ou teste destrutivo em produção. F2 encerra nesta entrega; aguardar revisão/Gate 2 do coordenador. Retry de leituras, revalidação geral após reconexão e backoff SSE continuam na etapa 3.
+Implementação commitada em `475add6`, push em `origin/codex/tenka-resilience-frontend-stage2`. [PR draft #5](https://github.com/freelandoo/tenka/pull/5), anexado a este chat; checkpoint recebe commit documental de fechamento na mesma branch. Base do PR é **codex/tenka-resilience-integration**, não master. Sem merge, auto-merge, deploy, alteração backend/contrato ou teste destrutivo em produção. F2 encerra nesta entrega; aguardar revisão/Gate 2 do coordenador. Retry de leituras, revalidação geral após reconexão e backoff SSE continuam na etapa 3.
 
 Revisão final de isolamento: novo cenário com códigos específicos Asaas 502/503 ficou vermelho (1 falha/5 aprovados em connectivity.test.ts); classificação foi restringida para não transformar erro de provedor em queda global da API. Revalidação final após esse ajuste registrada na entrega.
 
