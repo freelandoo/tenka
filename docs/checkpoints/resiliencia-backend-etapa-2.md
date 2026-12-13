@@ -92,4 +92,8 @@ Integração B2 cria contêiner próprio com label UUID, porta estável loopback
 
 ## Git e revisão
 
-Entrega preparada somente na branch B2; commit/push e PR draft com base `codex/tenka-resilience-integration` serão registrados após criação. Nenhum merge/auto-merge.
+- Implementação/testes/checkpoint: commit **95baf43** (`feat(backend): gate startup and bound readiness probes (B2)`).
+- Push confirmado para `origin/codex/tenka-resilience-backend-stage2`, upstream configurado.
+- [PR draft #4](https://github.com/freelandoo/tenka/pull/4), base **codex/tenka-resilience-integration**, anexado ao chat. Sem merge/auto-merge.
+- Atualização final deste checkpoint registra a revisão criada e será enviada na mesma branch. Branch B1 continua em `61d27eb`; nenhuma alteração no seu histórico.
+- Encerrado o trabalho autorizado B2; aguardar Gate 2 do coordenador. Sem publicação.
