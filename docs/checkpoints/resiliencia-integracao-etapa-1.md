@@ -57,3 +57,11 @@ Gate 1 validado em ambiente isolado. Implementação preventiva permanece na bra
 Etapa 2 pode iniciar em duas branches novas a partir do commit consolidado deste gate; handoffs específicos em `docs/handoffs/resiliencia-backend-etapa-2.md` e `resiliencia-frontend-etapa-2.md`. Backend/front recebem apenas etapa 2, sem etapa 3, alteração real do Railway ou publicação. Coordenador continua dono do contrato, integração e Gate 2.
 
 Checkout principal e mudanças preexistentes (`auditEvents.test.ts`, diagnóstico comercial) preservados. Logs locais de validação não contêm evidência necessária adicional e não entram em commit. Falta concluir a execução das etapas 2–4 e o rollout por etapa; não declarar a arquitetura inteira implementada.
+
+## Entrega e retomada B2/F2
+
+- Consolidação/testes/handoffs commitados em `45f0739` e enviados para `origin/codex/tenka-resilience-integration`.
+- [PR draft de integração #3](https://github.com/freelandoo/tenka/pull/3), base master, criado e anexado ao coordenador. Sem merge/deploy.
+- Worktrees existentes foram trocadas, após os chats estarem ociosos, para branches novas sobre `45f0739`: backend `codex/tenka-resilience-backend-stage2`; frontend `codex/tenka-resilience-frontend-stage2`. Branches/PRs da etapa 1 preservados.
+- Os mesmos chats receberam autorização e handoffs completos apenas para B2/F2: backend `01a26b46-f98c-75c2-9677-7eec762b776f`, frontend `01a26b47-2ed5-7ef3-86e7-b314f2f0accb`. Próximos PRs têm base na branch de integração, sem merge/publicação pelos implementadores. Etapa 3 continua bloqueada até Gate 2.
+- Última verificação do baseline legacy após adicionar guard de escopo ao overlay: aprovada em 4,69 s; TypeScript frontend aprovado após a adição do teste completo. Suite completa não foi repetida depois dessa alteração restrita ao modo opt-in legacy; esse modo foi validado diretamente.
