@@ -64,6 +64,26 @@ describe('startup and readiness lifecycle', () => {
     expect(deps.startJobs).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('retries aggregate connection acquisition only when all members are transient (permanent=%s)', async (permanent) => {
+    vi.useFakeTimers();
+    const { deps, runtime } = fixture();
+    const coded = (code: string) => Object.assign(new Error('fixture-secret'), { code });
+    const error = new AggregateError([coded('ECONNREFUSED'), coded(permanent ? '28P01' : 'ETIMEDOUT')]);
+    deps.acquire.mockRejectedValueOnce(error);
+    const boot = runtime.start();
+    if (permanent) {
+      await expect(boot).rejects.toBe(error);
+      expect(deps.acquire).toHaveBeenCalledTimes(1);
+      expect(deps.migrate).not.toHaveBeenCalled();
+    } else {
+      await vi.advanceTimersByTimeAsync(250);
+      await boot;
+      expect(deps.acquire).toHaveBeenCalledTimes(2);
+      expect(deps.migrate).toHaveBeenCalledTimes(1);
+      expect(deps.startJobs).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('ends acquisition retries inside the 90 s budget including 5 s attempts', async () => {
     vi.useFakeTimers();
     const { deps, runtime } = fixture();

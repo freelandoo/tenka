@@ -82,7 +82,7 @@ Integração B2 cria contêiner próprio com label UUID, porta estável loopback
 
 ## Limites e Gate 2
 
-- Tradução global alcança **erros lançados**. Respostas que o domínio já construiu preservam seus códigos/corpos. Há helpers legados fora da propriedade B2, como `modules/dbError.ts`, que convertem erros capturados em 400 com mensagem. O gate previne execução quando a indisponibilidade foi observada, mas a janela de cache (até 2 s) ou uma queda entre probe e SQL pode ainda chegar ao tratamento legado. Não foi feita reescrita unilateral dos módulos; o coordenador deve avaliar esse ponto no Gate 2 antes de publicação e autorizar eventual ajuste compartilhado. Não afirmar que todo erro legado do monólito foi padronizado/sanitizado.
+- Tradução global alcança **erros lançados**. O problema específico de `modules/dbError.ts` foi posteriormente reproduzido e corrigido com ampliação explícita de propriedade pelo coordenador, conforme fechamento abaixo. Outros catches que constroem suas próprias respostas permanecem fora desta correção; não afirmar que todo erro legado do monólito foi padronizado/sanitizado.
 - Probe confirma conectividade essencial, não validade de todo o schema nem disponibilidade de cada provedor. Saturação no servidor Postgres pode corretamente tornar readiness 503, embora slots locais normais não bloqueiem o probe.
 - Orçamento de 90 s é de aquisição inicial. Migrations não recebem timeout SQL curto nem são reexecutadas; migration longa/lock pode consumir o healthcheck atual de 100 s. Política/orçamento operacional completo continua com coordenador/etapa 4.
 - RUN_MIGRATIONS_ON_BOOT=false é confiança explícita no provisionamento externo de schema. Novos limites/configuração precisam de smoke no ambiente de integração antes de rollout.
@@ -97,3 +97,29 @@ Integração B2 cria contêiner próprio com label UUID, porta estável loopback
 - [PR draft #4](https://github.com/freelandoo/tenka/pull/4), base **codex/tenka-resilience-integration**, anexado ao chat. Sem merge/auto-merge.
 - Atualização final deste checkpoint registra a revisão criada e será enviada na mesma branch. Branch B1 continua em `61d27eb`; nenhuma alteração no seu histórico.
 - Encerrado o trabalho autorizado B2; aguardar Gate 2 do coordenador. Sem publicação.
+
+## Fechamento solicitado na revisão do Gate 2
+
+Em 13/12 o coordenador ampliou explicitamente a propriedade B2 somente para `backend/src/modules/dbError.ts` e testes de callers necessários, além da classificação AggregateError no runtime já pertencente a B2. Mesma worktree/branch/PR #4, retomada conferida em `edd6b1c`, limpa. Sem etapa 3 ou mudanças em regras financeiras.
+
+### Diagnóstico e pesquisa
+
+- `sendDbError` convertia qualquer erro em 400 com err.message. Foram lidos seus callers (clients, projects, users, costs, dailies e pontos de finance), testes e RAISEs versionados. RPCs usam P0001; trigger de imutabilidade usa 23514. Callers com validações explícitas/409, como financeExternalPayments e storeAdmin, continuam tratando seus códigos antes ou fora do helper.
+- [SQLSTATE Postgres 18](https://www.postgresql.org/docs/18/errcodes-appendix.html) recomenda classificar por código; P0001 é raise_exception, não prova de mensagem pública segura. [Fastify v4 Reply/error handler](https://fastify.dev/docs/v4.29.x/Reference/Reply/) permite encaminhar erro ao boundary central. Preferido lançar no helper para reusar o handler B2, sem duplicar status/serializer nem alterar callers.
+- [Node 22 net/autoSelectFamily](https://nodejs.org/docs/latest-v22.x/api/net.html#socketconnectoptions-connectlistener) documenta AggregateError quando todas as tentativas de endereço falham. Reproduzido também com Socket real, lookup local de ::1/127.0.0.1 e porta recusada, sem DNS externo.
+
+### Reprodução e mudança
+
+Antes da correção, `vitest run src/modules/dbError.test.ts src/runtime/errors.test.ts --minWorkers=1 --maxWorkers=2`, em Node 22.23.4, teve **10 falhas / 2 aprovados**: helper retornou 400 para ECONNRESET/ETIMEDOUT/42P01/P0001 inesperado; agregado sem code não foi reconhecido; agregado com code externo transitório e membro permanente foi indevidamente considerado transitório.
+
+Uma reprodução adicional carregou em memória o helper exato de `edd6b1c` (git show + transpileModule) numa rota Fastify real createApp/runtime pronto, sem editar arquivos de produto. Asserções confirmaram status 400 e body.error igual à mensagem fictícia injetada. Saída segura: `{"baseline":"edd6b1c","status":400,"leaksRawMessage":true}`. O overlay foi somente de leitura/memória, sem credenciais ou arquivos temporários de runtime.
+
+Correção:
+
+- `modules/dbError.ts`: validações/RPC conhecidas mantêm 400 e texto exato por allowlist explícita das fontes locais. P0001 desconhecido não é exposto. Constraints 23505/23503/23502/23514 e valor inválido 22P02 mantêm 400 com texto fixo seguro, sem tabela/constraint/detail; a mensagem fixa conhecida do trigger de imutabilidade também é preservada. Erros inesperados/infraestrutura são lançados para o handler B2 (503/504/500, requestId, sem mensagem bruta). Log pg raw removido. Sem regex genérica de SQL, retry ou edição de domínio.
+- `runtime/errors.ts`: agrega somente membros de AggregateError nativo, com limite de profundidade (4), nós (64), membros (16) e detecção de ciclo. Só a aquisição com todos os membros transitórios pode tentar novamente. Credencial/config/SQL desconhecido em qualquer membro bloqueia retry, mesmo se o agregado externo trouxer ECONNREFUSED. Timeout reconhecido nos membros produz 504; recusas produzem 503; agregados mistos/desconhecidos produzem 500, sem retryable. Logs registram um código permitido, sem serializar membros, hosts ou mensagens. Código permanente tem precedência sobre mensagem que pareça transitória.
+- Testes permanentes: `modules/dbError.test.ts` usa Fastify real com runtime pronto e handler contado; `clients.resilience.test.ts` exercita o caller real POST /clients com auth/DB fictícios e uma única invocação de mutação; `runtime/errors.test.ts` cobre agregados construídos e produzido pelo Node; `lifecycle.test.ts` cobre retry/recuperação de aquisição agregada e falha permanente sem retry.
+
+Build TypeScript em Node **22.23.4** aprovado. Testes direcionados: **44 aprovados** em quatro arquivos, incluindo 503/504/500, validações conhecidas/constraints 400, caller real sem replay, AggregateError nativo e boot transitório/permanente. Suíte completa de fechamento, pelo mesmo executável e `vitest run --minWorkers=1 --maxWorkers=2`: **585 aprovados / 25 pulados**, 87 arquivos aprovados/8 pulados, **164,03 s**, zero falhas/rejeições não tratadas. `git diff --check` aprovado. Integrações Postgres opt-in anteriores não foram repetidas neste recorte: o ajuste é de tradução de erro/classificação, coberto pelos testes dirigidos, transporte Node real e suíte; não houve acesso a banco de uso.
+
+Limites restantes: outros catches que constroem respostas próprias continuam fora deste ajuste (por exemplo, erro de provedor tratado em finance.ts, resposta WhatsApp de dailies.ts, revisão financeira em subscriptionMethodChanges.ts). Foram identificados por fonte, não auditados exaustivamente nem alterados. Mensagens futuras de validação/RPC precisam ser incluídas explicitamente na allowlist após revisão; erro novo não reconhecido falha seguro com 500. Não prometer sanitização de todo retorno legado do monólito. Nenhum deploy/merge ou alteração de contrato.
