@@ -1,5 +1,6 @@
 import {
   apiRequest,
+  ApiError,
   clearTokens,
   loadTokens,
   saveTokens,
@@ -14,6 +15,9 @@ interface SessionResponse extends Tokens {
   profile: ProfileRow;
 }
 
+// Login/logout intent generation: a late login must not restore a signed-out session.
+let sessionIntent = 0;
+
 /**
  * Autentica e guarda o par de tokens (rota pública — sem bearer). Deixa o
  * checkbox "Lembrar sessão" gravado antes, para o storage certo receber os
@@ -24,12 +28,14 @@ export async function login(
   password: string,
   remember: boolean,
 ): Promise<ProfileRow> {
+  const intent = ++sessionIntent;
   setRememberSession(remember);
   const data = await apiRequest<SessionResponse>('/auth/login', {
     method: 'POST',
     auth: false,
     body: { email, password },
   });
+  if (intent !== sessionIntent) throw new ApiError(0, 'session-changed');
   saveTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
   return data.profile;
 }
@@ -45,6 +51,7 @@ export async function me(): Promise<ProfileRow> {
  * limpa os tokens locais de qualquer forma.
  */
 export async function logout(): Promise<void> {
+  ++sessionIntent;
   const tokens = loadTokens();
   clearTokens();
   if (tokens) {

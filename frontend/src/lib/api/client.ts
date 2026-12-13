@@ -154,7 +154,7 @@ async function doRefresh(): Promise<RefreshResult> {
     if (!res.ok) {
       const code = errorCode(data, res.status);
       const error = new ApiError(res.status, code, errorMessage(data, code));
-      if ((res.status === 401 && code === 'invalid-refresh') ||
+      if ((res.status === 401 && (code === 'invalid-refresh' || code === 'not-found')) ||
           ((res.status === 401 || res.status === 403) && code === 'user-disabled')) {
         invalidateSession();
         return { kind: 'invalid', error };
