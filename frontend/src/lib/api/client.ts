@@ -8,7 +8,7 @@
  *  - Renovar o access token de forma transparente num 401 (single-flight:
  *    várias chamadas simultâneas compartilham uma única renovação) e repetir a
  *    request uma vez.
- *  - Quando o refresh também falha, limpar a sessão e avisar os interessados
+ *  - Quando a credencial é invalidada, limpar a sessão e avisar os interessados
  *    (o AuthContext desloga e mostra "sua sessão expirou").
  *
  * Nenhum dado de domínio é persistido em storage — só os tokens de sessão.
@@ -125,45 +125,66 @@ export class ApiError extends Error {
 }
 
 // --- Renovação de token (single-flight) --------------------------------------
-let refreshing: Promise<string | null> | null = null;
+type RefreshResult =
+  | { kind: 'renewed'; accessToken: string }
+  | { kind: 'invalid'; error: ApiError }
+  | { kind: 'unavailable'; error: ApiError };
 
-async function doRefresh(): Promise<string | null> {
+let refreshing: Promise<RefreshResult> | null = null;
+
+function invalidateSession(): void {
+  clearTokens();
+  notifyUnauthorized();
+}
+
+async function doRefresh(): Promise<RefreshResult> {
   const tokens = loadTokens();
-  if (!tokens) return null;
+  if (!tokens) return { kind: 'invalid', error: new ApiError(401, 'no-session') };
   try {
     const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: tokens.refreshToken }),
     });
-    if (!res.ok) {
-      clearTokens();
-      return null;
+    const data = await parseBody(res);
+    // Logout/login may have happened while the rotating refresh was in flight.
+    if (loadTokens()?.refreshToken !== tokens.refreshToken) {
+      return { kind: 'unavailable', error: new ApiError(0, 'session-changed') };
     }
-    const data = (await res.json()) as Tokens;
-    saveTokens(data);
-    return data.accessToken;
+    if (!res.ok) {
+      const code = errorCode(data, res.status);
+      const error = new ApiError(res.status, code, errorMessage(data, code));
+      if ((res.status === 401 && code === 'invalid-refresh') ||
+          ((res.status === 401 || res.status === 403) && code === 'user-disabled')) {
+        invalidateSession();
+        return { kind: 'invalid', error };
+      }
+      return { kind: 'unavailable', error };
+    }
+    if (!data || typeof data !== 'object' ||
+        !('accessToken' in data) || typeof data.accessToken !== 'string' || !data.accessToken ||
+        !('refreshToken' in data) || typeof data.refreshToken !== 'string' || !data.refreshToken) {
+      return { kind: 'unavailable', error: new ApiError(502, 'invalid-refresh-response') };
+    }
+    saveTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+    return { kind: 'renewed', accessToken: data.accessToken };
   } catch {
-    return null;
+    // No automatic replay: the server may already have rotated the refresh.
+    return { kind: 'unavailable', error: new ApiError(0, 'network', 'Sem conexão com o servidor.') };
   }
 }
 
-function refreshOnce(): Promise<string | null> {
+function refreshOnce(): Promise<RefreshResult> {
   if (!refreshing) {
-    refreshing = doRefresh().finally(() => {
-      refreshing = null;
-    });
+    refreshing = doRefresh().finally(() => { refreshing = null; });
   }
   return refreshing;
 }
 
-/**
- * Renova o access token compartilhando a mesma renovação em voo (single-flight).
- * Usado pelo cliente SSE, cujo token na URL expira e precisa ser trocado antes
- * de reabrir o EventSource. Devolve o novo token, ou null se a sessão morreu.
- */
-export function refreshAccessToken(): Promise<string | null> {
-  return refreshOnce();
+/** Compatibility for SSE: null means no new token, not proof of invalidation. */
+export async function refreshAccessToken(): Promise<string | null> {
+  const result = await refreshOnce();
+  return result.kind === 'renewed' ? result.accessToken : null;
 }
 
 // --- Request -----------------------------------------------------------------
@@ -235,13 +256,13 @@ export async function apiRequest<T = unknown>(
   const token = auth ? (loadTokens()?.accessToken ?? null) : null;
   let res = await send(token);
 
-  // Access expirou: renova uma vez e repete. Se ainda 401, a sessão morreu.
+  // An unavailable refresh must never reuse the original 401 as invalidation.
   if (res.status === 401 && auth) {
-    const renewed = await refreshOnce();
-    if (renewed) res = await send(renewed);
-    if (res.status === 401) {
-      clearTokens();
-      notifyUnauthorized();
+    const result = await refreshOnce();
+    if (result.kind !== 'renewed') throw result.error;
+    res = await send(result.accessToken);
+    if (res.status === 401 && loadTokens()?.accessToken === result.accessToken) {
+      invalidateSession();
     }
   }
 
