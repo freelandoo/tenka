@@ -5,15 +5,18 @@ import { resolve } from 'node:path';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { apiRequest, loadTokens, onUnauthorized, saveTokens, API_BASE_URL } from './client';
 import { AuthProvider } from '../../features/auth/AuthContext';
 import { RequireAdmin } from '../../features/auth/guards';
+import { ConnectionStatus } from '../../components/connectivity/ConnectionStatus';
 
 // Explicit opt-in. This test creates and destroys only its own labelled Postgres.
 // No production environment, credential, provider or existing container is used.
-const enabled = process.env.TENKA_RESILIENCE_GATE1 === '1';
+const gate2 = process.env.TENKA_RESILIENCE_GATE2 === '1';
+const gate2Baseline = process.env.TENKA_RESILIENCE_GATE2_BASELINE === '1';
+const enabled = process.env.TENKA_RESILIENCE_GATE1 === '1' || gate2;
 const legacyBackend = process.env.TENKA_RESILIENCE_GATE1_LEGACY === '1';
 const label = 'tenka.task=resilience-gate1';
 let api: ChildProcess | undefined;
@@ -46,7 +49,7 @@ afterEach(async () => {
   }
 });
 
-describe.skipIf(!enabled)('Gate 1: actual API + React session + Postgres restart', () => {
+describe.skipIf(!enabled)('API + React session + Postgres restart (Gate 1/2)', () => {
   it('keeps the process and credentials, blocks unverified UI, then recovers the same route', async () => {
     const target = new URL(API_BASE_URL);
     if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.pathname !== '/') {
@@ -90,11 +93,29 @@ describe.skipIf(!enabled)('Gate 1: actual API + React session + Postgres restart
         const source=cp.execFileSync('git',['show','b82887c:backend/src/'+name+'.ts'],{encoding:'utf8'});
         const loaded=new Module(filename,module); loaded.filename=filename; loaded.paths=Module._nodeModulePaths(path.dirname(filename));
         require.cache[filename]=loaded;
-        loaded._compile(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
+        loaded._compile(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);
       }
       require('./dist/index.js');
     `;
-    api = spawn(process.execPath, legacyBackend ? ['-e', legacyEntrypoint] : ['dist/index.js'],
+    // Compatibility only: all existing runtime modules changed by B2 are loaded
+    // from the exact B1 commit. New app/probe modules are unused by its index.
+    const stage1Entrypoint = `
+      const Module=require('node:module'),ts=require('typescript'),cp=require('node:child_process'),path=require('node:path');
+      const names=['env','db/migrate','modules/dbError','index'];
+      const changed=cp.execFileSync('git',['diff','--name-only','--diff-filter=M','45f0739','--','src/'],{encoding:'utf8'})
+        .trim().split(String.fromCharCode(10)).map(name=>name.trim()).filter(name=>name && !name.endsWith('.test.ts'));
+      if(changed.some(name=>!names.some(module=>'backend/src/'+module+'.ts'===name)))
+        throw new Error('Gate 2 baseline overlay is only valid for the bounded B2 runtime diff.');
+      for(const name of names) {
+        const filename=path.resolve('dist',name+'.js');
+        const source=cp.execFileSync('git',['show','45f0739:backend/src/'+name+'.ts'],{encoding:'utf8'});
+        const loaded=new Module(filename,module); loaded.filename=filename; loaded.paths=Module._nodeModulePaths(path.dirname(filename));
+        require.cache[filename]=loaded;
+        loaded._compile(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);
+      }
+    `;
+    if (legacyBackend && gate2Baseline) throw new Error('Select exactly one baseline.');
+    api = spawn(process.execPath, legacyBackend ? ['-e', legacyEntrypoint] : gate2Baseline ? ['-e', stage1Entrypoint] : ['dist/index.js'],
       { cwd: backend, env, stdio: 'ignore', windowsHide: true });
     const originalPid = api.pid;
     await until(async () => {
@@ -114,7 +135,37 @@ describe.skipIf(!enabled)('Gate 1: actual API + React session + Postgres restart
     saveTokens(session);
     await expect(apiRequest('/auth/me')).resolves.toMatchObject({ profile: { role: 'admin' } });
 
-    if (legacyBackend) {
+    if (gate2 && !gate2Baseline) {
+      const ready = await fetch(`${API_BASE_URL}/ready`, { headers: { Origin: 'http://localhost:5173', 'X-Request-Id': 'gate2:contract' } });
+      expect(ready.status).toBe(200);
+      expect(await ready.json()).toMatchObject({ status: 'ready', state: 'ready', db: true });
+      expect(ready.headers.get('X-Request-Id')).toBe('gate2:contract');
+      expect(ready.headers.get('Cache-Control')).toBe('no-store');
+      expect(ready.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After');
+      render(<MemoryRouter initialEntries={['/protected']}><AuthProvider>
+        <RequireAdmin><ConnectionStatus active /><input aria-label="Rascunho fictício" defaultValue="original" /></RequireAdmin>
+      </AuthProvider></MemoryRouter>);
+      const input = await screen.findByLabelText('Rascunho fictício');
+      fireEvent.change(input, { target: { value: 'Edição preservada durante queda' } });
+      docker('stop', '-t', '1', container);
+      await until(async () => (await fetch(`${API_BASE_URL}/ready`)).status === 503);
+      // A real domain response drives the same shared notice used by PanelLayout.
+      await act(async () => { await expect(apiRequest('/auth/me')).rejects.toMatchObject({ status: 503, code: 'service-unavailable', retryAfterSeconds: 5 }); });
+      expect(screen.getByLabelText('Rascunho fictício')).toBe(input);
+      expect(input).toHaveValue('Edição preservada durante queda');
+      expect(loadTokens()?.refreshToken).toBe(session.refreshToken);
+      expect(screen.getByRole('status')).toHaveTextContent('Serviço temporariamente indisponível');
+      docker('start', container);
+      await until(async () => (await fetch(`${API_BASE_URL}/ready`)).status === 200);
+      await screen.findByText(/Serviço disponível novamente/, {}, { timeout: 15_000 });
+      expect(screen.getByLabelText('Rascunho fictício')).toBe(input);
+      expect(input).toHaveValue('Edição preservada durante queda');
+      expect(api.pid).toBe(originalPid);
+      cleanup();
+    }
+
+    if (legacyBackend || gate2Baseline) {
+      if (gate2Baseline) expect(await (await fetch(`${API_BASE_URL}/ready`)).json()).not.toHaveProperty('state');
       saveTokens({ accessToken: 'fictional-expired-access', refreshToken: session.refreshToken });
       render(<MemoryRouter initialEntries={['/protected']}><AuthProvider>
         <RequireAdmin><p>Conteúdo protegido fictício</p></RequireAdmin>
@@ -128,8 +179,9 @@ describe.skipIf(!enabled)('Gate 1: actual API + React session + Postgres restart
     // The same healthy API retains idle pool connections; stop the whole DB.
     docker('stop', '-t', '1', container);
     await until(async () => {
-      try { return (await (await fetch(`${API_BASE_URL}/health`)).json()).db === false; } catch { return false; }
+      try { return (await fetch(`${API_BASE_URL}/ready`)).status === 503; } catch { return false; }
     });
+    expect((await fetch(`${API_BASE_URL}/health`)).status).toBe(200);
     expect(api.exitCode).toBeNull();
     // Expired access forces a real refresh while Postgres is unavailable.
     saveTokens({ accessToken: 'fictional-expired-access', refreshToken: session.refreshToken });

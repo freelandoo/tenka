@@ -11,3 +11,5 @@ Entrada para mudanças de confiabilidade do site, painel, API e integrações.
 Decisões técnicas ficam neste diretório; procedimento operacional, em `docs/runbooks`; contratos, em `docs/contracts`; avanço e evidências, em `docs/checkpoints`. Não adicionar outro catálogo paralelo nem duplicar regras de negócio nesses documentos.
 
 A arquitetura é a direção aprovada pelo pedido do operador em 12/12/2026. Os comportamentos descritos como alvo só existem depois da implementação e validação da etapa correspondente. Cada chat implementador deve registrar o que de fato entregou.
+
+Estado em 13/12: [Gate 2 validado em integração](../checkpoints/resiliencia-integracao-etapa-2.md), com os dois chats e seus ajustes de revisão consolidados. Etapa 3 não iniciada; implementação preventiva ainda fora de master/produção.
