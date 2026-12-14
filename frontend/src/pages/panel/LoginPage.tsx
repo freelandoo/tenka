@@ -8,6 +8,7 @@ import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useAuth, type SignInResult } from '../../features/auth/AuthContext';
 import { isApiConfigured } from '../../lib/api/client';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import InstallTenka from './InstallTenka';
 
 const loginSchema = z.object({
   // Identificador de login: usuário simples (ex.: "alex.rodriguus") ou e-mail.
@@ -52,7 +53,7 @@ export default function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '', remember: true },
+    defaultValues: { email: '', password: '', remember: false },
   });
 
   useEffect(() => {
@@ -227,6 +228,7 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+          <InstallTenka />
         </div>
       </div>
     </div>

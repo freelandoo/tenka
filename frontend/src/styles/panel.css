@@ -249,6 +249,24 @@
   color: #9be3bd;
 }
 
+.panel-login__install {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-line);
+}
+
+.panel-login__install button {
+  width: 100%;
+  min-height: 44px;
+}
+
+.panel-login__install p {
+  margin: 8px 0 0;
+  color: var(--panel-text-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* ============================== LAYOUT DO PAINEL ========================= */
 
 .panel-shell {
