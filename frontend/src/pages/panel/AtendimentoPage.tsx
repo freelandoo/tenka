@@ -71,7 +71,7 @@ export default function AtendimentoPage() {
                 : 'Configure os resumos, horários e grupos de destino das mensagens internas.'}
           </p>
         </div>
-        <div className="view-tabs" role="tablist" aria-label="Áreas do atendimento">
+        <div className="view-tabs view-tabs--page" role="tablist" aria-label="Áreas do atendimento">
           <button type="button" id="atendimento-tab-whatsapp" role="tab"
             aria-selected={tab === 'whatsapp'} aria-controls="atendimento-panel-whatsapp"
             className="view-tab" onClick={() => setTab('whatsapp')}>

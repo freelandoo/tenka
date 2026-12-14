@@ -206,7 +206,7 @@ export default function ProjectsPage() {
         </div>
 
         <div
-          className="view-tabs"
+          className="view-tabs view-tabs--page"
           role="tablist"
           aria-label="Alternar entre Kanban, Diárias, Carteira, Leads e Equipe"
         >

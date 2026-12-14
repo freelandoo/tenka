@@ -428,6 +428,8 @@
 
 .view-tabs {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
@@ -457,6 +459,27 @@
   box-shadow: inset 0 0 0 1px rgba(241, 90, 36, 0.35);
 }
 .view-tab:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .view-tabs--page {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .view-tabs--page .view-tab {
+    min-width: 0;
+    min-height: 44px;
+    gap: 6px;
+    padding-inline: 6px;
+    font-size: 13px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .view-tabs--page .view-tab svg { flex: none; }
+  .view-tabs--page .view-tab:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 
 /* ============================== CARTEIRA ================================ */
 
@@ -521,6 +544,26 @@
 
 @media (max-width: 860px) {
   .cart-month { min-width: 46px; padding: 8px 9px; font-size: 12px; }
+}
+
+@media (max-width: 700px) {
+  .cart-months {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .cart-year {
+    grid-column: 1 / -1;
+    justify-self: start;
+    min-height: 44px;
+  }
+
+  .cart-month {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 2px;
+  }
 }
 
 /* KPIs — cartões com o mesmo acabamento das colunas do Kanban */
@@ -2486,7 +2529,7 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 /* Duas colunas quando cabe; empilha no estreito sem media query. */
 .equipe__panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 20px;
   align-items: start;
 }
@@ -2744,7 +2787,7 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
      esticar a página a cada mensagem. */
   height: clamp(520px, calc(100dvh - 260px), 920px);
 }
-.inbox > * { min-height: 0; }
+.inbox > * { min-width: 0; min-height: 0; }
 
 .inbox__list {
   display: flex;
@@ -2870,7 +2913,7 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   padding: 12px 14px;
   border-top: 1px solid var(--panel-line);
 }
-.inbox__composer .panel-textarea { flex: 1; resize: none; }
+.inbox__composer .panel-textarea { min-width: 0; flex: 1; resize: none; }
 
 .bubble {
   max-width: min(78%, 560px);
@@ -2927,7 +2970,7 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 
 /* Abaixo de 900px a inbox vira uma coluna só: lista em cima, conversa embaixo. */
 @media (max-width: 900px) {
-  .inbox { grid-template-columns: 1fr; height: auto; }
+  .inbox { grid-template-columns: minmax(0, 1fr); height: auto; }
   .inbox__list { max-height: 300px; }
   .inbox__thread { height: min(78dvh, 720px); }
 }
@@ -4160,7 +4203,7 @@ a.fees__billing-icon { text-decoration: none; }
 /* ---- Acompanhamento de clientes (docs/ACOMPANHAMENTO-CLIENTES.md) ---- */
 .followup { --band: var(--panel-text-faint); }
 .followup__summary { font-size: 14px; color: var(--panel-text-dim); }
-.followup__filters { display: flex; gap: 6px; }
+.followup__filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .followup__filters .panel-btn[aria-pressed='true'] {
   border-color: var(--panel-accent);
   background: var(--panel-accent-soft);
