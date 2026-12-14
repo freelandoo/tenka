@@ -30,6 +30,16 @@
   --panel-script: 'Caveat', 'Segoe Script', cursive;
 
   --panel-radius: 14px;
+
+  /* ---- áreas seguras do iPhone ----
+     O index.html usa `viewport-fit=cover` e, no app instalado na tela de
+     início, a barra de status é translúcida: sem estes recuos o cabeçalho
+     fica embaixo do relógio/notch e o botão de menu não recebe o toque. */
+  --panel-safe-top: env(safe-area-inset-top, 0px);
+  --panel-safe-right: env(safe-area-inset-right, 0px);
+  --panel-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --panel-safe-left: env(safe-area-inset-left, 0px);
+  --panel-header-h: 64px;
 }
 
 .tenka-panel {
@@ -208,7 +218,11 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding:
+    calc(24px + var(--panel-safe-top))
+    calc(24px + var(--panel-safe-right))
+    calc(24px + var(--panel-safe-bottom))
+    calc(24px + var(--panel-safe-left));
 }
 
 .panel-login__card {
@@ -283,8 +297,12 @@
   display: flex;
   align-items: center;
   gap: 18px;
-  min-height: 64px;
-  padding: 0 clamp(16px, 3vw, 32px);
+  min-height: calc(var(--panel-header-h) + var(--panel-safe-top));
+  padding:
+    var(--panel-safe-top)
+    calc(clamp(16px, 3vw, 32px) + var(--panel-safe-right))
+    0
+    calc(clamp(16px, 3vw, 32px) + var(--panel-safe-left));
   border-bottom: 1px solid var(--panel-line);
   background: rgba(9, 10, 14, 0.82);
   backdrop-filter: blur(14px);
@@ -414,6 +432,9 @@
   display: flex;
   align-items: stretch;
   min-height: 0;
+  /* iPhone deitado: o notch fica na lateral. */
+  padding-left: var(--panel-safe-left);
+  padding-right: var(--panel-safe-right);
 }
 
 .panel-main {
@@ -421,7 +442,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: clamp(16px, 2.6vw, 30px) clamp(16px, 3vw, 32px) 26px;
+  padding: clamp(16px, 2.6vw, 30px) clamp(16px, 3vw, 32px) calc(26px + var(--panel-safe-bottom));
 }
 
 /* ============================== ABAS (VIEW SWITCH) ====================== */
@@ -1599,7 +1620,11 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding:
+    calc(20px + var(--panel-safe-top))
+    calc(20px + var(--panel-safe-right))
+    calc(20px + var(--panel-safe-bottom))
+    calc(20px + var(--panel-safe-left));
 }
 
 .panel-overlay--drawer { justify-content: flex-end; padding: 0; }
@@ -1636,7 +1661,11 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
     linear-gradient(200deg, rgba(255, 255, 255, 0.04), transparent 30%),
     var(--panel-surface);
   box-shadow: -40px 0 110px rgba(0, 0, 0, 0.6);
-  padding: 26px 28px 40px;
+  padding:
+    calc(26px + var(--panel-safe-top))
+    calc(28px + var(--panel-safe-right))
+    calc(40px + var(--panel-safe-bottom))
+    28px;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -1874,8 +1903,8 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 
 .panel-toasts {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: calc(20px + var(--panel-safe-bottom));
+  right: calc(20px + var(--panel-safe-right));
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -1995,11 +2024,24 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   .panel-drawer { width: 100vw; border-left: 0; }
 }
 
+/* Toque no mobile: botões do cabeçalho com 44px (mínimo da Apple), sem
+   atraso de duplo toque. O de menu encosta na borda para o alvo crescer
+   sem empurrar a marca. */
+@media (max-width: 860px) {
+  .panel-header .panel-iconbtn,
+  .panel-sidebar__close {
+    width: 44px;
+    height: 44px;
+    touch-action: manipulation;
+  }
+  .panel-header .panel-sidebar__toggle { margin-left: -8px; }
+}
+
 /* Mobile: a conta vira 3 pontinhos (a navegação já está na gaveta lateral) */
 @media (max-width: 640px) {
   .panel-account__avatar { display: none; }
   .panel-account__dots { display: inline-flex; }
-  .panel-account__trigger { width: 40px; height: 40px; padding: 0; border-radius: 10px; }
+  .panel-account__trigger { width: 44px; height: 44px; padding: 0; border-radius: 10px; }
 }
 
 @media (max-width: 480px) {
@@ -3679,11 +3721,11 @@ a.fees__billing-icon { text-decoration: none; }
   border-right: 1px solid var(--panel-line);
   background: rgba(13, 15, 21, 0.6);
   position: sticky;
-  top: 64px;
+  top: calc(var(--panel-header-h) + var(--panel-safe-top));
   align-self: flex-start;
   /* Altura fixa (e não `max-height`): a coluna acompanha a tela inteira, senão
      a borda da direita para no meio do vazio quando a página é curta. */
-  height: calc(100dvh - 64px);
+  height: calc(100dvh - var(--panel-header-h) - var(--panel-safe-top));
   overflow-y: auto;
 }
 
@@ -3956,9 +3998,18 @@ a.fees__billing-icon { text-decoration: none; }
     top: 0;
     bottom: 0;
     left: 0;
-    width: 264px;
+    width: calc(264px + var(--panel-safe-left));
+    max-width: 86vw;
+    /* Altura da tela toda: o `align-self: flex-start` do desktop encolheria a
+       gaveta até o fim da lista. */
+    height: 100dvh;
+    align-self: stretch;
     max-height: none;
-    padding-top: 16px;
+    padding:
+      calc(16px + var(--panel-safe-top))
+      14px
+      calc(28px + var(--panel-safe-bottom))
+      calc(14px + var(--panel-safe-left));
     background: var(--panel-surface);
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     transform: translateX(-100%);
