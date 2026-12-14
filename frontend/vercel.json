@@ -386,7 +386,55 @@
       "destination": "/innovation-week/index.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/painel",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/loja/pagar",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/painel/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/cobrar/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mensalidade/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pagar/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/loja/pagar/:slug",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/loja/c/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/loja/pedido/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/loja/convite/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/autorizar-cobrancas/:token",
       "destination": "/index.html"
     }
   ]

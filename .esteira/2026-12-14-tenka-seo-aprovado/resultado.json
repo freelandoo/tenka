@@ -1,0 +1,51 @@
+{
+  "versao": 1,
+  "tarefa": "tenka.seo-piloto-aprovado",
+  "execucao": "tenka.seo-piloto-aprovado:2026-12-14",
+  "data": "2026-12-14",
+  "estado": "pendente",
+  "artefato": {
+    "estado": "gerado",
+    "arquivo": "docs/seo-tenka-faq-revisao-2026-12-14.md"
+  },
+  "entrega": {
+    "canal": "whatsapp-direto",
+    "estado": "pendente",
+    "comprovante": null
+  },
+  "mensagem": "Alterações locais em branch isolada, aguardando autorização de push. Testes SEO e build passaram; a suíte completa tem 2 falhas alheias dependentes da data. Revisão da ficha Google, confirmação do preço e verificação HTTP pós-publicação pendentes.",
+  "dados": {
+    "branch": "seo/tenka-aprovado-20261214",
+    "base": "2b8956b",
+    "urlsAlteradas": [
+      "https://www.tenkagroup.com.br/contato",
+      "https://www.tenkagroup.com.br/games/advergame-e-gamificacao",
+      "https://www.tenkagroup.com.br/games/treinamento-em-realidade-virtual"
+    ],
+    "urlInexistente": "https://www.tenkagroup.com.br/pagina-que-nao-existe",
+    "medicaoExistente": [
+      "GA4 contact_click com page_path",
+      "GA4 generate_lead com stored",
+      "POST /leads"
+    ],
+    "testes": [
+      "npm exec vitest run src/seo/routes.test.ts src/seo/crawlable.test.ts: 32 passaram",
+      "npm run build: passou, 67 rotas e sitemap",
+      "npm test: 374 passaram, 2 falharam fora do escopo em SubscriptionList.test.tsx por data corrente"
+    ],
+    "pendencias": [
+      "Validar 404 e rewrites no Vercel somente depois do push/deploy autorizados",
+      "Confirmar preço de R$ 1.000 e modalidade antes de publicar",
+      "Revisar FAQ proposto",
+      "Conferir ficha Google somente leitura com ferramenta apropriada",
+      "Validação visual no navegador integrado indisponível",
+      "TickTick MCP e mensagem WhatsApp indisponíveis neste subagente"
+    ],
+    "fontes": [
+      "https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap",
+      "https://developers.google.com/search/docs/crawling-indexing/links-crawlable",
+      "https://support.google.com/business/answer/3038177",
+      "https://vercel.com/docs/project-configuration/vercel-json#rewrites"
+    ]
+  }
+}

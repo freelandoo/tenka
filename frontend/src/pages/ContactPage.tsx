@@ -232,9 +232,9 @@ export default function ContactPage() {
         </div>
 
         <p className="mt-6 max-w-2xl text-[14px] leading-[1.7] text-white/55">
-          Projetos digitais — sites, sistemas, aplicativos, automações, 3D e branding —
-          são entregues remotamente para todo o Brasil. Ativações e treinamentos com
-          equipamento no local saem de São Paulo.
+          O primeiro contato é pelo WhatsApp: fazemos um diagnóstico sem compromisso,
+          com o tempo necessário para entender seu projeto. Atendemos prioritariamente
+          online em todo o Brasil. Visitas presenciais, quando necessárias, são agendadas.
         </p>
       </ShellSection>
 

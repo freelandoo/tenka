@@ -319,7 +319,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Dá para integrar com promoção e sorteio?',
         answer:
-          'Sim. Construímos a mecânica de participação, o registro auditável de cada partida e a integração com a plataforma da promoção. A conformidade da promoção comercial com a legislação é conduzida pela empresa e sua assessoria; entregamos o que o regulamento exigir em termos de registro e relatório.',
+          'Pode ser possível, mas depende das regras da promoção e da plataforma envolvida. Na conversa inicial avaliamos a mecânica, os dados necessários e a viabilidade da integração. A conformidade legal da promoção deve ser validada pela empresa com sua assessoria antes da produção.',
       },
     ],
     priority: 0.85,
@@ -754,7 +754,7 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
         step: '01',
         title: 'Imersão',
         description:
-          'Visitamos a operação, entendemos o procedimento, os riscos reais e o que hoje falha no treinamento atual.',
+          'Começamos com um diagnóstico sem compromisso pelo WhatsApp. A conversa leva o tempo necessário para entender o procedimento e os riscos; visita à operação, se necessária, é agendada.',
       },
       {
         step: '02',
@@ -784,6 +784,10 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
         title: 'Treinamento operacional e de atendimento',
         body: 'Fora da segurança, a mesma lógica vale para qualquer procedimento com sequência e consequência: montagem e setup de máquina, rotina de abertura de loja, protocolo de atendimento, situação crítica com cliente, onboarding de função. Quando a tarefa envolve ordem de passos e decisão sob pressão, a simulação ensina mais rápido do que o manual — e mede o que o manual não mede.',
       },
+      {
+        title: 'Diagnóstico e formato de atendimento',
+        body: 'Começamos pelo WhatsApp com um diagnóstico sem compromisso. A conversa dura o tempo necessário para entender o objetivo e verificar se a simulação é adequada. A operação é prioritariamente online; visita presencial, quando necessária, é combinada e agendada. Conteúdo, equipamento, avaliação e eventuais integrações são definidos caso a caso, sem substituir a responsabilidade da empresa pelo treinamento obrigatório.',
+      },
     ],
     related: [
       {
@@ -799,7 +803,7 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
         label: 'NR-10 — segurança em eletricidade',
       },
       { to: '/games/ativacao-de-marca-em-realidade-virtual', label: 'Ativação de marca em VR' },
-      { to: '/tech/sistemas-sob-medida', label: 'Painel de acompanhamento sob medida' },
+      { to: '/tech/sistemas-sob-medida', label: 'Sistemas sob medida' },
     ],
     ctaLabel: 'Falar sobre um treinamento em VR',
   },
@@ -1194,7 +1198,7 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
       {
         title: 'Regras de promoção',
         description:
-          'Ranking, sorteio, cupom e registro auditável de cada partida, integrados à plataforma da promoção.',
+          'Ranking, sorteio, cupom e eventual integração são definidos caso a caso, conforme regulamento, plataforma e viabilidade técnica.',
       },
       {
         title: 'Camada de gamificação',
@@ -1224,13 +1228,19 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
         step: '03',
         title: 'Produção',
         description:
-          'Arte, código, áudio e integrações — com peso de página tratado como requisito, porque campanha roda em 4G.',
+          'Arte, código e áudio conforme o escopo combinado. Integrações e plataforma são avaliadas caso a caso; o desempenho no dispositivo-alvo entra nos critérios do projeto.',
       },
       {
         step: '04',
         title: 'Campanha e leitura',
         description:
           'Publicação, acompanhamento durante o ar e um fechamento com o que a mecânica entregou contra o objetivo.',
+      },
+    ],
+    sections: [
+      {
+        title: 'Como começa um advergame',
+        body: 'O primeiro contato é pelo WhatsApp, com um diagnóstico sem compromisso. Conversamos pelo tempo necessário para entender objetivo, público, plataforma e possíveis integrações. Em alguns projetos é possível mostrar uma demonstração aproximada da ideia em até uma semana; isso não é a entrega completa, e a viabilidade e o prazo são confirmados após o diagnóstico.',
       },
     ],
     related: [

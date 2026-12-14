@@ -192,7 +192,7 @@ const CORE_ROUTES: SeoRoute[] = [
       'Fale com a TENKA: WhatsApp (11) 98427-4134, grupotenka@gmail.com. Games e realidade virtual, 3D e branding, sites e sistemas. Atendimento a partir de São Paulo.',
     h1: 'Fale com a TENKA',
     intro:
-      'Conte o seu desejo — mesmo que ainda esteja em forma de ideia solta. A gente responde dizendo qual divisão conduz, o que o projeto exige e quanto tempo leva. Atendemos a partir de São Paulo, para empresas e profissionais em todo o Brasil.',
+      'Fale pelo WhatsApp sobre sua ideia. O diagnóstico inicial é sem compromisso e a conversa leva o tempo necessário para entender o projeto. Atendemos prioritariamente online em todo o Brasil; visitas presenciais, quando necessárias, são agendadas.',
     highlights: [
       'WhatsApp e telefone: (11) 98427-4134',
       'E-mail: grupotenka@gmail.com',
@@ -202,12 +202,12 @@ const CORE_ROUTES: SeoRoute[] = [
       {
         question: 'A TENKA atende fora de São Paulo?',
         answer:
-          'Sim. A TENKA opera a partir de São Paulo e o atendimento é remoto ou no cliente — não recebemos visitas no escritório. Projetos digitais como sites, sistemas, aplicativos, automações, 3D e branding são entregues remotamente para todo o Brasil. Ativações e treinamentos com equipamento no local são atendidos em São Paulo e região metropolitana e, sob combinação, em outras praças.'
+          'Sim. O atendimento é prioritariamente online em todo o Brasil. Não recebemos visitas no escritório; quando uma visita ao cliente ou operação presencial é necessária, ela é combinada e agendada. Disponibilidade e logística são confirmadas caso a caso.'
       },
       {
         question: 'Como funciona o orçamento?',
         answer:
-          'Landing pages têm tabela pública, em três planos, na página de preços. Todo o resto é orçado depois de uma conversa de entendimento: objetivo, público, prazo e o que precisa estar operando no fim — escopo e integração mudam completamente o esforço.',
+          'O primeiro contato pelo WhatsApp inclui um diagnóstico sem compromisso, com o tempo necessário para entender objetivo, público, prazo e escopo. Landing pages têm tabela pública na página de preços; outros projetos são orçados após essa conversa. Integrações e plataformas são avaliadas caso a caso.',
       },
       {
         question: 'Qual o prazo típico de um projeto?',

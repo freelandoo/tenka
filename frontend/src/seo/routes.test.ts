@@ -259,9 +259,20 @@ describe('vercel.json acompanha o manifesto', () => {
     }
   });
 
-  it('deixa o catch-all por último, senão ele engole os anteriores', () => {
-    expect(rewrites[rewrites.length - 1]).toBe('/(.*)');
-    expect(rewrites.filter((source) => source === '/(.*)')).toHaveLength(1);
+  it('não devolve a home com HTTP 200 para qualquer URL inexistente', () => {
+    expect(rewrites).not.toContain('/(.*)');
+    expect(rewrites).not.toContain('/:path*');
+    // Rotas privadas e links transacionais precisam continuar carregando a SPA.
+    for (const path of [
+      '/admin', '/admin/:path*', '/painel', '/painel/:path*',
+      '/cobrar/:token', '/mensalidade/:token', '/pagar/:token',
+      '/loja/pagar', '/loja/pagar/:slug', '/loja/c/:token',
+      '/loja/pedido/:id', '/loja/convite/:token',
+      '/autorizar-cobrancas/:token',
+    ]) {
+      expect(rewrites, `rewrite dinâmico de ${path}`).toContain(path);
+      expect(vercel.rewrites.find((rule) => rule.source === path)?.destination).toBe('/index.html');
+    }
   });
 
   it('redireciona as rotas duplicadas com 301 permanente', () => {
