@@ -105,14 +105,49 @@ function Visit({ work, tabbable }: { work: Work; tabbable: boolean }) {
 }
 
 /** Fundo do hero: o trabalho mais relevante da divisão, escurecido. */
-export function ShowroomBackdrop({ poster, video }: { poster: string; video?: string }) {
-  const [motion, setMotion] = useState(false);
+export function ShowroomBackdrop({ poster, video, previewVideo }: {
+  poster: string;
+  video?: string;
+  previewVideo?: string;
+}) {
+  const [activeVideo, setActiveVideo] = useState<string | undefined>();
   useEffect(() => {
-    setMotion(!window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.innerWidth >= 900);
-  }, []);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const narrow = window.matchMedia('(max-width: 767px)');
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    const update = () => {
+      let selected: string | undefined;
+      if (!reduced.matches) {
+        if (previewVideo && !connection?.saveData) selected = narrow.matches ? previewVideo : video;
+        else if (!previewVideo && window.innerWidth >= 900) selected = video;
+      }
+      setActiveVideo(selected);
+    };
+    update();
+    if (!previewVideo) return;
+    reduced.addEventListener('change', update);
+    narrow.addEventListener('change', update);
+    return () => {
+      reduced.removeEventListener('change', update);
+      narrow.removeEventListener('change', update);
+    };
+  }, [previewVideo, video]);
+
   return (
     <div className="sr-backdrop" aria-hidden="true">
-      {video && motion ? <video src={video} poster={poster} autoPlay muted loop playsInline preload="metadata" /> : <img src={poster} alt="" />}
+      {activeVideo ? (
+        <video
+          key={activeVideo}
+          src={activeVideo}
+          poster={poster}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          onError={() => setActiveVideo(undefined)}
+        />
+      ) : <img src={poster} alt="" />}
       <span className="sr-backdrop__shade" />
     </div>
   );

@@ -1,0 +1,58 @@
+html[data-tenka-showroom],
+html[data-tenka-showroom] body {
+  overflow: hidden;
+}
+
+html[data-tenka-showroom] :is(#story > :not(#hero), .hud-right, .progress, .skip, .scroll-cue, .hero-verified, #stage) {
+  display: none;
+}
+
+html[data-tenka-showroom] .scene-hero {
+  min-height: 0;
+}
+
+html[data-tenka-showroom] .hud {
+  padding: 4% 5%;
+}
+
+html[data-tenka-showroom] .hud-brand-logo {
+  width: clamp(65px, 17vw, 150px);
+}
+
+html[data-tenka-showroom] .hero-type {
+  top: 22svh;
+}
+
+html[data-tenka-showroom] .hero-kicker {
+  font-size: clamp(8px, 1.4vw, 12px);
+}
+
+html[data-tenka-showroom] .t-innovation {
+  margin: 0;
+  font-size: clamp(32px, 13vw, 150px);
+}
+
+html[data-tenka-showroom] .t-week {
+  font-size: clamp(24px, 8vw, 92px);
+}
+
+html[data-tenka-showroom] .hero-tagline {
+  inset: auto 5% 8% 5%;
+  text-align: center;
+  font-size: clamp(8px, 1.3vw, 12px);
+}
+
+html[data-tenka-showroom] .lf-card {
+  width: min(80vw, 660px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-tenka-showroom] .lf-card {
+    animation: iw-showroom-label 6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes iw-showroom-label {
+  from { transform: translateY(17vh) rotateY(-8deg); }
+  to { transform: translateY(13vh) rotateY(9deg); }
+}

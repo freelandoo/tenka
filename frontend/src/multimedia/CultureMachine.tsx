@@ -12,12 +12,11 @@ import { STUDIOS_BRIEF } from '../components/brief/briefConfig';
 import { useSeo } from '../seo/useSeo';
 import { useHashScroll } from '../hooks/useHashScroll';
 import StudioSection from './portfolio/StudioSection';
-import { ShowroomBackdrop, ShowroomStage } from '../components/showroom/ShowroomHero';
+import { ShowroomStage } from '../components/showroom/ShowroomHero';
 import WorksGrid from '../components/showroom/WorksGrid';
-import { HERO_BACKDROP, worksOf } from '../works';
+import { worksOf } from '../works';
 import { DIVISIONS } from '../tabloid/divisions';
-import '../components/showroom/hubs.css';
-import './multimedia.css';
+import { StudiosOpening } from './StudiosOpening';
 
 const PROJECTS = [
   {
@@ -469,30 +468,12 @@ export default function CultureMachine() {
       </header>
 
       <main>
-        <section id="inicio" className="ts-hero sr-hub-hero" aria-labelledby="studios-title">
-          <ShowroomBackdrop {...HERO_BACKDROP.studios} />
-          <div className="ts-hero-shade" aria-hidden="true" />
-          <div className="ts-hero-grid" aria-hidden="true" />
-          <div className="ts-light ts-light--one" aria-hidden="true" />
-          <div className="ts-light ts-light--two" aria-hidden="true" />
-          <div className="ts-hero-copy">
-            <p className="ts-eyebrow ts-mono"><span /> VISUALIZAÇÃO <b>•</b> DESIGN <b>•</b> MOVIMENTO</p>
-            <h1 id="studios-title">
-              <span>IDEIAS QUE</span>
-              <span>GANHAM</span>
-              <span>PRESENÇA<span className="ts-terminal" aria-hidden="true" /></span>
-              <span className="sr-only"> — maquetes 3D, animação 3D, mockup de produto e identidade visual</span>
-            </h1>
-            <p className="ts-hero-summary">Maquetes 3D, animações 3D, mockup digital de produtos, identidade visual e branding: construímos imagens, formas e sistemas visuais para tornar o que ainda é ideia impossível de ignorar.</p>
-            <button className="ts-primary-button ts-mono" type="button" onClick={() => navigate('projetos')}>
-              VER PROJETOS <span>↘</span>
-            </button>
-          </div>
+        <StudiosOpening onExplore={() => navigate('projetos')}>
           <div className="sr-slot" data-ts-focus data-ts-frame="FRAME 024 / VITRINE" data-ts-focus-pad="6">
             <ShowroomStage works={worksOf('studios')} accent={DIVISIONS.studios.accent} />
           </div>
           <p className="ts-scroll-hint ts-mono">ROLE PARA EXPLORAR <span /></p>
-        </section>
+        </StudiosOpening>
 
         <section id="projetos" className="ts-section ts-projects" aria-labelledby="projects-title">
           <div className="ts-section-heading ts-reveal">

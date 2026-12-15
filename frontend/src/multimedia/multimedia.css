@@ -66,8 +66,8 @@
 .ts-eyebrow { display: flex; align-items: center; gap: 12px; margin: 0 0 24px; font-size: .63rem; letter-spacing: .18em; }
 .ts-eyebrow > span { width: 2px; height: 18px; background: var(--ts-red); }
 .ts-eyebrow b { color: var(--ts-red); }
-.ts-hero h1 { margin: 0; font: 700 clamp(4rem,7.3vw,8.4rem)/.84 'Barlow Condensed', sans-serif; letter-spacing: -.055em; text-transform: uppercase; }
-.ts-hero h1 > span { display: block; }
+.ts-hero-title { margin: 0; font: 700 clamp(4rem,7.3vw,8.4rem)/.84 'Barlow Condensed', sans-serif; letter-spacing: -.055em; text-transform: uppercase; }
+.ts-hero-title > span { display: block; }
 .ts-terminal { display: inline-block; width: .11em; height: .11em; margin-left: .08em; background: var(--ts-red); vertical-align: .04em; animation: ts-blink 1.4s steps(1) infinite; }
 .ts-hero-summary { max-width: 35rem; margin: 28px 0 0; padding-left: 18px; border-left: 1px solid rgba(217,35,46,.65); color: var(--ts-muted); font-size: .88rem; line-height: 1.75; }
 .ts-primary-button { margin-top: 32px; padding: 16px 22px; font-size: .62rem; }
@@ -154,7 +154,7 @@
 .ts-footer > p { margin: 0; text-align: center; }
 .ts-footer > p:last-child { justify-self: end; }
 
-.ts-hero h1, .ts-section h2, .ts-services h2, .ts-process h2, .ts-contact h2, .ts-project-copy h3, .ts-service-row h3, .ts-process-steps h3 { width: fit-content; max-width: 100%; background: linear-gradient(180deg,#fff 0%,#f3f1ee 46%,#aaa8a6 100%); background-clip: text; color: transparent; -webkit-background-clip: text; -webkit-text-fill-color: transparent; transform: scaleX(1.065); transform-origin: left center; }
+.ts-hero-title, .ts-section h2, .ts-services h2, .ts-process h2, .ts-contact h2, .ts-project-copy h3, .ts-service-row h3, .ts-process-steps h3 { width: fit-content; max-width: 100%; background: linear-gradient(180deg,#fff 0%,#f3f1ee 46%,#aaa8a6 100%); background-clip: text; color: transparent; -webkit-background-clip: text; -webkit-text-fill-color: transparent; transform: scaleX(1.065); transform-origin: left center; }
 .ts-project-copy h3, .ts-service-row h3, .ts-process-steps h3 { transform: scaleX(1.04); }
 .ts-contact h2 { transform-origin: center; }
 .ts-root :focus-visible { outline: 2px solid var(--ts-red); outline-offset: 4px; }
@@ -194,7 +194,7 @@
   .ts-hero-grid { display: none; }
   .ts-hero-copy { width: 100%; margin: 0; padding: 110px 20px 74px; }
   .ts-eyebrow { font-size: .49rem; letter-spacing: .12em; }
-  .ts-hero h1 { font-size: clamp(3.4rem,18vw,5.4rem); transform: scaleX(1.025); }
+  .ts-hero-title { font-size: clamp(3.4rem,18vw,5.4rem); transform: scaleX(1.025); }
   .ts-hero-summary { max-width: 26rem; font-size: .8rem; }
   .ts-hero-frame-target { top: 14%; right: 20px; width: calc(100% - 40px); height: 32%; }
   .ts-tracker-corner { width: 23px; height: 23px; }

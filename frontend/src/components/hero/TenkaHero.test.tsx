@@ -33,7 +33,13 @@ describe('TenkaHero em largura de celular', () => {
     expect(container.querySelector('[data-hero-role="center"] a')).toHaveAttribute('href', '/tech');
     expect(container.querySelector('[data-hero-role="previous"] button')).toHaveAccessibleName('Ver divisão Studios');
     expect(container.querySelector('[data-hero-role="next"] button')).toHaveAccessibleName('Ver divisão Innovation Week');
-    expect(container.querySelector('[data-games-preview]')).toBeNull();
+    await waitFor(() => {
+      const liveCards = container.querySelectorAll('[data-hero-preview="live"]');
+      expect(liveCards).toHaveLength(1);
+      expect(liveCards[0]).toHaveAttribute('data-hero-role', 'center');
+      expect(liveCards[0]?.querySelector('.th-live-opening')).toBeInTheDocument();
+    });
+    expect(container.querySelector('[data-games-preview], iframe')).toBeNull();
   }, 9000);
 
   it('pula direto para Tech ao selecionar seu indicador a partir de Games', async () => {

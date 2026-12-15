@@ -12,11 +12,10 @@ import { TECH_BRIEF } from '../components/brief/briefConfig';
 import { useSeo } from '../seo/useSeo';
 import { useHashScroll } from '../hooks/useHashScroll';
 import { DIVISIONS } from '../tabloid/divisions';
-import { ShowroomBackdrop, ShowroomStage } from '../components/showroom/ShowroomHero';
+import { ShowroomStage } from '../components/showroom/ShowroomHero';
 import WorksGrid from '../components/showroom/WorksGrid';
-import { HERO_BACKDROP, WORKS, worksOf } from '../works';
-import '../components/showroom/hubs.css';
-import './tech.css';
+import { WORKS, worksOf } from '../works';
+import { TechOpening } from './TechOpening';
 
 const SERVICES = [
   {
@@ -216,29 +215,12 @@ export default function TechBuildEngine() {
       </header>
 
       <main>
-        <section id="inicio" className="tt-hero sr-hub-hero" aria-labelledby="tech-title">
-          <ShowroomBackdrop {...HERO_BACKDROP.tech} />
-          <div className="tt-hero-copy">
-            <p className="tt-eyebrow tt-mono"><i /> ENGENHARIA DIGITAL / SISTEMAS VIVOS</p>
-            {/* O slogan segue sendo o display. A linha `sr-only` entra no texto
-                do H1 para que a página tenha um cabeçalho com a palavra-chave —
-                ela é lida por leitor de tela e pelo crawler, e o mesmo conteúdo
-                aparece visível no parágrafo abaixo e na seção de serviços. */}
-            <h1 id="tech-title">
-              <span>TECNOLOGIA</span><span>QUE TOMA</span><span>FORMA<b>.</b></span>
-              <span className="sr-only"> — sites, sistemas sob medida, aplicativos e automações com IA</span>
-            </h1>
-            <p className="tt-hero-summary">Sites, sistemas sob medida, aplicativos e automações com IA: projetamos o ambiente digital inteiro — da primeira tela aos fluxos que mantêm o negócio operando.</p>
-            <div className="tt-hero-actions">
-              <button className="tt-button tt-mono" type="button" onClick={() => navigate('servicos')}>CONHECER SOLUÇÕES <span>↘</span></button>
-              <p className="tt-mono">SITES <b>·</b> SAAS <b>·</b> AUTOMAÇÕES <b>·</b> APLICATIVOS</p>
-            </div>
-          </div>
+        <TechOpening onExplore={() => navigate('servicos')}>
           <div className="sr-slot">
             <ShowroomStage works={worksOf('tech')} accent={DIVISIONS.tech.accent} />
           </div>
           <p className="tt-scroll tt-mono">ROLE PARA CONSTRUIR <i /></p>
-        </section>
+        </TechOpening>
 
         <section id="servicos" className="tt-services" aria-labelledby="services-title">
           <div className="tt-section-intro tt-reveal">

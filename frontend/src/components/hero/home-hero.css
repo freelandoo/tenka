@@ -85,3 +85,63 @@
   }
   .th-mobile-indicators { bottom: calc(var(--consent-h, 0px) + 2px); }
 }
+
+/* Studios and Tech use the same opening as their pages, fitted to the card. */
+.th-live-opening.ts-root,
+.th-live-opening.tt-root {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  background: transparent;
+  pointer-events: none;
+}
+.th-live-opening-logo {
+  position: absolute;
+  top: 5%;
+  left: 5%;
+  z-index: 4;
+  width: clamp(72px, 19%, 180px);
+}
+.th-live-opening :is(.ts-hero, .tt-hero) {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  min-height: 0;
+  padding: 0 6%;
+  isolation: isolate;
+}
+.th-live-opening :is(.ts-hero-copy, .tt-hero-copy) {
+  position: relative;
+  z-index: 2;
+  width: 90%;
+  margin: 0;
+  padding: 0;
+}
+.th-live-opening :is(.ts-hero-title, .tt-hero-title) {
+  font-size: clamp(1.6rem, 6vw, 5rem);
+  font-size: clamp(1.6rem, 8cqi, 5rem);
+}
+.th-live-opening :is(.ts-eyebrow, .tt-eyebrow) {
+  gap: 8px;
+  margin-bottom: clamp(12px, 2.5cqi, 24px);
+  font-size: clamp(0.48rem, 1.2cqi, 0.7rem);
+}
+.th-live-opening :is(.ts-hero-summary, .tt-hero-summary) {
+  display: none;
+}
+.th-live-opening .sr-backdrop img {
+  animation: th-preview-drift 12s ease-in-out infinite alternate;
+}
+@keyframes th-preview-drift {
+  from { transform: scale(1.06) translateX(-1%); }
+  to { transform: scale(1.17) translateX(2%); }
+}
+@media (max-width: 767px) {
+  .th-live-opening :is(.ts-hero, .tt-hero) {
+    align-items: flex-start;
+    padding-top: 23%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .th-live-opening .sr-backdrop img { animation: none; }
+}

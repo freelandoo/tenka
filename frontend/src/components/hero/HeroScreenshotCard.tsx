@@ -1,14 +1,11 @@
-import { Suspense, lazy, useState, type ComponentType } from 'react';
+import { useState } from 'react';
 import type { TenkaHeroSlide } from '../../types/hero';
 import type { CardRole } from '../../utils/heroRoles';
 import { isRenderableImageUrl } from '../../utils/imageValidation';
 import { HERO_BACKDROP } from '../../works';
 import SmartLink from '../SmartLink';
 
-// Se o módulo da prévia falhar, a imagem e o link continuam disponíveis.
-const GamesPreview = lazy<ComponentType>(() =>
-  import('../../games/GamesOpening').catch(() => ({ default: () => null })),
-);
+import HeroLivePreview from './HeroLivePreview';
 
 const posters = {
   games: { desktop: HERO_BACKDROP.games.poster, mobile: null },
@@ -43,7 +40,7 @@ export default function HeroScreenshotCard({
   const useCustom = customImage !== null && !failedImages.includes(customImage);
   const source = useCustom ? customImage : desktop;
   const showImage = role !== 'hidden' && !failedImages.includes(source);
-  const showLive = live && role === 'center' && slide.division === 'games';
+  const showLive = live && role === 'center';
 
   return (
     <div
@@ -86,11 +83,7 @@ export default function HeroScreenshotCard({
               />
             </picture>
           )}
-          {showLive && (
-            <Suspense fallback={null}>
-              <GamesPreview />
-            </Suspense>
-          )}
+          {showLive && <HeroLivePreview division={slide.division} />}
 
           {/* Division label */}
           <span className="absolute bottom-3 left-3 z-10 rounded bg-black/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-white/60">
