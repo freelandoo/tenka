@@ -38,7 +38,12 @@ export default function ConsentBanner() {
       root.style.removeProperty('--consent-h');
       return;
     }
-    const observer = new ResizeObserver(() => root.style.setProperty('--consent-h', `${el.offsetHeight}px`));
+    const updateHeight = () => root.style.setProperty('--consent-h', el.offsetHeight + 'px');
+    updateHeight();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => root.style.removeProperty('--consent-h');
+    }
+    const observer = new ResizeObserver(updateHeight);
     observer.observe(el);
     return () => {
       observer.disconnect();
@@ -58,7 +63,7 @@ export default function ConsentBanner() {
       ref={bannerRef}
       role="region"
       aria-label="Aviso de cookies"
-      className="fixed inset-x-0 bottom-0 z-[90] border-t border-white/15 bg-[#0a0b0d]/95 px-5 py-4 backdrop-blur sm:px-8"
+      className="fixed inset-x-0 bottom-0 z-[90] border-t border-white/15 bg-[#0a0b0d]/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-8 sm:py-4"
       style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif" }}
     >
       <div className="mx-auto flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -75,20 +80,20 @@ export default function ConsentBanner() {
           .
         </p>
 
-        <div className="flex shrink-0 gap-3">
+        <div className="flex shrink-0 flex-wrap gap-2 sm:gap-3">
           {/* Mesmo peso visual nos dois: a recusa não pode ser mais difícil de
               achar que o aceite. */}
           <button
             type="button"
             onClick={() => decide('denied')}
-            className="min-h-[44px] rounded-full border border-white/25 px-5 text-[11px] font-bold uppercase tracking-[0.16em] text-white transition-colors hover:bg-white/10"
+            className="min-h-[44px] rounded-full border border-white/25 px-3 text-[11px] sm:px-5 font-bold uppercase tracking-[0.16em] text-white transition-colors hover:bg-white/10"
           >
             Recusar medição
           </button>
           <button
             type="button"
             onClick={() => decide('granted')}
-            className="min-h-[44px] rounded-full bg-[#FF7A30] px-6 text-[11px] font-bold uppercase tracking-[0.16em] text-[#08090b] transition-opacity hover:opacity-85"
+            className="min-h-[44px] rounded-full bg-[#FF7A30] px-4 text-[11px] sm:px-6 font-bold uppercase tracking-[0.16em] text-[#08090b] transition-opacity hover:opacity-85"
           >
             Entendi
           </button>

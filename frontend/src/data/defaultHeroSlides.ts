@@ -20,9 +20,7 @@ export const DEFAULT_HERO_SLIDES: TenkaHeroSlide[] = [
     placeholderColor: '#F56A2A',
     textColor: '#FFFFFF',
     imageUrl: null,
-    // O hero real da página /games renderizado ao vivo dentro da vitrine.
-    previewUrl: '/games',
-    imageAlt: 'Hero da página Tenka Games renderizado ao vivo',
+    imageAlt: 'Cenário do jogo Meu Mundo',
     ctaLabel: 'CONHECER TENKA GAMES',
     ctaHref: '/games',
     isActive: true,
@@ -41,9 +39,7 @@ export const DEFAULT_HERO_SLIDES: TenkaHeroSlide[] = [
     placeholderColor: '#CF3047',
     textColor: '#FFFFFF',
     imageUrl: null,
-    // A página /studios renderizada ao vivo dentro da vitrine.
-    previewUrl: '/studios',
-    imageAlt: 'Página Tenka Studios renderizada ao vivo',
+    imageAlt: 'Maquete arquitetônica da Tenka Studios',
     ctaLabel: 'CONHECER TENKA STUDIOS',
     ctaHref: '/studios',
     isActive: true,
@@ -62,9 +58,7 @@ export const DEFAULT_HERO_SLIDES: TenkaHeroSlide[] = [
     placeholderColor: '#14A9A2',
     textColor: '#FFFFFF',
     imageUrl: null,
-    // A página /desenvolvimento (Tenka Tecnologia) renderizada ao vivo no card.
-    previewUrl: '/tech',
-    imageAlt: 'Página Tenka Tech renderizada ao vivo',
+    imageAlt: 'Projeto GS Refrigeração desenvolvido pela Tenka Tech',
     ctaLabel: 'CONHECER TENKA TECH',
     ctaHref: '/tech',
     isActive: true,
@@ -83,9 +77,7 @@ export const DEFAULT_HERO_SLIDES: TenkaHeroSlide[] = [
     placeholderColor: '#1C0A0D',
     textColor: '#FFFFFF',
     imageUrl: null,
-    // A experiência inteira mora em /innovation-week (app à parte, ver innovation-week/).
-    previewUrl: '/innovation-week',
-    imageAlt: 'Página Innovation Week renderizada ao vivo',
+    imageAlt: 'Experiência digital da Innovation Week',
     ctaLabel: 'ENTRAR NA INNOVATION WEEK',
     ctaHref: '/innovation-week',
     isActive: true,

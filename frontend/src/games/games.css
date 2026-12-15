@@ -160,8 +160,8 @@
 .tg-eyebrow { display: flex; align-items: center; gap: 12px; margin: 0 0 24px; font-size: 0.67rem; letter-spacing: 0.2em; }
 .tg-eyebrow > span { width: 2px; height: 18px; background: var(--tg-orange); }
 .tg-eyebrow b { color: var(--tg-orange); }
-.tg-hero h1 { margin: 0; font: 700 clamp(3.8rem, 7.2vw, 8.2rem)/0.88 'Barlow Condensed', sans-serif; letter-spacing: -0.055em; text-transform: uppercase; }
-.tg-hero h1 > span { display: block; }
+.tg-hero-title { margin: 0; font: 700 clamp(3.8rem, 7.2vw, 8.2rem)/0.88 'Barlow Condensed', sans-serif; letter-spacing: -0.055em; text-transform: uppercase; }
+.tg-hero-title > span { display: block; }
 .tg-terminal { display: inline-block; width: 0.32em; height: 0.09em; margin-left: 0.12em; background: var(--tg-text); vertical-align: 0.04em; animation: tg-blink 1.4s steps(1) infinite; }
 .tg-hero-meta { display: flex; align-items: flex-start; gap: clamp(34px, 6vw, 96px); margin-top: 32px; padding-left: 18px; border-left: 1px solid rgba(255, 100, 10, 0.55); }
 .tg-hero-meta p { margin: 0; color: var(--tg-muted); font-size: 0.68rem; line-height: 1.75; letter-spacing: 0.12em; }
@@ -233,7 +233,7 @@
 .tg-footer > p:last-child { justify-self: end; }
 
 /* A single display treatment keeps every Games headline on-brand. */
-.tg-hero h1,
+.tg-hero-title,
 .tg-section h2,
 .tg-services h2,
 .tg-process h2,
@@ -314,7 +314,7 @@ h3.wf-display {
   .tg-engine-grid { opacity: 0.1; }
   .tg-engine-readout { display: none; }
   .tg-eyebrow { font-size: 0.52rem; letter-spacing: 0.13em; }
-  .tg-hero h1 { font-size: clamp(3.1rem, 18vw, 5.2rem); transform: scaleX(1.035); }
+  .tg-hero-title { font-size: clamp(3.1rem, 18vw, 5.2rem); transform: scaleX(1.035); }
   .tg-section h2, .tg-services h2, .tg-process h2, .tg-contact h2 { transform: scaleX(1.035); }
   .tg-project-copy h3, .tg-service-row h3, .tg-process-steps h3, h1.wf-display, h2.wf-display, h3.wf-display { transform: scaleX(1.02); }
   .tg-hero-meta { gap: 24px; }
@@ -343,4 +343,55 @@ h3.wf-display {
   .tg-hero-art { transform: none; }
   .tg-world-engine { opacity: 0.18 !important; }
   .tg-engine-stage, .tg-engine-pointer, .tg-engine-grid, .tg-engine-contours, .tg-engine-orbit-system, .tg-engine-light, .tg-engine-core, .tg-engine-core::before, .tg-engine-fragments i { transform: none !important; animation: none !important; }
+}
+
+/* The same opening, sized to its card rather than to the browser viewport. */
+.tg-root.tg-preview {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  background: transparent;
+  pointer-events: none;
+}
+.tg-preview .tg-hero {
+  height: 100%;
+  min-height: 0;
+  isolation: isolate;
+}
+.tg-preview .tg-preview-logo {
+  position: absolute;
+  z-index: 4;
+  top: 5%;
+  left: 5%;
+  width: clamp(72px, 19%, 180px);
+}
+.tg-preview .tg-hero-copy {
+  width: 88%;
+  margin-left: 6%;
+  padding: 0;
+}
+.tg-preview .tg-hero-title {
+  font-size: clamp(1.6rem, 8cqi, 5rem);
+}
+.tg-preview .tg-eyebrow {
+  font-size: clamp(0.48rem, 1.1cqi, 0.7rem);
+}
+.tg-preview .tg-hero-meta {
+  display: none;
+}
+@container (min-width: 540px) {
+  .tg-preview .tg-hero-meta {
+    display: flex;
+    margin-top: 3cqi;
+  }
+}
+@media (max-width: 767px) {
+  .tg-preview .tg-hero {
+    align-items: flex-start;
+    padding-top: 23cqi;
+  }
+  .tg-preview .tg-eyebrow {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
 }

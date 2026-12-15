@@ -3,10 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, RotateCcw, Save } from 'lucide-react';
 import type { TenkaHeroSlide } from '../../../types/hero';
 import { useHeroSlides } from '../../../hooks/useHeroSlides';
-import {
-  isEmbeddableUrl,
-  isRenderableImageUrl,
-} from '../../../utils/imageValidation';
+import { isRenderableImageUrl } from '../../../utils/imageValidation';
 
 /* =========================================================================
  * Editor do hero da home — HOJE EM /painel/admin/site.
@@ -71,14 +68,6 @@ function validate(slides: TenkaHeroSlide[]): FieldErrors {
         'URL de imagem inválida. Use http(s), caminho absoluto ("/...") ou deixe vazio.';
     }
 
-    if (
-      slide.previewUrl !== null &&
-      slide.previewUrl.trim() !== '' &&
-      !isEmbeddableUrl(slide.previewUrl)
-    ) {
-      errors[key('previewUrl')] =
-        'URL do site ao vivo inválida. Use uma URL http(s) completa ou deixe vazio.';
-    }
   });
 
   if (!slides.some((slide) => slide.isActive)) {
@@ -143,10 +132,6 @@ export default function AdminSitePage() {
         imageUrl:
           slide.imageUrl && slide.imageUrl.trim() !== ''
             ? slide.imageUrl.trim()
-            : null,
-        previewUrl:
-          slide.previewUrl && slide.previewUrl.trim() !== ''
-            ? slide.previewUrl.trim()
             : null,
       }));
       await saveAll(normalized);
@@ -394,17 +379,6 @@ function SlideEditor({
             value={slide.textColor}
             error={errorFor('textColor')}
             onChange={(textColor) => onChange({ textColor })}
-          />
-
-          <TextField
-            label="URL do site ao vivo (iframe — prioridade sobre o screenshot)"
-            value={slide.previewUrl ?? ''}
-            error={errorFor('previewUrl')}
-            onChange={(value) =>
-              onChange({ previewUrl: value === '' ? null : value })
-            }
-            hint='O site aparece em tempo real dentro do card e o clique leva ao destino do CTA. O site precisa permitir embed (sem bloqueio por X-Frame-Options). Ex.: "https://games.tenka.com.br".'
-            className="sm:col-span-2"
           />
 
           <ImageUrlField

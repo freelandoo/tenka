@@ -6,7 +6,6 @@ import { SLOGAN } from '../../data/positioning';
 interface HeroHeaderProps {
   slides: TenkaHeroSlide[];
   activeIndex: number;
-  isAnimating: boolean;
   onSelectDivision: (index: number) => void;
   onOpenMenu: () => void;
 }
@@ -14,7 +13,6 @@ interface HeroHeaderProps {
 export default function HeroHeader({
   slides,
   activeIndex,
-  isAnimating,
   onSelectDivision,
   onOpenMenu,
 }: HeroHeaderProps) {
@@ -50,7 +48,6 @@ export default function HeroHeader({
               key={slide.id}
               type="button"
               onClick={() => onSelectDivision(index)}
-              disabled={isAnimating}
               aria-current={index === activeIndex ? 'true' : undefined}
               className={`min-h-[44px] text-[11px] font-bold uppercase tracking-[0.28em] transition-colors duration-300 ${
                 index === activeIndex

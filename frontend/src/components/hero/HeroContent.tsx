@@ -6,7 +6,6 @@ interface HeroContentProps {
   slide: TenkaHeroSlide;
   index: number;
   total: number;
-  isAnimating: boolean;
   onPrevious: () => void;
   onNext: () => void;
 }
@@ -20,7 +19,6 @@ export default function HeroContent({
   slide,
   index,
   total,
-  isAnimating,
   onPrevious,
   onNext,
 }: HeroContentProps) {
@@ -55,7 +53,6 @@ export default function HeroContent({
         <button
           type="button"
           onClick={onPrevious}
-          disabled={isAnimating}
           aria-label="Divisão anterior"
           className={arrowButtonClasses}
         >
@@ -64,7 +61,6 @@ export default function HeroContent({
         <button
           type="button"
           onClick={onNext}
-          disabled={isAnimating}
           aria-label="Próxima divisão"
           className={arrowButtonClasses}
         >

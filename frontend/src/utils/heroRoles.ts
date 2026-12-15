@@ -1,4 +1,4 @@
-export type CardRole = 'center' | 'previous' | 'next';
+export type CardRole = 'center' | 'previous' | 'next' | 'hidden';
 
 export interface CardRoleVars {
   left: string;
@@ -13,7 +13,7 @@ export interface CardRoleVars {
   zIndex: number;
 }
 
-const DESKTOP_ROLES: Record<CardRole, CardRoleVars> = {
+const DESKTOP_ROLES: Record<Exclude<CardRole, 'hidden'>, CardRoleVars> = {
   center: {
     left: '50%',
     top: '53%',
@@ -52,7 +52,7 @@ const DESKTOP_ROLES: Record<CardRole, CardRoleVars> = {
   },
 };
 
-const MOBILE_ROLES: Record<CardRole, CardRoleVars> = {
+const MOBILE_ROLES: typeof DESKTOP_ROLES = {
   center: {
     left: '50%',
     top: '43%',
@@ -92,7 +92,9 @@ const MOBILE_ROLES: Record<CardRole, CardRoleVars> = {
 };
 
 export function getRoleVars(role: CardRole, isMobile: boolean): CardRoleVars {
-  return (isMobile ? MOBILE_ROLES : DESKTOP_ROLES)[role];
+  const roles = isMobile ? MOBILE_ROLES : DESKTOP_ROLES;
+  if (role === 'hidden') return { ...roles.center, scale: 0.44, opacity: 0, zIndex: 0 };
+  return roles[role];
 }
 
 /** Resolves which showroom slot a slide occupies for a given active index. */
@@ -103,7 +105,8 @@ export function getCardRole(
 ): CardRole {
   if (index === activeIndex || total === 1) return 'center';
   if (index === (activeIndex + 1) % total) return 'next';
-  return 'previous';
+  if (index === (activeIndex - 1 + total) % total) return 'previous';
+  return 'hidden';
 }
 
 /**

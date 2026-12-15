@@ -115,10 +115,6 @@ function isTenkaHeroSlide(value: unknown): value is TenkaHeroSlide {
     typeof slide.placeholderColor === 'string' &&
     typeof slide.textColor === 'string' &&
     (slide.imageUrl === null || typeof slide.imageUrl === 'string') &&
-    // previewUrl chegou depois — dados antigos sem o campo continuam válidos.
-    (slide.previewUrl === undefined ||
-      slide.previewUrl === null ||
-      typeof slide.previewUrl === 'string') &&
     typeof slide.imageAlt === 'string' &&
     typeof slide.ctaLabel === 'string' &&
     typeof slide.ctaHref === 'string' &&
@@ -142,16 +138,7 @@ export class LocalStorageHeroSlidesRepository implements HeroSlidesRepository {
         .filter(isTenkaHeroSlide)
         .map(migrateLegacyStudiosSlide)
         .map(migrateIdentityCopy)
-        .map(migrateDivisionPalette)
-        .map((slide) => ({
-          ...slide,
-          // Dados salvos antes do campo existir herdam o preview default do
-          // mesmo slide (ex.: /games, /desenvolvimento ao vivo).
-          previewUrl:
-            slide.previewUrl ??
-            DEFAULT_HERO_SLIDES.find((d) => d.id === slide.id)?.previewUrl ??
-            null,
-        }));
+        .map(migrateDivisionPalette);
       return slides.length > 0 ? appendMissingDefaults(slides) : cloneDefaults();
     } catch {
       return cloneDefaults();

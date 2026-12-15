@@ -6,8 +6,6 @@ import { useHeroSlides } from '../../hooks/useHeroSlides';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useViewport } from '../../hooks/useViewport';
 import { getCardRole, getRoleVars, toTweenVars } from '../../utils/heroRoles';
-import { canRunLivePreview } from '../../utils/devicePerf';
-import { isRenderableImageUrl } from '../../utils/imageValidation';
 import { darkenHex } from '../../utils/color';
 import HeroHeader from './HeroHeader';
 import HeroShowroom from './HeroShowroom';
@@ -22,13 +20,13 @@ import './home-hero.css';
 gsap.registerPlugin(useGSAP, Observer);
 
 const AUTOPLAY_DELAY = 7000;
-const TRANSITION_DURATION = 0.9;
+const TRANSITION_DURATION = 0.52;
 const TRANSITION_EASE = 'power3.inOut';
 
 const GRAIN_SVG = `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`;
 const GRAIN_URL = `url("data:image/svg+xml,${encodeURIComponent(GRAIN_SVG)}")`;
 
-type Direction = 'next' | 'previous';
+type Navigation = 'next' | 'previous' | number;
 
 interface TenkaHeroProps {
   /** Avisa a página quando o card ativo muda (a seção de baixo pega a cor dele). */
@@ -52,19 +50,8 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
   const isMobile = useViewport(768);
   const prefersReducedMotion = useReducedMotion();
 
-  /**
-   * Quais divisões podem rodar o preview ao vivo dentro do card.
-   *
-   * O autoplay sozinho leva as quatro ao centro em menos de meio minuto. Se
-   * cada passagem carregasse a página da divisão, um visitante que só olha a
-   * home baixaria /games (Three.js), /studios, /tech e /innovation-week sem ter
-   * pedido nenhuma. Carrega a primeira (a vitrine precisa estar viva na
-   * abertura) e, depois dela, só o que o visitante escolher — seta, teclado,
-   * toque, indicador ou clique no card.
-   */
-  const [liveIds, setLiveIds] = useState<readonly string[]>([]);
-  const previewsSupported = useMemo(canRunLivePreview, []);
   const [isHeroOnScreen, setIsHeroOnScreen] = useState(true);
+  const [isTabVisible, setIsTabVisible] = useState(() => !document.hidden);
 
   const containerRef = useRef<HTMLElement | null>(null);
   const cardRefs = useRef(new Map<string, HTMLDivElement>());
@@ -75,6 +62,9 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
   const isMobileRef = useRef(isMobile);
   const reducedMotionRef = useRef(prefersReducedMotion);
   const hoverPausedRef = useRef(false);
+  const manuallyNavigatedRef = useRef(false);
+  const pendingNavigationRef = useRef<Navigation[]>([]);
+  const navigateRef = useRef<(navigation: Navigation, userInitiated?: boolean) => void>(() => {});
   const hasEnteredRef = useRef(false);
 
   isMobileRef.current = isMobile;
@@ -97,21 +87,6 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
     }
   }, [total, activeIndex]);
 
-  // A divisão de abertura já nasce liberada para o preview ao vivo.
-  useEffect(() => {
-    const first = slides[0]?.id;
-    if (!first || !previewsSupported) return;
-    setLiveIds((ids) => (ids.includes(first) ? ids : [...ids, first]));
-  }, [slides, previewsSupported]);
-
-  const requestPreview = useCallback(
-    (id: string | undefined) => {
-      if (!id || !previewsSupported) return;
-      setLiveIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
-    },
-    [previewsSupported],
-  );
-
   // Hero fora da tela (o visitante rolou para o conteúdo abaixo): nada de
   // autoplay nem de preview rodando atrás das costas dele.
   useEffect(() => {
@@ -120,7 +95,7 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        const visible = entry.isIntersecting;
+        const visible = entry.isIntersecting && entry.intersectionRatio >= 0.12;
         setIsHeroOnScreen(visible);
         if (!visible) progressTweenRef.current?.pause();
         else if (!hoverPausedRef.current && !document.hidden) {
@@ -132,16 +107,6 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
     observer.observe(el);
     return () => observer.disconnect();
   }, [status]);
-
-  // Preload real screenshots only — never the null placeholders.
-  useEffect(() => {
-    slides.forEach((slide) => {
-      if (isRenderableImageUrl(slide.imageUrl)) {
-        const image = new Image();
-        image.src = slide.imageUrl;
-      }
-    });
-  }, [slides]);
 
   const registerCard = useCallback((id: string, el: HTMLDivElement | null) => {
     if (el) cardRefs.current.set(id, el);
@@ -181,7 +146,7 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
     progressTweenRef.current?.kill();
     const bar = q('[data-hero-progressbar]')[0];
     if (!bar) return;
-    if (reducedMotionRef.current || total < 2) {
+    if (reducedMotionRef.current || manuallyNavigatedRef.current || total < 2) {
       gsap.set(bar, { scaleX: 0 });
       return;
     }
@@ -192,23 +157,24 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
         scaleX: 1,
         duration: AUTOPLAY_DELAY / 1000,
         ease: 'none',
-        onComplete: () => navigate('next'),
+        onComplete: () => navigateRef.current('next'),
       },
     );
-    if (hoverPausedRef.current || document.hidden) {
+    if (hoverPausedRef.current || document.hidden || !isHeroOnScreen) {
       progressTweenRef.current.pause();
     }
   });
 
   useEffect(() => {
     const onVisibilityChange = () => {
+      setIsTabVisible(!document.hidden);
       if (document.hidden) progressTweenRef.current?.pause();
-      else if (!hoverPausedRef.current) progressTweenRef.current?.resume();
+      else if (isHeroOnScreen && !hoverPausedRef.current) progressTweenRef.current?.resume();
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () =>
       document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
+  }, [isHeroOnScreen]);
 
   /* ------------------------------------------------------------------ */
   /* Entrance                                                            */
@@ -269,230 +235,96 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
   /* Navigation + transition choreography                                */
   /* ------------------------------------------------------------------ */
 
-  const runTransition = (from: number, to: number, direction: Direction) => {
+  const runTransition = (from: number, to: number) => {
     const toSlide = slides[to];
     if (!toSlide) return;
 
-    // Kill any conflicting timeline (including a still-running entrance)
-    // and clear entrance-only targets so nothing is frozen half-faded.
-    if (timelineRef.current) {
-      timelineRef.current.kill();
-      timelineRef.current = null;
-      gsap.set(q('[data-hero-logo], [data-hero-indicator], [data-hero-arrows]'), {
-        clearProps: 'opacity,visibility,transform',
-      });
-    }
+    timelineRef.current?.kill();
+    gsap.set(containerRef.current, { autoAlpha: 1 });
+    gsap.set(q('[data-hero-logo], [data-hero-indicator], [data-hero-arrows], [data-hero-counter]'), {
+      clearProps: 'opacity,visibility,transform',
+    });
     progressTweenRef.current?.kill();
-    const bar = q('[data-hero-progressbar]')[0];
-    if (bar) gsap.set(bar, { scaleX: 0 });
-
+    gsap.set(q('[data-hero-progressbar]'), { scaleX: 0 });
     isAnimatingRef.current = true;
     setIsAnimating(true);
 
     const mobile = isMobileRef.current;
-    const centerVars = getRoleVars('center', mobile);
-    const prevVars = getRoleVars('previous', mobile);
-    const nextVars = getRoleVars('next', mobile);
+    const reduce = reducedMotionRef.current;
+    const copy = q('[data-hero-eyebrow], [data-hero-headline], [data-hero-description], [data-hero-counter-current]');
+    gsap.set(copy, { y: 0 });
+    const timeline = gsap.timeline({
+      defaults: { duration: TRANSITION_DURATION, ease: TRANSITION_EASE },
+      onComplete: () => {
+        isAnimatingRef.current = false;
+        const pending = pendingNavigationRef.current.shift();
+        if (pending !== undefined) navigateRef.current(pending, true);
+        else {
+          setIsAnimating(false);
+          startAutoplay();
+        }
+      },
+    });
+    timelineRef.current = timeline;
 
-    const prevIndex = (from - 1 + total) % total;
-    const nextIndex = (from + 1) % total;
-    const centerEl = cardRefs.current.get(slides[from]?.id ?? '');
-    const prevEl = cardRefs.current.get(slides[prevIndex]?.id ?? '');
-    const nextEl = cardRefs.current.get(slides[nextIndex]?.id ?? '');
+    // Calculate the destination for every card, including the one that was
+    // behind both neighbors. The same roles drive the links and visual slots.
+    slides.forEach((slide, index) => {
+      const element = cardRefs.current.get(slide.id);
+      if (!element) return;
+      gsap.set(element, { clearProps: 'visibility' });
+      const oldRole = getCardRole(index, from, total);
+      const newRole = getCardRole(index, to, total);
+      const vars = getRoleVars(newRole, mobile);
+      if (!reduce && newRole === 'center') gsap.set(element, { zIndex: vars.zIndex });
+      const position = reduce
+        ? { ...toTweenVars(vars), rotationY: 0, rotationZ: 0, filter: 'none' }
+        : toTweenVars(vars);
+      if (reduce || (oldRole === 'hidden' && newRole === 'hidden')) {
+        timeline.set(element, position, 0.12);
+      } else {
+        timeline.to(element, position, 0);
+      }
+      timeline.set(element, { zIndex: vars.zIndex }, reduce ? 0.12 : TRANSITION_DURATION);
+    });
 
-    const copyEls = q('[data-hero-eyebrow], [data-hero-headline], [data-hero-description]');
-    const counterEl = q('[data-hero-counter-current]');
-    const shadeEl = q('[data-hero-shade]');
+    const swapAt = reduce ? 0.12 : 0.24;
+    timeline
+      .to(containerRef.current, { backgroundColor: toSlide.backgroundColor, duration: reduce ? 0.24 : TRANSITION_DURATION }, 0)
+      .to(q('[data-hero-shade]'), { color: darkenHex(toSlide.backgroundColor), duration: reduce ? 0.24 : TRANSITION_DURATION }, 0)
+      .to(copy, { autoAlpha: 0, duration: swapAt }, 0)
+      .call(() => {
+        activeIndexRef.current = to;
+        setActiveIndex(to);
+      }, [], swapAt)
+      .to(copy, { autoAlpha: 1, duration: reduce ? 0.12 : 0.26 }, swapAt);
+  };
 
-    const commitIndex = () => {
-      activeIndexRef.current = to;
-      setActiveIndex(to);
-    };
-
-    const animatedCards = [centerEl, prevEl, nextEl].filter(
-      (el, index, list): el is HTMLDivElement =>
-        Boolean(el) && list.indexOf(el) === index,
-    );
-
-    const release = () => {
-      gsap.set(animatedCards, { willChange: 'auto' });
-      isAnimatingRef.current = false;
-      setIsAnimating(false);
-      startAutoplay();
-    };
-
-    // Reduced motion: fast crossfade, no blur, no 3D rotation.
-    if (reducedMotionRef.current) {
-      const fadeEls = q('[data-hero-fade]');
-      const tl = gsap.timeline({ onComplete: release });
-      timelineRef.current = tl;
-      tl.to(fadeEls, { autoAlpha: 0, duration: 0.18, ease: 'none', overwrite: 'auto' })
-        .add(commitIndex)
-        .add(() => {
-          slides.forEach((slide, index) => {
-            const el = cardRefs.current.get(slide.id);
-            if (!el) return;
-            const role = getCardRole(index, to, total);
-            const vars = getRoleVars(role, mobile);
-            gsap.set(el, {
-              ...toTweenVars(vars),
-              rotationY: 0,
-              rotationZ: 0,
-              filter: 'blur(0px)',
-            });
-            gsap.set(el, { zIndex: vars.zIndex });
-          });
-          if (containerRef.current) {
-            gsap.set(containerRef.current, {
-              backgroundColor: toSlide.backgroundColor,
-            });
-          }
-          gsap.set(shadeEl, { color: darkenHex(toSlide.backgroundColor) });
-        })
-        .to(fadeEls, { autoAlpha: 1, duration: 0.22, ease: 'none' });
+  const navigate = contextSafe((navigation: Navigation, userInitiated = false) => {
+    if (total < 2) return;
+    if (isAnimatingRef.current) {
+      if (userInitiated) pendingNavigationRef.current.push(navigation);
       return;
     }
 
-    gsap.set(animatedCards, { willChange: 'transform, opacity, filter' });
-
-    const tl = gsap.timeline({
-      defaults: { duration: TRANSITION_DURATION, ease: TRANSITION_EASE },
-      onComplete: release,
-    });
-    timelineRef.current = tl;
-
-    if (direction === 'next') {
-      // Phase 1 — current center pushes slightly forward, then exits left.
-      if (centerEl) {
-        tl.to(centerEl, { scale: 1.04, duration: 0.16, ease: 'power2.out', overwrite: 'auto' }, 0)
-          .set(centerEl, { zIndex: 18 }, 0.2)
-          .to(centerEl, { ...toTweenVars(prevVars), duration: TRANSITION_DURATION - 0.16 }, 0.16)
-          .set(centerEl, { zIndex: prevVars.zIndex }, TRANSITION_DURATION);
-      }
-      // Phase 2 — next card advances to the front.
-      if (nextEl) {
-        tl.set(nextEl, { zIndex: centerVars.zIndex }, 0).to(
-          nextEl,
-          { ...toTweenVars(centerVars), overwrite: 'auto' },
-          0,
-        );
-      }
-      // Phase 3 — previous card travels behind the stage to the next slot.
-      if (prevEl && total > 2 && prevEl !== centerEl && prevEl !== nextEl) {
-        tl.set(prevEl, { zIndex: 6 }, 0)
-          .to(
-            prevEl,
-            {
-              left: nextVars.left,
-              top: nextVars.top,
-              rotationY: nextVars.rotationY,
-              rotationZ: nextVars.rotationZ,
-              filter: nextVars.filter,
-              x: 0,
-              y: 0,
-              duration: TRANSITION_DURATION,
-              overwrite: 'auto',
-            },
-            0,
-          )
-          .to(prevEl, { scale: 0.44, opacity: 0.32, duration: TRANSITION_DURATION / 2, ease: 'power2.in' }, 0)
-          .to(
-            prevEl,
-            { scale: nextVars.scale, opacity: nextVars.opacity, duration: TRANSITION_DURATION / 2, ease: 'power2.out' },
-            TRANSITION_DURATION / 2,
-          )
-          .set(prevEl, { zIndex: nextVars.zIndex }, TRANSITION_DURATION);
-      }
-    } else {
-      // Mirror choreography: center exits right, previous advances,
-      // next travels behind to the previous slot.
-      if (centerEl) {
-        tl.to(centerEl, { scale: 1.04, duration: 0.16, ease: 'power2.out', overwrite: 'auto' }, 0)
-          .set(centerEl, { zIndex: 18 }, 0.2)
-          .to(centerEl, { ...toTweenVars(nextVars), duration: TRANSITION_DURATION - 0.16 }, 0.16)
-          .set(centerEl, { zIndex: nextVars.zIndex }, TRANSITION_DURATION);
-      }
-      if (prevEl) {
-        tl.set(prevEl, { zIndex: centerVars.zIndex }, 0).to(
-          prevEl,
-          { ...toTweenVars(centerVars), overwrite: 'auto' },
-          0,
-        );
-      }
-      if (nextEl && total > 2 && nextEl !== centerEl && nextEl !== prevEl) {
-        tl.set(nextEl, { zIndex: 6 }, 0)
-          .to(
-            nextEl,
-            {
-              left: prevVars.left,
-              top: prevVars.top,
-              rotationY: prevVars.rotationY,
-              rotationZ: prevVars.rotationZ,
-              filter: prevVars.filter,
-              x: 0,
-              y: 0,
-              duration: TRANSITION_DURATION,
-              overwrite: 'auto',
-            },
-            0,
-          )
-          .to(nextEl, { scale: 0.44, opacity: 0.32, duration: TRANSITION_DURATION / 2, ease: 'power2.in' }, 0)
-          .to(
-            nextEl,
-            { scale: prevVars.scale, opacity: prevVars.opacity, duration: TRANSITION_DURATION / 2, ease: 'power2.out' },
-            TRANSITION_DURATION / 2,
-          )
-          .set(nextEl, { zIndex: prevVars.zIndex }, TRANSITION_DURATION);
-      }
-    }
-
-    // Environment + copy run on the same timeline so everything is coordinated.
-    tl.to(containerRef.current, { backgroundColor: toSlide.backgroundColor, overwrite: 'auto' }, 0)
-      .to(shadeEl, { color: darkenHex(toSlide.backgroundColor), overwrite: 'auto' }, 0)
-      .to(copyEls, { y: -18, autoAlpha: 0, duration: 0.3, ease: 'power2.in', stagger: 0.04, overwrite: 'auto' }, 0)
-      .to(counterEl, { y: -10, autoAlpha: 0, duration: 0.25, ease: 'power2.in', overwrite: 'auto' }, 0)
-      .call(commitIndex, [], 0.36)
-      .fromTo(
-        copyEls,
-        { y: 26, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.52, ease: 'power3.out', stagger: 0.06 },
-        0.46,
-      )
-      .fromTo(
-        counterEl,
-        { y: 12, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.4, ease: 'power3.out' },
-        0.5,
-      );
-  };
-
-  const navigate = contextSafe(
-    (direction: Direction, userInitiated = false) => {
-      if (total < 2 || isAnimatingRef.current) return;
-      const from = activeIndexRef.current;
-      const to =
-        direction === 'next' ? (from + 1) % total : (from - 1 + total) % total;
-      // Escolha do visitante é o gatilho da experiência completa: a divisão
-      // em que ele parar ganha o preview ao vivo; a do autoplay, não.
-      if (userInitiated) requestPreview(slides[to]?.id);
-      runTransition(from, to, direction);
-    },
-  );
-
-  const goToIndex = contextSafe((index: number) => {
+    if (userInitiated) manuallyNavigatedRef.current = true;
     const from = activeIndexRef.current;
-    if (index === from || index < 0 || index >= total) return;
-    if (isAnimatingRef.current) return;
-    const forwardSteps = (index - from + total) % total;
-    const backwardSteps = (from - index + total) % total;
-    navigate(forwardSteps <= backwardSteps ? 'next' : 'previous', true);
+    const to = typeof navigation === 'number'
+      ? navigation
+      : (from + (navigation === 'next' ? 1 : -1) + total) % total;
+    if (to < 0 || to >= total || to === from) {
+      // A queued direct selection can become the current slide by the time it runs.
+      const pending = pendingNavigationRef.current.shift();
+      if (pending !== undefined) navigateRef.current(pending, true);
+      else {
+        setIsAnimating(false);
+        startAutoplay();
+      }
+      return;
+    }
+    runTransition(from, to);
   });
-
-  // Keep stable references for handlers registered once (Observer, keyboard).
-  const navigateRef = useRef(navigate);
-  const goToIndexRef = useRef(goToIndex);
   navigateRef.current = navigate;
-  goToIndexRef.current = goToIndex;
 
   /* ------------------------------------------------------------------ */
   /* Gestures: wheel, touch swipe, pointer drag                          */
@@ -572,7 +404,7 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
       onPointerLeave={(event) => {
         if (event.pointerType !== 'mouse') return;
         hoverPausedRef.current = false;
-        if (!document.hidden) progressTweenRef.current?.resume();
+        if (isHeroOnScreen && !document.hidden) progressTweenRef.current?.resume();
       }}
     >
       <HeroEnvironment slide={activeSlide} />
@@ -587,8 +419,7 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
       <HeroHeader
         slides={slides}
         activeIndex={activeIndex}
-        isAnimating={isAnimating}
-        onSelectDivision={(index) => goToIndexRef.current(index)}
+        onSelectDivision={(index) => navigateRef.current(index, true)}
         onOpenMenu={() => setIsMenuOpen(true)}
       />
 
@@ -596,18 +427,15 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
         slides={slides}
         activeIndex={activeIndex}
         isAnimating={isAnimating}
-        liveIds={liveIds}
-        previewsEnabled={isHeroOnScreen}
-        releaseWhenIdle={isMobile}
+        live={isHeroOnScreen && isTabVisible && !isAnimating}
         registerCard={registerCard}
-        onCardClick={(index) => goToIndexRef.current(index)}
+        onCardClick={(index) => navigateRef.current(index, true)}
       />
 
       <HeroContent
         slide={activeSlide}
         index={activeIndex}
         total={total}
-        isAnimating={isAnimating}
         onPrevious={() => navigateRef.current('previous', true)}
         onNext={() => navigateRef.current('next', true)}
       />
@@ -615,9 +443,8 @@ export default function TenkaHero({ onActiveSlideChange }: TenkaHeroProps = {}) 
       <HeroNavigation
         slides={slides}
         activeIndex={activeIndex}
-        isAnimating={isAnimating}
         accentColor={activeSlide.accentColor}
-        onSelect={(index) => goToIndexRef.current(index)}
+        onSelect={(index) => navigateRef.current(index, true)}
       />
 
       {/* Aviso de que a página continua abaixo. O hero ocupa a tela inteira e

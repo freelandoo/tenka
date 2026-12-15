@@ -4,7 +4,6 @@ import { padIndex } from '../../utils/format';
 interface HeroNavigationProps {
   slides: TenkaHeroSlide[];
   activeIndex: number;
-  isAnimating: boolean;
   accentColor: string;
   onSelect: (index: number) => void;
 }
@@ -12,7 +11,6 @@ interface HeroNavigationProps {
 export default function HeroNavigation({
   slides,
   activeIndex,
-  isAnimating,
   accentColor,
   onSelect,
 }: HeroNavigationProps) {
@@ -28,7 +26,6 @@ export default function HeroNavigation({
               type="button"
               data-hero-indicator
               onClick={() => onSelect(index)}
-              disabled={isAnimating}
               aria-current={active ? 'true' : undefined}
               aria-label={`Ir para ${slide.navLabel}`}
               className={`group flex min-h-[44px] items-center gap-3 transition-colors duration-300 ${
@@ -71,8 +68,8 @@ export default function HeroNavigation({
         })}
       </div>
 
-      {/* Mobile: three small bottom bars */}
-      <div className="absolute bottom-1 left-1/2 z-[60] flex -translate-x-1/2 md:hidden">
+      {/* Mobile indicators */}
+      <div className="th-mobile-indicators absolute bottom-1 left-1/2 z-[60] flex -translate-x-1/2 md:hidden">
         {slides.map((slide, index) => {
           const active = index === activeIndex;
           return (
@@ -81,10 +78,9 @@ export default function HeroNavigation({
               type="button"
               data-hero-indicator
               onClick={() => onSelect(index)}
-              disabled={isAnimating}
               aria-current={active ? 'true' : undefined}
               aria-label={`Ir para ${slide.navLabel}`}
-              className="flex h-8 w-11 items-center justify-center"
+              className="flex h-11 w-11 items-center justify-center"
             >
               <span
                 aria-hidden="true"
