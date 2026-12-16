@@ -22,6 +22,21 @@ function SessionLoading() {
   );
 }
 
+function SessionRecovery() {
+  const { retrySession } = useAuth();
+  return (
+    <div className="panel-session-loading panel-session-recovery">
+      <div role="status" aria-live="polite">
+        <h1>Não foi possível verificar sua sessão</h1>
+        <p>O serviço pode estar temporariamente indisponível. Tente novamente em instantes.</p>
+      </div>
+      <button type="button" className="panel-btn panel-btn--primary" onClick={() => void retrySession()}>
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+
 /**
  * Para onde cada papel vai quando entra no painel (ou quando bate numa porta
  * fechada). Cliente NUNCA cai em /painel/projetos: aquela rota é da operação.
@@ -32,10 +47,11 @@ export function panelHomeFor(role: PanelRole | null): string {
 
 /** Bloqueia a rota para usuários não autenticados → /painel/login. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, profile } = useAuth();
   const location = useLocation();
 
-  if (status === 'loading') return <SessionLoading />;
+  if (status === 'unavailable') return <SessionRecovery />;
+  if (status === 'loading' || (status === 'signed-in' && !profile)) return <SessionLoading />;
   if (status === 'signed-out') {
     return <Navigate to="/painel/login" replace state={{ from: location.pathname }} />;
   }
@@ -49,6 +65,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function RequireStaff({ children }: { children: ReactNode }) {
   const { status, isStaff, role, profile } = useAuth();
 
+  if (status === 'unavailable') return <SessionRecovery />;
   if (status === 'loading' || (status === 'signed-in' && !profile)) {
     return <SessionLoading />;
   }
@@ -61,6 +78,7 @@ export function RequireStaff({ children }: { children: ReactNode }) {
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { status, isAdmin, role, profile } = useAuth();
 
+  if (status === 'unavailable') return <SessionRecovery />;
   if (status === 'loading' || (status === 'signed-in' && !profile)) {
     return <SessionLoading />;
   }
@@ -73,6 +91,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
 export function RequireClient({ children }: { children: ReactNode }) {
   const { status, isClient, role, profile } = useAuth();
 
+  if (status === 'unavailable') return <SessionRecovery />;
   if (status === 'loading' || (status === 'signed-in' && !profile)) {
     return <SessionLoading />;
   }
@@ -84,6 +103,7 @@ export function RequireClient({ children }: { children: ReactNode }) {
 /** Usuário já autenticado não volta para a tela de login. */
 export function RedirectIfAuthed({ children }: { children: ReactNode }) {
   const { status, role, profile } = useAuth();
+  if (status === 'unavailable') return <SessionRecovery />;
   if (status === 'loading' || (status === 'signed-in' && !profile)) {
     return <SessionLoading />;
   }
