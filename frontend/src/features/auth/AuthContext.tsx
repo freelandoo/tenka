@@ -12,8 +12,9 @@ import {
 import { ApiError, loadTokens, onUnauthorized } from '../../lib/api/client';
 import type { PanelRole, ProfileRow } from '../../lib/supabase/database.types';
 import * as auth from './authService';
+import { ConnectionStatus } from '../../components/connectivity/ConnectionStatus';
 
-export type AuthStatus = 'loading' | 'signed-out' | 'signed-in';
+export type AuthStatus = 'loading' | 'unavailable' | 'signed-out' | 'signed-in';
 
 export interface SignInResult {
   ok: boolean;
@@ -47,6 +48,7 @@ interface AuthContextValue {
   signIn(email: string, password: string, remember: boolean): Promise<SignInResult>;
   signOut(): Promise<void>;
   refreshProfile(): Promise<void>;
+  retrySession(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -65,43 +67,66 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false);
   const hadSessionRef = useRef(false);
 
-  // Revalida a sessão no boot e reage a uma sessão morta (refresh falhou).
-  useEffect(() => {
-    let cancelled = false;
+  const requestVersion = useRef(0);
+  const profileRequest = useRef<AbortController | null>(null);
 
+  const verifySession = useCallback(async () => {
+    const version = ++requestVersion.current;
+    profileRequest.current?.abort();
+    if (!loadTokens()) {
+      setProfile(null);
+      setStatus('signed-out');
+      return;
+    }
+    if (!hadSessionRef.current) setStatus('loading');
+    const controller = new AbortController();
+    profileRequest.current = controller;
+    try {
+      const next = await auth.me(controller.signal);
+      if (version !== requestVersion.current) return;
+      hadSessionRef.current = true;
+      setProfile(next);
+      setStatus('signed-in');
+    } catch {
+      if (version !== requestVersion.current) return;
+      // Only the transport's confirmed invalidation (or logout) removes tokens.
+      // A verified profile remains mounted during temporary unavailability.
+      if (!loadTokens()) {
+        hadSessionRef.current = false;
+        setProfile(null);
+        setStatus('signed-out');
+      } else if (!hadSessionRef.current) {
+        setStatus('unavailable');
+      }
+    } finally {
+      if (profileRequest.current === controller) profileRequest.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = onUnauthorized(() => {
-      if (cancelled) return;
+      ++requestVersion.current;
+      profileRequest.current?.abort();
       if (hadSessionRef.current) setSessionExpired(true);
       hadSessionRef.current = false;
       setProfile(null);
       setStatus('signed-out');
     });
-
-    if (loadTokens()) {
-      auth
-        .me()
-        .then((next) => {
-          if (cancelled) return;
-          hadSessionRef.current = true;
-          setProfile(next);
-          setStatus('signed-in');
-        })
-        .catch(() => {
-          // onUnauthorized já cobre 401; qualquer outra falha = deslogado.
-          if (!cancelled) setStatus('signed-out');
-        });
-    }
-
+    if (loadTokens()) void verifySession();
     return () => {
-      cancelled = true;
+      ++requestVersion.current;
+      profileRequest.current?.abort();
       unsubscribe();
     };
-  }, []);
+  }, [verifySession]);
 
   const signIn = useCallback(
     async (email: string, password: string, remember: boolean): Promise<SignInResult> => {
+      const version = ++requestVersion.current;
+      profileRequest.current?.abort();
       try {
         const next = await auth.login(email, password, remember);
+        if (version !== requestVersion.current) return { ok: false, error: 'unknown' };
         hadSessionRef.current = true;
         setSessionExpired(false);
         setProfile(next);
@@ -123,20 +148,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    ++requestVersion.current;
+    profileRequest.current?.abort();
     hadSessionRef.current = false;
-    await auth.logout();
     setProfile(null);
     setStatus('signed-out');
+    await auth.logout();
   }, []);
 
-  const refreshProfile = useCallback(async () => {
-    try {
-      const next = await auth.me();
-      setProfile(next);
-    } catch {
-      /* mantém o último perfil conhecido */
-    }
-  }, []);
+  const refreshProfile = verifySession;
 
   const value = useMemo<AuthContextValue>(() => {
     // Conta desativada não tem papel — o backend já a barra, e aqui a UI some
@@ -155,10 +175,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       refreshProfile,
+      retrySession: verifySession,
     };
-  }, [status, profile, sessionExpired, signIn, signOut, refreshProfile]);
+  }, [status, profile, sessionExpired, signIn, signOut, refreshProfile, verifySession]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}><ConnectionStatus active={status !== 'signed-out'} monitorOnly={status === 'signed-in'} />{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
