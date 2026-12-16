@@ -287,3 +287,24 @@
 @media (prefers-reduced-motion: reduce) {
   .pc-plan__body, .pc-work__inner { transform: none !important; }
 }
+
+/* total do primeiro ano, site de várias páginas e perguntas */
+.pc-plan__year { margin: 8px 0 0; font-size: 13px; line-height: 1.5; opacity: 0.75; }
+.pc-multi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 28px;
+  padding: 28px;
+  border: 1px solid currentColor;
+}
+.pc-multi > div { flex: 1 1 320px; max-width: 680px; }
+.pc-multi__title { font-size: 20px; font-weight: 800; line-height: 1.25; }
+.pc-multi p { margin-top: 10px; font-size: 15px; line-height: 1.7; }
+.pc-multi__links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.pc-multi__links a { text-decoration: underline; text-underline-offset: 4px; padding: 6px 0; }
+.pc-faq { display: grid; gap: 28px 40px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.pc-faq dt { font-size: 17px; font-weight: 700; line-height: 1.35; }
+.pc-faq dd { margin: 8px 0 0; font-size: 15px; line-height: 1.7; opacity: 0.85; }

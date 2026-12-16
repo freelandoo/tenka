@@ -6,7 +6,7 @@ import { WORKS } from '../works';
 import vercel from '../../vercel.json';
 
 const text = (g: (typeof GUIDES)[number]) =>
-  [g.title, g.description, g.h1, g.lead, ...g.blocks.flatMap((b) => [b.h2, ...(b.p ?? []), ...(b.list ?? [])]), ...g.faqs.flatMap((f) => [f.q, f.a])].join(' ');
+  [g.title, g.description, g.h1, g.lead, ...g.blocks.flatMap((b) => [b.h2, ...(b.p ?? []), ...(b.list ?? []), ...(b.table ? [...b.table.head, ...b.table.rows.flat(), b.table.note ?? ''] : [])]), ...g.faqs.flatMap((f) => [f.q, f.a])].join(' ');
 
 describe('guias de SEO', () => {
   it('título, descrição e H1 únicos e no tamanho', () => {
@@ -42,8 +42,14 @@ describe('guias de SEO', () => {
   });
 
   it('só cita os preços públicos', () => {
-    const allowed = new Set(['300', '650', '1.000', '60', '39,90', '99,90']);
-    for (const g of GUIDES) for (const m of text(g).matchAll(/R\$ ?([\d.,]+)/g)) expect(allowed.has(m[1].replace(/[.,]+$/, '')), `${g.path}: R$ ${m[1]}`).toBe(true);
+    const ours = ['300', '650', '1.000', '60', '39,90', '99,90'];
+    // Faixas de mercado consultadas em 16/12/2026 e as contas de 12 e 24 meses: só no guia de preço.
+    const market = ['497', '970', '1.669', '5.999', '29,90', '247', '89', '1.068', '2.136',
+      '1.020', '1.740', '1.370', '2.090', '1.720', '2.440'];
+    for (const g of GUIDES) {
+      const allowed = new Set(g.path === '/guias/sites/quanto-custa-um-site' ? [...ours, ...market] : ours);
+      for (const m of text(g).matchAll(/R\$ ?([\d.,]+)/g)) expect(allowed.has(m[1].replace(/[.,]+$/, '')), `${g.path}: R$ ${m[1]}`).toBe(true);
+    }
   });
 
   it('todo guia tem produto, bastidores e (se pergunta) o tema; todo link resolve', () => {

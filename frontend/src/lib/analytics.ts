@@ -99,8 +99,8 @@ export function trackLead(method: LeadMethod, source: string, stored: boolean): 
 }
 
 /** Clique num canal direto — WhatsApp, e-mail, telefone ou página de contato. */
-export function trackContactClick(method: ContactMethod, location: string): void {
-  trackEvent('contact_click', { method, location });
+export function trackContactClick(method: ContactMethod, location: string, originCode?: string): void {
+  trackEvent('contact_click', { method, location, ...(originCode && { origin_code: originCode }) });
 }
 
 /** Abertura do modal de briefing, por divisão. */

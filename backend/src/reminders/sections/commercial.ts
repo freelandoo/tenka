@@ -144,7 +144,7 @@ export const leads: SectionModule = {
       const { rows } = await db.query<Record<string, number>>(
         `select (select count(*) from public.clients where (created_at at time zone $2)::date = $1::date)::int
                   as leads_new_clients_yesterday,
-                (select count(*) from public.site_leads where (created_at at time zone $2)::date = $1::date)::int
+                (select count(*) from public.site_leads where source <> 'whatsapp' and (created_at at time zone $2)::date = $1::date)::int
                   as leads_site_forms_yesterday,
                 (select count(*) from public.clients where archived_at is null)::int as leads_active_clients`,
         [yesterday, timeZone]);
@@ -160,7 +160,7 @@ export const leads: SectionModule = {
       const { rows } = await db.query<Record<string, number>>(
         `select (select count(*) from public.clients where (created_at at time zone $3)::date >= $1::date
                    and (created_at at time zone $3)::date < $2::date)::int as leads_new_clients_week,
-                (select count(*) from public.site_leads where (created_at at time zone $3)::date >= $1::date
+                (select count(*) from public.site_leads where source <> 'whatsapp' and (created_at at time zone $3)::date >= $1::date
                    and (created_at at time zone $3)::date < $2::date)::int as leads_site_forms_week`,
         [week.from, week.to, timeZone]);
       return { values: rows[0]! };

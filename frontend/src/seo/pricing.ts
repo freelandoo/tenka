@@ -15,6 +15,10 @@ import type { ServiceContent } from './services';
  * quais variáveis movem o orçamento, o que encarece sem agregar, e o que
  * precisa estar definido para sair um número confiável.
  *
+ * Site não está aqui: tem preço público em `/precos` e o comparativo de mercado
+ * em `/guias/sites/quanto-custa-um-site`, para onde a antiga filha de
+ * `/tech/sites` redireciona.
+ *
  * Elas vivem como filhas da página de serviço correspondente: o caminho carrega
  * a palavra-chave inteira e o breadcrumb sai de graça.
  */
@@ -138,47 +142,6 @@ export const PRICING_ROUTES: SeoRoute[] = [
         question: 'O que acelera o orçamento?',
         answer:
           'Saber onde a marca precisa aparecer. Uma lista honesta de aplicações — site, embalagem, frota, fachada, uniforme, redes — define o escopo melhor que qualquer briefing genérico, e é o que separa um orçamento fechado de uma faixa.',
-      },
-    ],
-    priority: 0.75,
-    changefreq: 'monthly',
-  },
-  {
-    path: '/tech/sites/quanto-custa',
-    title: 'Quanto custa um site profissional | TENKA Tech',
-    description:
-      'O que define o preço de um site: número de páginas de intenção, CMS, integrações, produção de conteúdo e se haverá manutenção contínua.',
-    h1: 'Quanto custa um site profissional',
-    intro:
-      'Número de páginas, sozinho, não diz quase nada sobre o preço de um site. O que move o orçamento é quantas intenções de busca o site precisa atender, se o time vai editar o conteúdo sozinho, com o que o site precisa se integrar e quem escreve o texto.',
-    highlights: [
-      'Páginas de intenção — cada serviço que o cliente busca separadamente',
-      'CMS, para o time editar sem pedir deploy',
-      'Integrações — CRM, pagamento, agendamento, automação',
-      'Produção de conteúdo, que costuma ser o item esquecido no orçamento',
-      'Manutenção e evolução depois do lançamento',
-    ],
-    ogImage: '/images/og/tenka-tech.jpg',
-    faq: [
-      {
-        question: 'Por que site barato costuma sair caro?',
-        answer:
-          'Porque o que normalmente é cortado para o preço fechar é justamente o que faz o site trazer contato: estrutura de páginas por intenção, performance, SEO técnico e conteúdo. O resultado é um site que existe, é bonito e não traz um orçamento por mês — e aí o custo real vira o refazimento dois anos depois.',
-      },
-      {
-        question: 'O conteúdo está incluso?',
-        answer:
-          'Precisa estar explícito na proposta, de um lado ou de outro. Muita proposta pressupõe que o cliente entrega os textos, e o projeto trava por meses esperando. Se a TENKA escreve, isso entra no escopo e no prazo; se o cliente escreve, o cronograma registra essa dependência.',
-      },
-      {
-        question: 'Quanto custa manter o site depois?',
-        answer:
-          'Hospedagem e domínio são baratos e previsíveis. O que varia é a evolução: um site institucional estável pede pouco; um site que ganha páginas, campanhas e integrações pede acompanhamento mensal. A conta honesta considera os dois anos seguintes, não só a entrega.',
-      },
-      {
-        question: 'Qual a forma mais barata de ter um bom orçamento?',
-        answer:
-          'Chegar com a lista de páginas que o site precisa ter e o que cada uma deve fazer acontecer. Isso costuma reduzir escopo em vez de aumentar — é comum descobrir que metade das páginas pedidas não atende intenção nenhuma.',
       },
     ],
     priority: 0.75,
@@ -481,56 +444,6 @@ export const PRICING_CONTENT: ServiceContent[] = [
       { to: '/contato', label: 'Falar com a TENKA' },
     ],
     ctaLabel: 'Pedir um orçamento de marca',
-  },
-  {
-    path: '/tech/sites/quanto-custa',
-    parent: '/tech/sites',
-    parentLabel: 'Criação de sites',
-    accent: '#00B8B3',
-    problem: {
-      title: 'Contar páginas não orça site',
-      body: '"Quantas páginas?" é a primeira pergunta de quase toda proposta e é uma das que menos explica o preço. Dez páginas institucionais quase iguais são mais baratas que três páginas que precisam ranquear, converter e se integrar ao CRM. O que move o orçamento é quantas intenções de busca o site atende, quem edita o conteúdo depois e com o que ele precisa conversar.',
-    },
-    includes: [
-      {
-        title: 'Páginas de intenção',
-        description:
-          'Cada serviço que o cliente procura separadamente merece URL própria — e é isso que dá trabalho, não a contagem.',
-      },
-      {
-        title: 'CMS',
-        description:
-          'Deixar o time editar texto e imagem sem deploy custa mais na entrega e economiza por anos.',
-      },
-      {
-        title: 'Integrações',
-        description: 'CRM, pagamento, agendamento e automação mudam o projeto de categoria.',
-      },
-      {
-        title: 'Conteúdo',
-        description:
-          'O item mais esquecido do orçamento. Precisa estar explícito de que lado ele fica.',
-      },
-      {
-        title: 'Depois do lançamento',
-        description:
-          'Site que ganha páginas e campanhas pede acompanhamento; site estável pede pouco.',
-      },
-    ],
-    process: PRICE_PROCESS,
-    sections: [
-      {
-        title: 'Onde o barato costuma sair caro',
-        body: 'Quando o preço precisa fechar num número baixo, o que é cortado raramente é o visual — é o que não aparece na reunião de aprovação: estrutura de páginas por intenção, performance no celular, SEO técnico e texto. O site entregue fica bonito e não traz contato, e a conclusão virá como "SEO não funciona para o meu negócio". O custo real aparece dois anos depois, refazendo. Vale pedir, em qualquer proposta, que esses quatro itens estejam escritos.',
-      },
-      DISCLAIMER,
-    ],
-    related: [
-      { to: '/tech/sites', label: 'Criação de sites' },
-      { to: '/tech/sistemas-sob-medida', label: 'Sistema sob medida' },
-      { to: '/contato', label: 'Falar com a TENKA' },
-    ],
-    ctaLabel: 'Pedir um orçamento de site',
   },
   {
     path: '/tech/sistemas-sob-medida/quanto-custa',

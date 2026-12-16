@@ -226,28 +226,39 @@ const CORE_ROUTES: SeoRoute[] = [
   },
   {
     path: '/precos',
-    title: 'Preços de sites e landing pages | TENKA Tech',
+    title: 'Criação de sites profissionais: planos e preços | TENKA',
     description:
-      'Landing pages profissionais a partir de R$ 300: planos Essencial, Premium e Experiência com 3D, e hospedagem por R$ 60/mês. Veja o portfólio da TENKA Tech.',
+      'Site de uma página por R$ 300, R$ 650 ou R$ 1.000, com hospedagem de R$ 60 por mês. Veja o que entra em cada plano, o total do primeiro ano e os sites no ar.',
     h1: 'Um site à altura do seu negócio',
     intro:
-      'Landing pages profissionais, com design moderno e foco na sua marca. Três planos de preço fechado e hospedagem mensal com o site no ar 24 horas e preparado para ser encontrado no Google.',
+      'Sites de uma página com três planos de preço fechado e hospedagem mensal. Precisa de uma página para cada serviço? Esse projeto é orçado depois de uma conversa.',
     highlights: [
-      'Essencial — R$ 300: landing page estática, design personalizado e contato por WhatsApp',
+      'Essencial — R$ 300: site de uma página, design personalizado e contato por WhatsApp',
       'Premium — R$ 650: tudo do Essencial, com animações suaves, interações na página e experiência personalizada',
       'Experiência — R$ 1.000: tudo do Premium, com elemento 3D, movimento em 3D e conceito visual exclusivo',
-      'Hospedagem e tráfego orgânico — R$ 60 por mês',
+      'Hospedagem e estrutura para o Google — R$ 60 por mês',
+      'Total do primeiro ano, sem o domínio — R$ 1.020, R$ 1.370 ou R$ 1.720',
     ],
     faq: [
       {
         question: 'O que a hospedagem de R$ 60 por mês inclui?',
         answer:
-          'O site disponível 24 horas por dia e preparado para ser encontrado no Google: título, descrição e estrutura de cada página pensados para busca orgânica.',
+          'O site disponível 24 horas por dia e a estrutura que o Google precisa para ler a página: título, descrição e organização do conteúdo. Não é compra de visitas nem promessa de posição.',
       },
       {
-        question: 'E se o meu projeto não cabe em nenhum dos três planos?',
+        question: 'Quanto vou gastar no primeiro ano?',
         answer:
-          'Sistemas, lojas, áreas de membro e integrações saem do escopo de landing page e são orçados à parte, depois de uma conversa sobre o que precisa estar funcionando no fim.',
+          'Somando a criação e 12 meses de hospedagem: R$ 1.020 no Essencial, R$ 1.370 no Premium e R$ 1.720 no Experiência. O domínio é registrado à parte.',
+      },
+      {
+        question: 'E se eu precisar de uma página para cada serviço?',
+        answer:
+          'Os três planos são de página única. Um site com várias páginas é orçado conforme a quantidade de serviços, os textos e as fotos que você já tem.',
+      },
+      {
+        question: 'E se eu precisar de loja, sistema ou integração?',
+        answer:
+          'Sistemas, lojas, áreas de membro e integrações saem do escopo dos três planos e são orçados à parte, depois de uma conversa sobre o que precisa estar funcionando no fim.',
       },
     ],
     ogImage: '/images/og/tenka-tech.jpg',
@@ -321,6 +332,9 @@ export const REDIRECTS: Record<string, string> = {
   // por link, sem instalação, para campanha). O conteúdo de navegador foi
   // absorvido pela página de advergame, que fica como a canônica da intenção.
   '/games/jogos-de-navegador': '/games/advergame-e-gamificacao',
+  // Três páginas disputavam "quanto custa um site" e se contradiziam: o guia
+  // compara o mercado, /precos vende os planos, e esta deixou de existir.
+  '/tech/sites/quanto-custa': '/guias/sites/quanto-custa-um-site',
 };
 
 export function routeFor(pathname: string): SeoRoute | undefined {

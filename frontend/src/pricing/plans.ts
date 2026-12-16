@@ -25,7 +25,7 @@ export const PLANS: Plan[] = [
     name: 'Essencial',
     price: 300,
     tagline: 'Presença profissional, no ar rápido.',
-    features: ['Landing page estática', 'Design personalizado', 'Contato por WhatsApp'],
+    features: ['Site de uma página', 'Design personalizado', 'Contato por WhatsApp'],
   },
   {
     id: 'premium',
@@ -59,8 +59,8 @@ export const PLANS: Plan[] = [
 
 export const HOSTING = {
   monthly: 60,
-  label: 'Hospedagem e tráfego orgânico',
-  perks: ['Seu site disponível 24 horas por dia', 'Preparado para ser encontrado no Google'],
+  label: 'Hospedagem e estrutura para o Google',
+  perks: ['Seu site disponível 24 horas por dia', 'Página pronta para o Google ler', 'Domínio à parte'],
 };
 
 export interface PortfolioItem {

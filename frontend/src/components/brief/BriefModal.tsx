@@ -1,3 +1,4 @@
+import { originFor, siteWhatsappUrl } from '../../config/waOrigin';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, ArrowLeft, ArrowRight, Check, MessageCircle } from 'lucide-react';
@@ -459,7 +460,7 @@ export default function BriefModal({ open, onClose, config }: BriefModalProps) {
                     {hasWhatsapp && (
                       <>
                         <a
-                          href={whatsappUrl('Olá, TENKA! Vim pelo site.')}
+                          href={siteWhatsappUrl(originFor(window.location.pathname))}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => trackContactClick('whatsapp', `brief_${config.id}`)}

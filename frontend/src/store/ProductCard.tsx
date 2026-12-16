@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, ImageOff, Pencil } from 'lucide-react';
 import { trackContactClick } from '../lib/analytics';
-import { whatsappUrl } from '../config/contact';
+import { originFor, siteWhatsappUrl } from '../config/waOrigin';
 import { SITE_SUBSCRIPTIONS, cycleWord, formatBps, formatCents, type StoreProduct } from './catalog';
 import { ProductMedia } from './media';
 import { cart } from './cart';
@@ -132,10 +132,10 @@ export default function ProductCard({
         ) : (
           <a
             className={`tf-btn lj-card__cta${product.featured ? '' : ' tf-btn--ghost'}`}
-            href={whatsappUrl(message)}
+            href={siteWhatsappUrl({ code: originFor('/loja').code, message })}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackContactClick('whatsapp', `loja-${product.slug}`)}
+            onClick={() => trackContactClick('whatsapp', `loja-${product.slug}`, originFor('/loja').code)}
           >
             {price == null ? 'Pedir orçamento' : 'Quero este'}
             <span className="tf-arrow" aria-hidden="true">↗</span>

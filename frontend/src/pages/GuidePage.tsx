@@ -2,7 +2,10 @@ import { Link, useLocation } from 'react-router-dom';
 import SiteShell, { ShellSection } from '../components/site/SiteShell';
 import { normalizePath } from '../seo/routes';
 import { GUIDES_HUB, PILLARS, guideFor, pillarOf, questionsOf } from '../guides';
+import type { GuideBlock } from '../guides/types';
 import { WORKS, type Work } from '../works';
+import { trackContactClick } from '../lib/analytics';
+import { ownOrigin, siteWhatsappUrl } from '../config/waOrigin';
 import NotFoundPage from './NotFoundPage';
 
 const pick = (ids: string[]): Work[] => ids.map((id) => WORKS.find((w) => w.id === id)).filter((w): w is Work => Boolean(w));
@@ -48,6 +51,7 @@ export default function GuidePage() {
   const pillar = pillarOf(guide);
   const questions = pillar ? [] : questionsOf(guide);
   const accent = guide.accent;
+  const origin = ownOrigin(path);
 
   return (
     <SiteShell
@@ -72,6 +76,7 @@ export default function GuidePage() {
               ))}
             </ul>
           )}
+          {block.table && <GuideTable table={block.table} label={block.h2} />}
         </ShellSection>
       ))}
 
@@ -107,6 +112,17 @@ export default function GuidePage() {
         >
           {guide.links.product.label}
         </Link>
+        {origin && (
+          <a
+            href={siteWhatsappUrl(origin)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackContactClick('whatsapp', `guia_${origin.code}`, origin.code)}
+            className="mt-3 inline-flex min-h-[48px] items-center border border-white/30 px-7 text-[11px] font-bold uppercase tracking-[0.18em] text-white transition-colors hover:border-white sm:ml-3 sm:mt-0"
+          >
+            Tirar dúvida no WhatsApp
+          </a>
+        )}
         <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-3">
           <li>
             <Link to={guide.links.making.to} className={linkClass}>
@@ -128,6 +144,33 @@ export default function GuidePage() {
         </ul>
       </ShellSection>
     </SiteShell>
+  );
+}
+
+function GuideTable({ table, label }: { table: NonNullable<GuideBlock['table']>; label: string }) {
+  return (
+    <>
+      <div className="mt-5 max-w-3xl overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+        <table className="w-full min-w-[520px] border-collapse text-left text-[14px] leading-[1.6]">
+          <thead>
+            <tr>
+              {table.head.map((cell) => (
+                <th key={cell} scope="col" className="border-b border-white/25 py-3 pr-5 font-semibold text-white">{cell}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map(([first, ...rest]) => (
+              <tr key={first} className="border-b border-white/10 align-top">
+                <th scope="row" className="py-3 pr-5 font-semibold text-white/85">{first}</th>
+                {rest.map((cell) => <td key={cell} className="py-3 pr-5 text-white/70">{cell}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {table.note && <p className="mt-3 max-w-3xl text-[13px] leading-[1.7] text-white/55">{table.note}</p>}
+    </>
   );
 }
 

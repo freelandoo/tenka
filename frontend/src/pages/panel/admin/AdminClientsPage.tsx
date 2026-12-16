@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { SiteLeads } from '../../../features/clients/SiteLeads';
 import { LeadsView } from '../../../features/clients/LeadsView';
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
 
@@ -22,6 +23,8 @@ export default function AdminClientsPage() {
           a um cliente, crie a conta em Usuários com a função Cliente.
         </p>
       </header>
+
+      <SiteLeads />
 
       {status === 'loading' && (
         <div className="panel-session-loading" role="status" aria-live="polite">

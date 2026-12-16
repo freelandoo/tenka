@@ -6,7 +6,8 @@ import { useGSAP } from '@gsap/react';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { useSeo } from '../seo/useSeo';
 import { trackContactClick } from '../lib/analytics';
-import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_E164, whatsappUrl } from '../config/contact';
+import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_E164 } from '../config/contact';
+import { originFor, siteWhatsappUrl } from '../config/waOrigin';
 import TabloidHeader from '../tabloid/TabloidHeader';
 import ProductCard from '../store/ProductCard';
 import { StoreStage } from '../store/media';
@@ -156,10 +157,10 @@ export default function LojaPage() {
               </h2>
               <a
                 className="tf-btn"
-                href={whatsappUrl('Olá! Vim pela loja e quero conversar sobre um projeto.')}
+                href={siteWhatsappUrl(originFor('/loja'))}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => trackContactClick('whatsapp', 'loja-fecho')}
+                onClick={() => trackContactClick('whatsapp', 'loja-fecho', originFor('/loja').code)}
               >
                 Falar no WhatsApp <span className="tf-arrow" aria-hidden="true">↗</span>
               </a>

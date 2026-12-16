@@ -19,6 +19,11 @@
       "source": "/games/jogos-de-navegador",
       "destination": "/games/advergame-e-gamificacao",
       "permanent": true
+    },
+    {
+      "source": "/tech/sites/quanto-custa",
+      "destination": "/guias/sites/quanto-custa-um-site",
+      "permanent": true
     }
   ],
   "headers": [
@@ -174,8 +179,12 @@
       "destination": "/studios/identidade-visual-e-branding/quanto-custa/index.html"
     },
     {
-      "source": "/tech/sites/quanto-custa",
-      "destination": "/tech/sites/quanto-custa/index.html"
+      "source": "/tech/sites/climatizacao",
+      "destination": "/tech/sites/climatizacao/index.html"
+    },
+    {
+      "source": "/tech/sites/desentupidora",
+      "destination": "/tech/sites/desentupidora/index.html"
     },
     {
       "source": "/tech/sistemas-sob-medida/quanto-custa",

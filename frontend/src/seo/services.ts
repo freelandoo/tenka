@@ -664,43 +664,135 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
   },
   {
     path: '/tech/sites',
-    title: 'Criação de sites rápidos e que convertem | TENKA Tech',
+    title: 'Criação de sites profissionais para empresas | TENKA Tech',
     description:
-      'Criação de sites institucionais, landing pages e portais com performance, SEO técnico e CMS para o time editar — feitos para converter, não só existir.',
-    h1: 'Criação de sites institucionais e landing pages',
+      'Criação de sites para pequenas empresas e prestadores de serviço: página por serviço, WhatsApp e base para o Google. Planos a partir de R$ 300 e sites no ar.',
+    h1: 'Criação de sites para empresas e prestadores de serviço',
     intro:
-      'Um site que carrega rápido, aparece na busca e conduz o visitante até o contato. Sem construtor pesado, sem página bonita que demora cinco segundos no 4G e sem depender de agência para trocar um parágrafo.',
+      'Seu cliente procura o serviço no Google, compara algumas empresas e chama uma. Fazemos o site que explica o que você faz, mostra seus trabalhos e leva essa pessoa até o seu WhatsApp.',
     highlights: [
-      'Sites institucionais — estrutura de páginas pensada para busca e para conversão',
-      'Landing pages — uma intenção por página, com medição ponta a ponta',
-      'Performance — Core Web Vitals tratados no projeto, não auditados no fim',
-      'SEO técnico — metadados por página, dados estruturados, sitemap e canonical',
-      'CMS — o time edita texto e imagem sem pedir deploy',
+      'Site de uma página — três planos de preço fechado, de R$ 300 a R$ 1.000',
+      'Site com várias páginas — uma para cada serviço que o seu cliente procura, sob orçamento',
+      'Contato por WhatsApp — a conversa já chega dizendo qual serviço interessou',
+      'Base para o Google — título, descrição, mapa do site e dados da empresa',
+      'Celular primeiro — texto, botão e imagem conferidos na tela pequena',
     ],
     ogImage: '/images/og/tenka-tech.jpg',
     faq: [
       {
-        question: 'Quanto custa um site profissional?',
+        question: 'Quanto custa criar um site para a minha empresa?',
         answer:
-          'Depende de quantas páginas de intenção o site precisa ter, se há CMS, integrações e produção de conteúdo. Uma landing page única e um site institucional com dez páginas, blog e área de materiais são projetos de ordens diferentes. Orçamos depois de entender o que o site precisa fazer acontecer — número de páginas sozinho não diz muita coisa.',
+          'O site de uma página custa R$ 300, R$ 650 ou R$ 1.000, conforme o nível de animação e 3D, mais R$ 60 por mês de hospedagem. O domínio é à parte. Site com várias páginas, loja ou integração é orçado depois de uma conversa.',
       },
       {
-        question: 'O site já vem otimizado para o Google?',
+        question: 'Já tenho Google Meu Negócio. Preciso de site?',
         answer:
-          'Vem com a parte técnica resolvida: título e descrição por página, dados estruturados, canonical, sitemap, imagens dimensionadas e HTML que o crawler lê sem depender de executar JavaScript. Isso é a fundação. Ranquear para um termo disputado também depende de conteúdo e autoridade ao longo do tempo, e isso é trabalho contínuo, não entrega de projeto.',
+          'Nem sempre. Se o perfil já traz os contatos de que você precisa, comece cuidando bem dele, que é gratuito. O site ajuda quando você quer explicar cada serviço, mostrar trabalhos com calma e aparecer também fora do mapa.',
       },
       {
-        question: 'Posso editar o site depois sem programador?',
+        question: 'O site vai colocar minha empresa em primeiro no Google?',
         answer:
-          'Sim. Entregamos com CMS para os conteúdos que mudam — textos, imagens, posts, equipe, cases. Mudanças de estrutura e de layout continuam sendo trabalho de projeto, e isso é proposital: é o que impede o site de se degradar com o tempo.',
+          'Ninguém pode prometer posição. Entregamos a parte que depende do site: páginas claras, rápidas e que o Google consegue ler. Posição também depende da concorrência na sua cidade, do conteúdo e do tempo.',
       },
       {
-        question: 'Vocês fazem e-commerce?',
+        question: 'Pago anúncio e recebo cliques, mas poucas conversas. O problema é o site?',
         answer:
-          'Fazemos quando a loja tem uma necessidade que as plataformas prontas não atendem. Se o caso cabe numa plataforma de e-commerce consolidada, dizemos isso — sai mais barato e você ganha um ecossistema inteiro de integrações que não precisamos reconstruir.',
+          'Pode ser, mas não sempre. O anúncio pode estar aparecendo para a busca errada, a página pode não responder à dúvida da pessoa ou a resposta no WhatsApp pode demorar. Vale olhar os três antes de trocar o site.',
+      },
+      {
+        question: 'Consigo editar o site depois?',
+        answer:
+          'Avise no começo se a sua equipe quer mexer nos textos e nas fotos. Um painel de edição não faz parte dos planos de página única e entra no orçamento quando o projeto pede.',
+      },
+      {
+        question: 'Vocês atendem fora de São Paulo?',
+        answer:
+          'Sim, o atendimento é online para todo o Brasil. Temos sites no ar para empresas de Manaus, Dourados, Campo Grande e Piracicaba.',
       },
     ],
-    priority: 0.75,
+    priority: 0.85,
+    changefreq: 'monthly',
+  },
+  {
+    path: '/tech/sites/climatizacao',
+    title: 'Criação de sites para climatização e ar-condicionado | TENKA',
+    description:
+      'Site para empresa de climatização, ar-condicionado e refrigeração: instalação, limpeza e manutenção com pedido de orçamento no WhatsApp. Veja quatro no ar.',
+    h1: 'Criação de sites para climatização e ar-condicionado',
+    intro:
+      'Quem está com o ar pingando procura "conserto". Quem acabou de mudar procura "instalação". São clientes diferentes, e cada um precisa cair num texto que fale do problema dele. Já fizemos isso para quatro empresas do ramo, e você pode abrir os quatro sites agora.',
+    highlights: [
+      'Instalação — tipos de aparelho, o que está incluído e o que o técnico precisa saber antes de ir',
+      'Limpeza e higienização — quando fazer, com fotos de antes e depois dos seus trabalhos',
+      'Manutenção e conserto — os sintomas que o cliente descreve: pinga, não gela, faz barulho',
+      'Refrigeração comercial — câmaras, freezers e balcões, para quem não pode parar',
+      'Contratos para empresas — manutenção periódica e PMOC, se você oferece esse serviço',
+    ],
+    ogImage: '/portfolio/cases/gs/cena-calor.webp',
+    faq: [
+      {
+        question: 'Quanto custa um site para empresa de ar-condicionado?',
+        answer:
+          'Uma página única, com seus serviços e o botão de WhatsApp, custa de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem. Um site com página própria para instalação, limpeza, manutenção e contratos é orçado pelo número de páginas e pelo material que você já tem.',
+      },
+      {
+        question: 'Vocês já atendem outras empresas do ramo. O site vai ficar igual?',
+        answer:
+          'Não. O texto, as cores e a história de cada site são refeitos. No site da VivaAr, um teste compara os textos com os de outros dois clientes do ramo e barra frases parecidas demais.',
+      },
+      {
+        question: 'Preciso ter fotos profissionais?',
+        answer:
+          'Não. Fotos de celular dos seus próprios trabalhos dizem mais do que imagem de banco. Antes e depois de limpeza, instalação acabada e equipe em serviço são boas para começar.',
+      },
+      {
+        question: 'Dá para fazer uma página para cada cidade que atendo?',
+        answer:
+          'Só quando existe atendimento e conteúdo próprio para cada uma. Páginas quase iguais, trocando o nome da cidade, podem ser tratadas como spam pelo Google.',
+      },
+    ],
+    priority: 0.8,
+    changefreq: 'monthly',
+  },
+  {
+    path: '/tech/sites/desentupidora',
+    title: 'Criação de sites para desentupidora | TENKA Tech',
+    description:
+      'Site para desentupidora: chamada rápida pelo celular, uma página para cada serviço e respostas sobre preço, quebra e golpe. Veja o site da Hidrovap no ar.',
+    h1: 'Criação de sites para desentupidoras',
+    intro:
+      'Quem procura desentupidora costuma estar com o problema na frente e o celular na mão. Essa pessoa quer saber se você atende ali, se vai quebrar o piso e se não é golpe. O site precisa responder isso e deixar o botão de chamada por perto.',
+    highlights: [
+      'Chamada no celular — telefone e WhatsApp fáceis de achar durante a leitura',
+      'Página por serviço — pia, vaso, esgoto, caixa de gordura, hidrojateamento, conforme o que você faz',
+      'Dúvidas de quem tem medo de chamar — como o preço é formado, se precisa quebrar, quem paga no condomínio',
+      'Área atendida de verdade — só as cidades em que a sua equipe chega',
+      'Provas — fotos de equipamento, equipe e serviços reais',
+    ],
+    ogImage: '/portfolio/cases/hidrovap/cena-1.webp',
+    faq: [
+      {
+        question: 'Quanto custa um site para desentupidora?',
+        answer:
+          'A página única custa de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem, com domínio à parte. Um site com uma página por serviço e por dúvida, como o da Hidrovap, é orçado depois de listar os serviços que você quer vender.',
+      },
+      {
+        question: 'O site funciona junto com anúncio no Google?',
+        answer:
+          'Funciona. O anúncio traz o clique e a página ajuda a pessoa a decidir se chama. Levar quem buscou "desentupir vaso" para uma página sobre vaso é mais claro do que mandar todo mundo para a página inicial.',
+      },
+      {
+        question: 'Devo colocar preço no site?',
+        answer:
+          'Se o valor depende da visita, explique o que muda o preço e o que você informa antes de começar o serviço. Explicar a cobrança ajuda mais do que evitar o assunto.',
+      },
+      {
+        question: 'Vocês criam uma página para cada bairro?',
+        answer:
+          'Não em série. Páginas iguais com o nome do bairro trocado podem ser consideradas spam pelo Google. No site da Hidrovap, página de cidade só entra depois de o dono confirmar a cobertura.',
+      },
+    ],
+    priority: 0.8,
     changefreq: 'monthly',
   },
 ];
@@ -711,6 +803,30 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
 
 const STUDIOS_ACCENT = '#D9232E';
 const TECH_ACCENT = '#00B8B3';
+
+/** Etapas de um site, iguais para qualquer ramo. */
+const SITE_PROCESS: ServiceContent['process'] = [
+  {
+    step: '01',
+    title: 'Conversa',
+    description: 'O que você faz, onde atende, como os clientes chegam hoje e quais serviços quer vender mais.',
+  },
+  {
+    step: '02',
+    title: 'Páginas e textos',
+    description: 'Definimos o que cada parte do site precisa responder e juntamos fotos, dados e dúvidas reais.',
+  },
+  {
+    step: '03',
+    title: 'Construção',
+    description: 'Design e site no mesmo ciclo, conferidos no celular. Você revisa antes de ir ao ar.',
+  },
+  {
+    step: '04',
+    title: 'No ar',
+    description: 'Domínio ligado, site enviado ao Google e medição de visitas e cliques no contato.',
+  },
+];
 
 const BASE_SERVICE_CONTENT: ServiceContent[] = [
   {
@@ -1801,68 +1917,169 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
     parentLabel: 'TENKA Tech',
     accent: TECH_ACCENT,
     problem: {
-      title: 'O site que existe e não trabalha',
-      body: 'Boa parte dos sites institucionais cumpre o papel de endereço: está lá, é bonito, e não traz um contato por mês. Costuma ser a soma de três coisas — demora a carregar no celular, não tem uma página para cada coisa que as pessoas procuram, e não conduz ninguém a lugar nenhum. As três têm conserto, e nenhuma delas é redesenhar por redesenhar.',
+      title: 'Por que um site não traz contato',
+      body: 'Três motivos são comuns: ele demora para abrir no celular, fala da empresa e não do serviço que a pessoa procura, ou esconde o caminho até o contato. Antes de falar em visual, olhamos para esses três pontos. Se o seu site atual já resolve isso, dizemos que não precisa trocar.',
     },
     includes: [
       {
-        title: 'Uma página por intenção',
+        title: 'Espaço próprio para cada serviço',
         description:
-          'Cada serviço que o cliente busca separadamente merece a própria URL. Serviço escondido dentro de um one-pager não ranqueia e não dá para anunciar.',
+          'Quem procura "limpeza de ar-condicionado" não quer ler sobre tudo o que você faz. No site com várias páginas, cada serviço tem a sua e pode aparecer na busca dele. Nos planos de página única, os serviços ficam em seções.',
       },
       {
-        title: 'Performance como requisito',
-        description:
-          'Core Web Vitals tratados durante o projeto, não auditados depois de pronto. Peso de imagem e de script entram no orçamento técnico.',
+        title: 'Caminho curto até o WhatsApp',
+        description: 'O botão é fácil de achar e a mensagem já sai escrita, para a pessoa só enviar.',
       },
       {
-        title: 'SEO técnico resolvido',
+        title: 'Motivos para confiar em você',
         description:
-          'Título e descrição por página, dados estruturados, canonical, sitemap e HTML legível sem depender de JavaScript.',
+          'Fotos dos seus trabalhos, área atendida, avaliações que já existem e respostas para as dúvidas que os clientes têm antes de fechar.',
       },
       {
-        title: 'Conversão desenhada',
+        title: 'Base para o Google',
         description:
-          'O caminho do visitante até o contato, com medição ponta a ponta de qual página originou o lead.',
-      },
-      {
-        title: 'CMS para o time',
-        description:
-          'Texto, imagem e conteúdo editáveis sem pedir deploy — e sem abrir a estrutura para se degradar.',
+          'Título e descrição, dados da empresa, mapa do site e texto que o buscador consegue ler. É o começo do trabalho, não uma promessa de posição.',
       },
     ],
-    process: [
+    process: SITE_PROCESS,
+    sections: [
       {
-        step: '01',
-        title: 'Mapear intenções',
-        description:
-          'O que as pessoas de fato procuram quando precisam do que você vende — é isso que define a árvore de páginas.',
+        title: 'Uma página ou várias?',
+        body: 'Se você vende um serviço principal e recebe gente por indicação ou anúncio, uma página bem feita resolve, com preço fechado de R$ 300, R$ 650 ou R$ 1.000. Se as pessoas procuram você por serviços diferentes, vale ter uma página para cada um: esse projeto é orçado conforme a quantidade de serviços e o material que você já tem.',
       },
       {
-        step: '02',
-        title: 'Estrutura e conteúdo',
-        description:
-          'Arquitetura, títulos e texto de cada página, antes do layout. Layout sem conteúdo é decoração.',
+        title: 'O que combinar antes de fechar',
+        body: 'Peça por escrito, para nós ou para qualquer fornecedor: em nome de quem fica o domínio, o que a mensalidade cobre, quantas rodadas de ajuste estão incluídas, quem escreve os textos e o que acontece se você cancelar.',
       },
       {
-        step: '03',
-        title: 'Construir',
-        description:
-          'Design e front-end no mesmo ciclo, com performance e SEO técnico verificados a cada entrega.',
-      },
-      {
-        step: '04',
-        title: 'Publicar e medir',
-        description:
-          'Search Console, analytics e acompanhamento das primeiras semanas para corrigir com dado real.',
+        title: 'Para quem não indicamos',
+        body: 'Se você precisa de clientes ainda nesta semana, um site novo não resolve sozinho: a busca orgânica leva tempo. Se o serviço ainda não está definido ou você não consegue atender mais gente agora, comece pelo perfil gratuito no Google e volte quando fizer sentido.',
       },
     ],
     related: [
-      { to: '/tech/sistemas-sob-medida', label: 'Sistema sob medida' },
-      { to: '/studios/identidade-visual-e-branding', label: 'Identidade visual' },
-      { to: '/tech', label: 'TENKA Tech' },
+      { to: '/precos', label: 'Planos e preços' },
+      { to: '/guias/sites/quanto-custa-um-site', label: 'Quanto custa um site: tabela e comparação' },
+      { to: '/projetos/hidrovap', label: 'Como fizemos o site da Hidrovap' },
+      { to: '/projetos/gs-refrigeracao', label: 'Como fizemos o site da GS Refrigeração' },
+      { to: '/guias/sites/landing-page-ou-site-institucional', label: 'Landing page ou site institucional' },
     ],
-    ctaLabel: 'Falar sobre um site',
+    ctaLabel: 'Contar o que minha empresa faz',
+  },
+  {
+    path: '/tech/sites/climatizacao',
+    parent: '/tech/sites',
+    parentLabel: 'Criação de sites',
+    accent: TECH_ACCENT,
+    problem: {
+      title: 'O que o seu cliente digita antes de chamar',
+      body: 'Muitas vezes não é "empresa de climatização". É "ar-condicionado pingando", "limpeza de split" ou "instalação de ar", com o nome da cidade. Um site que só diz "fazemos tudo em climatização" não responde a nenhuma dessas buscas. Por isso começamos pela lista de serviços que você quer vender mais.',
+    },
+    includes: [
+      {
+        title: 'Serviços separados',
+        description:
+          'Instalação, limpeza, manutenção, conserto e refrigeração comercial têm perguntas diferentes. Cada um responde às suas.',
+      },
+      {
+        title: 'Problemas que viram busca',
+        description:
+          'Não gela, pinga, faz barulho, cheiro ruim: o cliente descreve o sintoma, não o nome técnico do serviço.',
+      },
+      {
+        title: 'Antes e depois',
+        description:
+          'A sujeira que sai de um aparelho explica a limpeza melhor do que um texto longo. Usamos as fotos dos seus trabalhos.',
+      },
+      {
+        title: 'Orçamento com contexto',
+        description:
+          'A mensagem do WhatsApp pode chegar dizendo qual serviço a pessoa quer, para você responder sem recomeçar a conversa.',
+      },
+    ],
+    process: SITE_PROCESS,
+    sections: [
+      {
+        title: 'GS Refrigeração, Manaus',
+        body: 'Na página inicial, um ar-condicionado em 3D se monta peça por peça enquanto a pessoa rola. O site tem também páginas para cinco serviços, cinco problemas que o cliente pesquisa, quatro guias e as regiões atendidas.',
+      },
+      {
+        title: 'RH Climatização, Dourados',
+        body: 'Usa a mesma técnica 3D, com aparelho, cores e textos refeitos a partir do logo da empresa. Tem vídeos reais de antes e depois e 18 páginas escritas para Dourados.',
+      },
+      {
+        title: 'VivaAr Climatização',
+        body: 'Conta outra história: a poeira que sai do aparelho e o ar que volta limpo. São 15 páginas de conteúdo, com galeria de fotos por categoria e vídeo de instalação.',
+      },
+      {
+        title: 'Excelência Refrigeração, Campo Grande',
+        body: 'Trabalha com refrigeração comercial, então o site abre um freezer em 3D e mostra o que o técnico conhece por dentro. São cinco páginas de serviço, e o botão de orçamento abre o WhatsApp com o serviço já escolhido.',
+      },
+      {
+        title: 'Precisa ter 3D?',
+        body: 'Não. O 3D ajuda a ser lembrado, mas quem responde ao cliente são os textos de cada serviço, as fotos e o caminho até o contato. Dá para começar sem ele.',
+      },
+    ],
+    related: [
+      { to: '/projetos/gs-refrigeracao', label: 'Bastidores: GS Refrigeração' },
+      { to: '/projetos/rh-climatizacao', label: 'Bastidores: RH Climatização' },
+      { to: '/projetos/vivaar-climatizacao', label: 'Bastidores: VivaAr' },
+      { to: '/projetos/excelencia-refrigeracao', label: 'Bastidores: Excelência' },
+      { to: '/precos', label: 'Planos e preços' },
+    ],
+    ctaLabel: 'Quero um site para climatização',
+  },
+  {
+    path: '/tech/sites/desentupidora',
+    parent: '/tech/sites',
+    parentLabel: 'Criação de sites',
+    accent: TECH_ACCENT,
+    problem: {
+      title: 'Urgência e desconfiança na mesma busca',
+      body: 'O cliente tem pressa, mas também tem medo de o preço mudar depois que o técnico chega. Dizer só "24 horas" e "melhor preço" não resolve essa dúvida. Explicar com calma como a cobrança funciona e o que será feito é uma forma simples de ser diferente.',
+    },
+    includes: [
+      {
+        title: 'Primeira tela que resolve',
+        description: 'O que você faz, onde atende e como chamar, sem precisar procurar.',
+      },
+      {
+        title: 'Serviços separados',
+        description:
+          'Desentupimento de pia, de vaso, hidrojateamento, caça-vazamento e limpeza de caixa de gordura são buscas diferentes.',
+      },
+      {
+        title: 'Respostas que seguram a ligação',
+        description:
+          'Vai quebrar? Quem paga, o morador ou o condomínio? E se o problema for na rua?',
+      },
+      {
+        title: 'Leve no celular',
+        description:
+          'Quem está com um vazamento não espera a página carregar. O que pesa fica fora das páginas de serviço.',
+      },
+    ],
+    process: SITE_PROCESS,
+    sections: [
+      {
+        title: 'O site da Hidrovap, de Piracicaba',
+        body: 'Na página inicial, a câmera entra no cano e viaja até a obstrução, tudo em 3D feito em código. As páginas internas são leves e diretas: seis serviços e dezoito dúvidas reais, como quem paga, quem chamar quando o problema é na rua e como evitar golpe.',
+      },
+      {
+        title: 'O que ficou fora de propósito',
+        body: 'Preço, prazo e cobertura que o dono não confirmou não entram no site da Hidrovap, e um teste confere isso antes de cada publicação. Promessa que a equipe não cumpre vira reclamação.',
+      },
+      {
+        title: 'Site, perfil do Google e anúncio',
+        body: 'Na urgência, a pessoa pode chamar direto pelo mapa, então cuide também do Perfil da Empresa e das avaliações. O site entra para quem compara antes de ligar, para serviços maiores, como hidrojateamento em condomínio, e como destino dos anúncios.',
+      },
+    ],
+    related: [
+      { to: '/projetos/hidrovap', label: 'Bastidores: site da Hidrovap' },
+      { to: '/precos', label: 'Planos e preços' },
+      { to: '/guias/sites/quanto-custa-um-site', label: 'Quanto custa um site' },
+      { to: '/guias/google/como-aparecer-no-google', label: 'Como aparecer no Google' },
+    ],
+    ctaLabel: 'Quero um site para desentupidora',
   },
 ];
 

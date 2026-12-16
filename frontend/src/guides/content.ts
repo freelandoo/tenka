@@ -1,3 +1,4 @@
+import { HOSTING, PLANS, formatBRL } from '../pricing/plans';
 import type { Guide } from './types';
 
 /*
@@ -7,6 +8,7 @@ import type { Guide } from './types';
  *   porcentagem de resultado, "o melhor", "o mais barato";
  * - preço só os públicos: sites 300 / 650 / 1.000, hospedagem 60/mês,
  *   Google Meu Negócio 39,90/mês (99,90/mês junto com a hospedagem do site).
+ *   Exceção: o guia de preço cita a faixa do mercado, com a data da consulta.
  */
 
 const TECH = '#00B8B3';
@@ -41,18 +43,67 @@ export const GUIDES: Guide[] = [
   {
     path: '/guias/sites/quanto-custa-um-site',
     keyword: 'quanto custa um site',
-    title: 'Quanto custa um site profissional em 2026 | TENKA',
-    description: 'Na TENKA, landing page sai de R$ 300 a R$ 1.000 conforme o nível de animação e 3D, mais R$ 60 por mês de hospedagem. Veja o que muda de um plano para o outro.',
-    h1: 'Quanto custa um site profissional',
-    lead: 'Na TENKA, uma landing page custa R$ 300 (Essencial), R$ 650 (Premium, com animações) ou R$ 1.000 (Experiência, com elemento 3D), mais R$ 60 por mês de hospedagem. Sistemas, lojas e áreas de membro são orçados à parte.',
+    title: 'Quanto custa um site em 2026: tabela de preços | TENKA',
+    description: 'Quanto custa fazer um site em 2026: página única, site com várias páginas ou assinatura mensal. Veja a tabela, a conta de 12 e 24 meses e os custos esquecidos.',
+    h1: 'Quanto custa um site em 2026',
+    lead: 'Nas agências que consultamos, um site de uma página custa de R$ 497 a R$ 970, e um site com várias páginas começa em R$ 1.669. Na TENKA, a página única sai por R$ 300, R$ 650 ou R$ 1.000, mais R$ 60 por mês de hospedagem. O domínio é pago à parte.',
     blocks: [
-      { h2: 'O que faz o preço subir', list: ['Quantidade de páginas diferentes', 'Animação e interação na tela', 'Modelagem 3D própria do seu produto', 'Integrações: pagamento, agenda, área do cliente'] },
-      { h2: 'O que a mensalidade cobre', p: ['Os R$ 60 por mês mantêm o site no ar 24 horas, com o certificado de segurança e a estrutura de cada página preparada para a busca orgânica. Com o acompanhamento do Google Meu Negócio junto, a mensalidade fica R$ 99,90.'] },
-      { h2: 'Quando o preço de tabela não serve', p: ['Se o projeto precisa de login, pagamento dentro do site ou integração com outro sistema, ele deixa de ser landing page — vira sistema e é orçado depois de uma conversa sobre o que precisa funcionar.'] },
+      {
+        h2: 'Tabela de preços de site',
+        table: {
+          head: ['Tipo de site', 'Preço encontrado', 'Para quem serve'],
+          rows: [
+            ['Site de uma página, pagamento único', 'R$ 497 a R$ 970', 'Quem vende um serviço principal'],
+            ['Site de uma página na TENKA', 'R$ 300 a R$ 1.000 + R$ 60 por mês', 'Quem quer preço fechado e design próprio'],
+            ['Site institucional, com várias páginas', 'R$ 1.669 a R$ 5.999', 'Quem quer uma página para cada serviço'],
+            ['Site por assinatura', 'R$ 29,90 a R$ 247 por mês', 'Quem prefere não pagar a criação de uma vez'],
+          ],
+          note: 'Preços anunciados nos sites de agências brasileiras que consultamos em 16/12/2026. É uma amostra, não uma média do mercado: cada proposta inclui coisas diferentes.',
+        },
+      },
+      {
+        h2: 'A conta de 12 e 24 meses',
+        p: ['Preço de criação e mensalidade só podem ser comparados somados. Faça a conta do primeiro e do segundo ano antes de decidir.'],
+        table: {
+          head: ['Opção', '12 meses', '24 meses'],
+          rows: [
+            ...PLANS.map((plan) => [
+              `TENKA ${plan.name}: R$ ${formatBRL(plan.price)} + R$ ${HOSTING.monthly} por mês`,
+              `R$ ${formatBRL(plan.price + HOSTING.monthly * 12)}`,
+              `R$ ${formatBRL(plan.price + HOSTING.monthly * 24)}`,
+            ]),
+            ['Exemplo de assinatura de R$ 89 por mês', 'R$ 1.068', 'R$ 2.136'],
+          ],
+          note: 'Sem o domínio. Em assinatura, confira também o que acontece com o site quando você cancela.',
+        },
+      },
+      {
+        h2: 'Quanto custa um site por mês',
+        p: [
+          'Existem dois tipos de mensalidade. Na assinatura, você não paga a criação, mas o site costuma depender do plano continuar ativo. Na hospedagem, você já pagou a criação e a mensalidade mantém o site no ar.',
+          'Na TENKA é o segundo caso: R$ 60 por mês de hospedagem, ou R$ 99,90 com o cuidado mensal do Google Meu Negócio.',
+        ],
+      },
+      { h2: 'O que faz o preço subir', list: ['Uma página para cada serviço, em vez de uma página só', 'Textos e fotos produzidos para o projeto', 'Animação, interação ou modelo 3D próprio', 'Integrações: pagamento, agenda, área do cliente', 'Painel para a sua equipe editar o conteúdo'] },
+      { h2: 'Custos que ficam fora da proposta', list: ['Domínio: o endereço .com.br é registrado e renovado à parte', 'Hospedagem depois do primeiro ano', 'E-mail com o nome da empresa', 'Novas páginas e alterações depois da entrega', 'Anúncios, se você quiser anunciar'] },
+      {
+        h2: 'Como comparar duas propostas',
+        p: ['Peça estas respostas por escrito. Elas explicam a diferença de preço melhor do que o número de páginas.'],
+        list: ['O domínio fica registrado em nome de quem?', 'O que acontece com o site se eu cancelar?', 'Quem escreve os textos?', 'Quantas rodadas de ajuste estão incluídas?', 'Cada serviço tem página própria?', 'Dá para abrir agora um site que vocês fizeram para uma empresa parecida?'],
+      },
+      {
+        h2: 'Quando vale gastar menos',
+        p: [
+          'Se você está começando e atende por indicação, um Perfil da Empresa no Google bem preenchido, que é gratuito, pode bastar por um tempo. Se tem horas livres e gosta de mexer, um construtor de sites também resolve o básico.',
+          'O site feito por alguém passa a valer quando você quer aparecer em buscas por serviço, mostrar trabalhos e levar a pessoa até o WhatsApp sem depender de rede social.',
+        ],
+      },
     ],
     faqs: [
-      { q: 'O que está incluído em cada valor?', a: 'O valor do plano é a criação do site; a mensalidade é a hospedagem. O registro do domínio é à parte.' },
-      { q: 'Posso começar no Essencial e mudar depois?', a: 'Pode, e o endereço continua o mesmo; a troca de plano é orçada como uma nova etapa do projeto.' },
+      { q: 'Quanto custa um site simples?', a: 'Na TENKA, o plano mais simples custa R$ 300: uma página com design personalizado e botão de WhatsApp. A hospedagem é R$ 60 por mês e o domínio é à parte.' },
+      { q: 'Quanto custa um site com várias páginas?', a: 'Depende de quantos serviços precisam de página própria, de quem escreve os textos e das integrações. Na TENKA esse projeto é orçado depois de uma conversa; os três planos de preço fechado são de página única.' },
+      { q: 'Dá para começar pequeno e crescer?', a: 'Dá, e o endereço continua o mesmo. Novas páginas são orçadas como uma nova etapa do projeto.' },
+      { q: 'O preço inclui anúncio no Google?', a: 'Não. Site e anúncio são coisas separadas: o anúncio é pago por clique, direto ao Google.' },
     ],
     links: { product: SITE_PRODUCT, making: { to: '/projetos/rh-climatizacao', label: 'Bastidores do site da RH Climatização' } },
     works: ['rh', 'vivaar', 'gs'],

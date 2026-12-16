@@ -22,6 +22,7 @@ import {
   recordMessage,
   setInstanceStatus,
 } from './repo';
+import { recordSiteLead } from './siteOrigin';
 
 export interface WebhookEvent {
   event?: string;
@@ -155,6 +156,15 @@ export async function processWhatsappEvent(event: WebhookEvent): Promise<IngestR
 
       if (created) saved++;
       else duplicated++;
+
+      if (created && !group && !msg.fromMe) {
+        await recordSiteLead(client, {
+          conversationId: conversation.id,
+          name: msg.pushName || formatPhone(conversation.phone),
+          body: msg.body,
+          sentAt: msg.sentAt,
+        });
+      }
     }
   });
 

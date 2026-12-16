@@ -3,6 +3,7 @@ import SiteShell, { ShellSection } from '../components/site/SiteShell';
 import { routeFor } from '../seo/routes';
 import { isValidEmail, normalizeEmailInput } from '../features/panel/format';
 import { saveLead } from '../lib/api/leads';
+import { originFor, siteWhatsappUrl } from '../config/waOrigin';
 import { trackContactClick, trackLead } from '../lib/analytics';
 import {
   CONTACT_EMAIL,
@@ -188,10 +189,10 @@ export default function ContactPage() {
       <ShellSection title="Canais diretos" accent={ACCENT}>
         <div className="grid gap-4 sm:grid-cols-3">
           <a
-            href={whatsappUrl('Olá, TENKA! Vim pelo site.')}
+            href={siteWhatsappUrl(originFor('/contato'))}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackContactClick('whatsapp', 'contato_cartao')}
+            onClick={() => trackContactClick('whatsapp', 'contato_cartao', originFor('/contato').code)}
             className="rounded-lg border border-white/12 bg-white/[0.03] p-5 transition-colors hover:border-white/30 hover:bg-white/[0.06]"
           >
             <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-white/55">

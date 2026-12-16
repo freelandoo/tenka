@@ -11,6 +11,7 @@ export interface GuideBlock {
   h2: string;
   p?: string[];
   list?: string[];
+  table?: { head: string[]; rows: string[][]; note?: string };
 }
 
 export interface Guide {

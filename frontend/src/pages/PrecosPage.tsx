@@ -7,7 +7,9 @@ import { useGSAP } from '@gsap/react';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { useSeo } from '../seo/useSeo';
 import { trackContactClick } from '../lib/analytics';
-import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_E164, whatsappUrl } from '../config/contact';
+import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_E164 } from '../config/contact';
+import { PLAN_CODES, originFor, siteWhatsappUrl } from '../config/waOrigin';
+import { routeFor } from '../seo/routes';
 import TenkaHologram from '../tabloid/hologram/TenkaHologram';
 import { DIVISIONS, DIVISION_LIST } from '../tabloid/divisions';
 import TabloidHeader from '../tabloid/TabloidHeader';
@@ -85,7 +87,10 @@ export default function PrecosPage() {
     { scope: root },
   );
 
-  const hostingMessage = 'Olá! Vim pela página de preços e quero saber da hospedagem de R$ 60/mês.';
+  const general = originFor('/precos');
+  const hosting = { code: PLAN_CODES.hospedagem, message: 'Olá! Quero saber da hospedagem de R$ 60 por mês.' };
+  const multiPage = { code: PLAN_CODES.variasPaginas, message: 'Olá! Quero um site com uma página para cada serviço da minha empresa.' };
+  const faq = routeFor('/precos')?.faq ?? [];
 
   return (
     <div ref={root} className="tf-root pc" data-division="tech">
@@ -107,8 +112,8 @@ export default function PrecosPage() {
             <span className="tf-grunge">do seu negócio.</span>
           </h1>
           <p className="pc-hero__lead" data-hero-in>
-            Landing pages profissionais, com design moderno e foco na sua marca. Preço fechado, sem
-            surpresa — e o portfólio logo abaixo para você ver o padrão antes de pedir.
+            Site de uma página com preço fechado e hospedagem mensal. Logo abaixo, projetos no ar
+            para você abrir antes de pedir.
           </p>
           <div className="pc-hero__actions" data-hero-in>
             <a className="tf-btn" href="#planos">
@@ -202,12 +207,36 @@ export default function PrecosPage() {
           </ul>
           <a
             className="tf-btn tf-btn--ghost pc-hosting__cta"
-            href={whatsappUrl(hostingMessage)}
+            href={siteWhatsappUrl(hosting)}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackContactClick('whatsapp', 'precos-hospedagem')}
+            onClick={() => trackContactClick('whatsapp', 'precos-hospedagem', hosting.code)}
           >
             Falar <span className="tf-arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+
+        <div className="pc-multi" data-tf-in>
+          <div>
+            <h3 className="pc-multi__title">Precisa de uma página para cada serviço?</h3>
+            <p>
+              Os planos acima são de página única. Sites maiores, como os que fizemos para empresas
+              de climatização e para uma desentupidora, são orçados pela quantidade de serviços.
+            </p>
+            <p className="pc-multi__links">
+              <Link to="/tech/sites/climatizacao">Sites para climatização</Link>
+              <Link to="/tech/sites/desentupidora">Sites para desentupidora</Link>
+              <Link to="/guias/sites/quanto-custa-um-site">Comparar preços do mercado</Link>
+            </p>
+          </div>
+          <a
+            className="tf-btn tf-btn--ghost"
+            href={siteWhatsappUrl(multiPage)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackContactClick('whatsapp', 'precos-varias-paginas', multiPage.code)}
+          >
+            Pedir orçamento <span className="tf-arrow" aria-hidden="true">↗</span>
           </a>
         </div>
       </section>
@@ -227,6 +256,25 @@ export default function PrecosPage() {
             <PortfolioCard key={item.id} item={item} index={index} />
           ))}
         </div>
+      </section>
+
+      {/* ----------------------------------------------------------- perguntas */}
+      <section id="perguntas" className="pc-section">
+        <header className="pc-section__head">
+          <p className="tf-mono">03 / Perguntas</p>
+          <h2 className="tf-display pc-section__title">
+            <span className="tf-grunge">Antes de</span> <span className="tf-grunge tf-grunge-acc">fechar.</span>
+          </h2>
+          <span className="pc-section__bar" aria-hidden="true" />
+        </header>
+        <dl className="pc-faq">
+          {faq.map((item) => (
+            <div key={item.question}>
+              <dt>{item.question}</dt>
+              <dd>{item.answer}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       {/* --------------------------------------------------------------- fecho */}
@@ -254,10 +302,10 @@ export default function PrecosPage() {
           </h2>
           <a
             className="tf-btn"
-            href={whatsappUrl('Olá! Vim pela página de preços e quero começar o meu site.')}
+            href={siteWhatsappUrl(general)}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => trackContactClick('whatsapp', 'precos-fecho')}
+            onClick={() => trackContactClick('whatsapp', 'precos-fecho', general.code)}
           >
             Começar pelo WhatsApp <span className="tf-arrow" aria-hidden="true">↗</span>
           </a>

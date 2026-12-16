@@ -51,9 +51,11 @@ describe('política de privacidade', () => {
 
   it('não promete o que o site não faz', () => {
     const texto = JSON.stringify(POLICY_SECTIONS).toLowerCase();
-    // O site não tem backend de leads: dizer que armazenamos em banco próprio
-    // seria falso, e é o erro clássico de politica copiada de modelo.
-    expect(texto).toContain('não têm servidor próprio');
+    // POST /leads grava os formulários e a ingestão do WhatsApp guarda o código
+    // de origem: negar o banco próprio seria falso.
+    expect(texto).toContain('no banco de dados da tenka');
+    expect(texto).toContain('código de origem');
+    expect(texto).not.toContain('não têm servidor próprio');
     expect(texto).toContain('não vendemos');
   });
 

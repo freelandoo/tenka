@@ -2,6 +2,8 @@ import { Link, useLocation } from 'react-router-dom';
 import SiteShell, { ShellSection } from '../components/site/SiteShell';
 import { routeFor, normalizePath } from '../seo/routes';
 import { serviceContentFor, servicesUnder } from '../seo/services';
+import { trackContactClick } from '../lib/analytics';
+import { ownOrigin, siteWhatsappUrl } from '../config/waOrigin';
 import NotFoundPage from './NotFoundPage';
 import { worksForService } from '../works';
 
@@ -23,6 +25,9 @@ export default function ServicePage() {
   if (!route || !content) return <NotFoundPage />;
 
   const { accent } = content;
+  const origin = ownOrigin(path);
+  const ctaClass =
+    'inline-flex min-h-[48px] items-center rounded-full px-7 text-[11px] font-bold uppercase tracking-[0.18em] text-[#08090b] transition-opacity hover:opacity-85';
 
   return (
     <SiteShell
@@ -189,13 +194,22 @@ export default function ServicePage() {
       )}
 
       <ShellSection title="Próximo passo" accent={accent}>
-        <Link
-          to="/contato"
-          className="inline-flex min-h-[48px] items-center rounded-full px-7 text-[11px] font-bold uppercase tracking-[0.18em] text-[#08090b] transition-opacity hover:opacity-85"
-          style={{ backgroundColor: accent }}
-        >
-          {content.ctaLabel}
-        </Link>
+        {origin ? (
+          <a
+            href={siteWhatsappUrl(origin)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackContactClick('whatsapp', `servico_${origin.code}`, origin.code)}
+            className={ctaClass}
+            style={{ backgroundColor: accent }}
+          >
+            {content.ctaLabel}
+          </a>
+        ) : (
+          <Link to="/contato" className={ctaClass} style={{ backgroundColor: accent }}>
+            {content.ctaLabel}
+          </Link>
+        )}
 
         <div className="mt-10">
           <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-white/55">

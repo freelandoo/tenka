@@ -14,7 +14,7 @@ describe('gaveta de WhatsApp', () => {
   });
 
   it('abre sozinha no primeiro scroll e não reabre na mesma sessão', () => {
-    const { unmount } = render(<WhatsAppDrawer source="site_precos" />);
+    const { unmount } = render(<WhatsAppDrawer source="site_precos" path="/precos" />);
     expect(dock().classList.contains('is-open')).toBe(false);
     act(() => {
       Object.defineProperty(window, 'scrollY', { value: 400, configurable: true });
@@ -23,7 +23,7 @@ describe('gaveta de WhatsApp', () => {
     expect(dock().classList.contains('is-open')).toBe(true);
     unmount();
 
-    render(<WhatsAppDrawer source="site_precos" />);
+    render(<WhatsAppDrawer source="site_precos" path="/precos" />);
     act(() => {
       window.dispatchEvent(new Event('scroll'));
     });
@@ -31,23 +31,25 @@ describe('gaveta de WhatsApp', () => {
   });
 
   it('não pede dado nenhum: o caminho é direto para o WhatsApp', () => {
-    const { container } = render(<WhatsAppDrawer source="site_precos" />);
-    fireEvent.click(screen.getByRole('button', { name: /^ofertas de hoje/i }));
+    const { container } = render(<WhatsAppDrawer source="site_precos" path="/precos" />);
+    fireEvent.click(screen.getByRole('button', { name: /^conversar no whatsapp/i }));
     expect(container.querySelector('input')).toBeNull();
     const cta = screen.getByRole('link', { name: /chamar no whatsapp/i });
     expect(cta.getAttribute('href')).toContain('wa.me/');
     expect(cta.getAttribute('target')).toBe('_blank');
+    // a conversa já chega com a página de origem
+    expect(decodeURIComponent(cta.getAttribute('href')!)).toMatch(/\[P00/);
   });
 
   it('quem já chamou não vê a gaveta abrir sozinha de novo', () => {
-    const { unmount } = render(<WhatsAppDrawer source="site_precos" />);
-    fireEvent.click(screen.getByRole('button', { name: /^ofertas de hoje/i }));
+    const { unmount } = render(<WhatsAppDrawer source="site_precos" path="/precos" />);
+    fireEvent.click(screen.getByRole('button', { name: /^conversar no whatsapp/i }));
     fireEvent.click(screen.getByRole('link', { name: /chamar no whatsapp/i }));
     expect(window.localStorage.getItem('tenka.wa-drawer.sent')).toBe('1');
     unmount();
 
     window.sessionStorage.clear();
-    render(<WhatsAppDrawer source="site_precos" />);
+    render(<WhatsAppDrawer source="site_precos" path="/precos" />);
     act(() => {
       window.dispatchEvent(new Event('scroll'));
     });

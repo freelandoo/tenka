@@ -12,8 +12,8 @@ import type { SeoRoute } from './routes';
  *    usado como referência de ORGANIZAÇÃO — nenhum texto foi copiado.
  *
  * Duas coisas aqui são específicas da TENKA e nenhum modelo pronto traria:
- *  - o formulário e o briefing não têm backend; os dados saem por WhatsApp ou
- *    e-mail, então quem armazena são Meta e Google, não a TENKA;
+ *  - o formulário e o briefing gravam uma cópia em `site_leads` (POST /leads)
+ *    e seguem por WhatsApp ou e-mail, então Meta e Google também armazenam;
  *  - o painel do cliente é regido pelo contrato, não por esta política.
  */
 
@@ -73,6 +73,11 @@ export const POLICY_SECTIONS: PolicySection[] = [
         term: 'Dados que você fornece',
         detail:
           'Nome, e-mail, empresa e a descrição do projeto que você escreve no formulário de contato ou no briefing. Só os campos que você preenche — nada é obrigatório além do necessário para responder.',
+      },
+      {
+        term: 'Código de origem na mensagem do WhatsApp',
+        detail:
+          'Os botões de WhatsApp do site colocam no fim da mensagem um código curto, como [P00-B], que indica a página em que você clicou e o tipo de acesso (busca, anúncio, rede social). Você vê o código antes de enviar e pode apagá-lo. Se enviar, ele fica ligado à sua conversa, para sabermos quais páginas geram contato.',
       },
       {
         term: 'Dados coletados automaticamente',
@@ -148,12 +153,17 @@ export const POLICY_SECTIONS: PolicySection[] = [
       {
         term: 'Meta (WhatsApp)',
         detail:
-          'O formulário de contato e o briefing deste site não têm servidor próprio: eles montam a mensagem e abrem o WhatsApp ou o seu e-mail para que você mesmo envie. Isso significa que o conteúdo do briefing trafega e fica armazenado na plataforma que você escolher usar, sob os termos dela, e não num banco de dados da Tenka.',
+          'O formulário de contato e o briefing registram uma cópia do que você escreveu no banco de dados da Tenka e abrem o WhatsApp ou o seu e-mail para que você mesmo envie a mensagem. O conteúdo enviado também fica armazenado na plataforma que você escolher usar, sob os termos dela. As conversas que você inicia com a Tenka pelo WhatsApp ficam registradas no nosso painel de atendimento.',
       },
       {
         term: 'Vercel',
         detail:
           'Hospedagem do site. Processa registros técnicos de acesso.',
+      },
+      {
+        term: 'Railway',
+        detail:
+          'Hospedagem do sistema e do banco de dados em que ficam os formulários e o atendimento.',
       },
     ],
   },

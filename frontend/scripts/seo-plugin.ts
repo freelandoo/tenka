@@ -4,6 +4,7 @@ import type { Plugin } from 'vite';
 import { metaTagsFor } from '../src/seo/head';
 import { schemasFor } from '../src/seo/schema';
 import { SERVICE_CONTENT } from '../src/seo/services';
+import { guideFor } from '../src/guides';
 import { POLICY_REVIEWED_AT, POLICY_SECTIONS } from '../src/seo/legal';
 import {
   CONTACT_EMAIL,
@@ -221,6 +222,33 @@ function crawlableBody(route: SeoRoute): string {
         ].join('')
       : '';
 
+  // Guias: o texto inteiro, não só a abertura — é a página que responde à busca.
+  const guide = guideFor(route.path);
+  const guideBody = guide
+    ? [
+        ...guide.blocks.flatMap((block) => [
+          `<h2>${escapeHtml(block.h2)}</h2>`,
+          ...(block.p ?? []).map((p) => `<p>${escapeHtml(p)}</p>`),
+          block.list ? `<ul>${block.list.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '',
+          block.table
+            ? `<table><thead><tr>${block.table.head.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead><tbody>${block.table.rows
+                .map((row) => `<tr>${row.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`)
+                .join('')}</tbody></table>${block.table.note ? `<p>${escapeHtml(block.table.note)}</p>` : ''}`
+            : '',
+        ]),
+        '<h2>Perguntas frequentes</h2>',
+        ...guide.faqs.flatMap((f) => [`<h3>${escapeHtml(f.q)}</h3>`, `<p>${escapeHtml(f.a)}</p>`]),
+        `<p><a href="${escapeAttr(guide.links.product.to)}">${escapeHtml(guide.links.product.label)}</a></p>`,
+      ].join('')
+    : '';
+
+  // Links de contexto da página de serviço: sem eles o HTML só traz o menu.
+  const related = content
+    ? `<ul>${content.related
+        .map((link) => `<li><a href="${escapeAttr(link.to)}">${escapeHtml(link.label)}</a></li>`)
+        .join('')}</ul>`
+    : '';
+
   const regulation = content?.regulation
     ? [
         `<h2>O que a ${escapeHtml(content.regulation.code)} exige</h2>`,
@@ -250,9 +278,11 @@ function crawlableBody(route: SeoRoute): string {
     `<p>${escapeHtml(route.intro)}</p>`,
     items,
     body,
+    guideBody,
     policy,
     regulation,
     faq,
+    related,
     `<nav aria-label="Páginas da TENKA"><ul>${nav}</ul></nav>`,
     '<noscript><p>Este site usa JavaScript para as experiências interativas. ' +
       `Fale com a TENKA em <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> ` +

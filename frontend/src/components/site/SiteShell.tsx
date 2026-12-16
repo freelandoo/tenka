@@ -94,7 +94,7 @@ export default function SiteShell({
               </p>
               <h1
                 id="page-title"
-                className="mt-4 font-display uppercase leading-[0.9]"
+                className="mt-4 font-display uppercase leading-[1.08]"
                 style={{ fontSize: 'clamp(32px, 4.6vw, 62px)', letterSpacing: '-0.03em' }}
               >
                 {route.h1}
@@ -119,7 +119,7 @@ export default function SiteShell({
               TENKA GROUP
             </p>
             <h1
-              className="mt-4 max-w-4xl font-display uppercase leading-[0.9]"
+              className="mt-4 max-w-4xl font-display uppercase leading-[1.08]"
               style={{ fontSize: 'clamp(34px, 6vw, 68px)', letterSpacing: '-0.03em' }}
             >
               {route.h1}

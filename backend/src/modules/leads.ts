@@ -20,7 +20,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { getPool } from '../db/pool';
-import { staffOnly } from '../auth/middleware';
+import { adminOnly } from '../auth/middleware';
+import { MEMBER_KEY_SQL, TEAM_KEYS_SQL } from '../whatsapp/memberKey';
 import { sendDbError } from './dbError';
 
 const createSchema = z.object({
@@ -38,6 +39,26 @@ const createSchema = z.object({
   /** Honeypot. Preenchido = robô. */
   website: z.string().max(200).optional(),
 });
+
+const STATUSES = ['novo', 'contatado', 'qualificado', 'proposta', 'venda', 'perdido', 'descartado'] as const;
+
+const updateSchema = z.object({
+  status: z.enum(STATUSES),
+  valueCents: z.number().int().min(0).max(100_000_000_00).nullable().optional(),
+  lossReason: z.string().trim().max(300).optional(),
+});
+
+/**
+ * Pessoas que nos escreveram primeiro nos últimos 30 dias e não trouxeram
+ * código do site. É "origem não identificada" — nunca contada como orgânica.
+ */
+const UNIDENTIFIED_SQL = `select count(*)::int as total from public.wa_conversations c
+  where not c.is_group and c.first_inbound_at >= now() - interval '30 days'
+    and not exists (select 1 from public.site_leads l where l.conversation_id = c.id)
+    and not exists (select 1 from public.wa_messages m
+      where m.conversation_id = c.id and m.direction = 'out' and m.sent_at < c.first_inbound_at)
+    and not exists (select 1 from (${TEAM_KEYS_SQL}) team
+      where team.member_key = ${MEMBER_KEY_SQL('c.phone')})`;
 
 const WINDOW_MS = 10 * 60_000;
 const MAX_PER_WINDOW = 5;
@@ -113,18 +134,40 @@ export async function leadRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  /** Leitura para o painel. Sem UI ainda — mas sem isto o dado é cego. */
-  app.get('/leads', staffOnly, async (req, reply) => {
-    const { status } = req.query as { status?: string };
+  /** Contatos do site no painel. Só admin: traz telefone de conversa, como a aba Atendimento. */
+  app.get('/leads', adminOnly, async (_req, reply) => {
     try {
+      const [leads, unidentified] = await Promise.all([
+        getPool().query(
+          `select l.*, coalesce(c.phone, '') as phone
+             from public.site_leads l
+             left join public.wa_conversations c on c.id = l.conversation_id
+            order by l.created_at desc
+            limit 200`),
+        getPool().query<{ total: number }>(UNIDENTIFIED_SQL),
+      ]);
+      return reply.send({ leads: leads.rows, unidentified: unidentified.rows[0]!.total });
+    } catch (err) {
+      return sendDbError(err, reply);
+    }
+  });
+
+  app.patch('/leads/:id', adminOnly, async (req, reply) => {
+    const id = z.string().uuid().safeParse((req.params as { id: string }).id);
+    const parsed = updateSchema.safeParse(req.body);
+    if (!id.success || !parsed.success) return reply.code(400).send({ error: 'dados-invalidos' });
+    const { status, valueCents, lossReason } = parsed.data;
+    try {
+      // Valor só existe em venda e motivo só em perda: mudar de etapa limpa o que não vale mais.
       const { rows } = await getPool().query(
-        `select * from public.site_leads
-          where ($1::text is null or status = $1)
-          order by created_at desc
-          limit 200`,
-        [status ?? null],
-      );
-      return reply.send({ leads: rows });
+        `update public.site_leads
+            set status = $2,
+                value_cents = case when $2 = 'venda' then coalesce($3::bigint, value_cents) end,
+                loss_reason = case when $2 = 'perdido' then coalesce($4::text, loss_reason) else '' end
+          where id = $1 returning id`,
+        [id.data, status, valueCents ?? null, lossReason ?? null]);
+      if (!rows[0]) return reply.code(404).send({ error: 'lead-nao-encontrado' });
+      return reply.send({ ok: true });
     } catch (err) {
       return sendDbError(err, reply);
     }

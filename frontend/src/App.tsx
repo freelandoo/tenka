@@ -28,7 +28,7 @@ function SiteWhatsApp() {
   const { pathname } = useLocation();
   if (!shouldTrack(pathname)) return null;
   const page = pathname.split('/')[1] || 'home';
-  return <WhatsAppDrawer source={`site_${page}`} />;
+  return <WhatsAppDrawer source={`site_${page}`} path={pathname} />;
 }
 
 // The Games experience bundles Three.js/GSAP/Lenis — lazy-loaded so the rest
@@ -137,6 +137,7 @@ export default function App() {
             redirect do Vercel. */}
         <Route path="/multimidia" element={<Navigate to="/studios" replace />} />
         <Route path="/desenvolvimento" element={<Navigate to="/tech" replace />} />
+        <Route path="/tech/sites/quanto-custa" element={<Navigate to="/guias/sites/quanto-custa-um-site" replace />} />
         <Route
           path="/studios"
           element={
