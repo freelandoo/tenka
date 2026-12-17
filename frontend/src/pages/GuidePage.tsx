@@ -104,6 +104,18 @@ export default function GuidePage() {
         </div>
       </ShellSection>
 
+      {guide.sources && (
+        <ShellSection title="Fontes oficiais" accent={accent}>
+          <ul className="flex flex-col gap-3">
+            {guide.sources.map((s) => (
+              <li key={s.href}>
+                <a href={s.href} target="_blank" rel="noopener noreferrer" className={linkClass}>{s.label}</a>
+              </li>
+            ))}
+          </ul>
+        </ShellSection>
+      )}
+
       <ShellSection title="Próximo passo" accent={accent}>
         <Link
           to={guide.links.product.to}
@@ -129,6 +141,11 @@ export default function GuidePage() {
               {guide.links.making.label}
             </Link>
           </li>
+          {guide.related?.map((l) => (
+            <li key={l.to}>
+              <Link to={l.to} className={linkClass}>{l.label}</Link>
+            </li>
+          ))}
           {pillar && (
             <li>
               <Link to={pillar.path} className={linkClass}>
@@ -151,19 +168,19 @@ function GuideTable({ table, label }: { table: NonNullable<GuideBlock['table']>;
   return (
     <>
       <div className="mt-5 max-w-3xl overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
-        <table className="w-full min-w-[520px] border-collapse text-left text-[14px] leading-[1.6]">
+        <table className="w-full border-collapse text-left text-[13px] leading-[1.55] sm:min-w-[520px] sm:text-[14px] sm:leading-[1.6]">
           <thead>
             <tr>
               {table.head.map((cell) => (
-                <th key={cell} scope="col" className="border-b border-white/25 py-3 pr-5 font-semibold text-white">{cell}</th>
+                <th key={cell} scope="col" className="border-b border-white/25 py-3 pr-3 sm:pr-5 font-semibold text-white">{cell}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {table.rows.map(([first, ...rest]) => (
               <tr key={first} className="border-b border-white/10 align-top">
-                <th scope="row" className="py-3 pr-5 font-semibold text-white/85">{first}</th>
-                {rest.map((cell) => <td key={cell} className="py-3 pr-5 text-white/70">{cell}</td>)}
+                <th scope="row" className="py-3 pr-3 sm:pr-5 font-semibold text-white/85">{first}</th>
+                {rest.map((cell) => <td key={cell} className="py-3 pr-3 sm:pr-5 text-white/70">{cell.replace(/R\$ /g, 'R$\u00a0')}</td>)}
               </tr>
             ))}
           </tbody>

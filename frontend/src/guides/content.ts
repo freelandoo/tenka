@@ -16,6 +16,7 @@ const STUDIOS = '#D9232E';
 const GAMES = '#FF6A0A';
 
 const SITE_PRODUCT = { to: '/precos', label: 'Ver os planos de site' };
+const SITE_SERVICE = { to: '/tech/sites', label: 'Ver como criamos sites' };
 const STORE = { to: '/loja', label: 'Ver na loja da TENKA' };
 
 export const GUIDES: Guide[] = [
@@ -30,7 +31,7 @@ export const GUIDES: Guide[] = [
     blocks: [
       { h2: 'O mínimo que não pode faltar', list: ['Abrir rápido numa conexão 4G comum', 'Título e descrição de cada página escritos para busca', 'Um caminho óbvio até o WhatsApp ou o formulário', 'Endereço, área atendida e serviços claros'] },
       { h2: 'Onde o investimento muda', p: ['Uma landing page resolve quem vende um serviço principal. Várias páginas de serviço ajudam quem quer aparecer em buscas diferentes. Um elemento 3D entra quando o objetivo é ser lembrado — como o ar-condicionado que se monta na rolagem do site da GS Refrigeração.'] },
-      { h2: 'Perguntas deste guia', p: ['Quanto custa um site, se é melhor landing page ou site institucional, e se o 3D vale a pena — cada uma tem a sua página logo abaixo.'] },
+      { h2: 'Perguntas deste guia', p: ['Quanto custa um site, se é melhor landing page ou site institucional, como passar credibilidade e se o 3D vale a pena: cada uma tem a sua página logo abaixo.'] },
     ],
     faqs: [
       { q: 'Preciso de site se já tenho Instagram?', a: 'O Instagram mostra o seu trabalho para quem já te segue; o site é o que aparece para quem ainda não te conhece e está procurando no Google.' },
@@ -149,6 +150,68 @@ export const GUIDES: Guide[] = [
     works: ['excelencia', 'gs', 'hidrovap'],
     accent: TECH,
   },
+  {
+    path: '/guias/sites/como-passar-credibilidade-na-internet',
+    keyword: 'como passar credibilidade online',
+    title: 'Como passar credibilidade para sua empresa na internet | TENKA',
+    description: 'O que faz alguém confiar em uma empresa que achou na internet: provas, dados claros, avaliações e um site em ordem. Veja a lista para conferir a sua presença.',
+    h1: 'Como passar credibilidade para a sua empresa na internet',
+    lead: 'Credibilidade na internet vem do que a pessoa consegue conferir: quem é a empresa, onde atende, trabalhos reais, avaliações e o que acontece depois do contato. Um visual bonito ajuda a ficar na página, mas não substitui essas provas.',
+    blocks: [
+      {
+        h2: 'O que o cliente tenta descobrir antes de chamar',
+        table: {
+          head: ['A dúvida dele', 'O que responde', 'Onde mostrar'],
+          rows: [
+            ['Essa empresa existe mesmo?', 'Nome, CNPJ, telefone e cidade iguais em todo lugar', 'Rodapé do site, perfil do Google e redes'],
+            ['Já fizeram um serviço como o meu?', 'Fotos próprias, com o tipo de serviço e a cidade', 'Página do serviço'],
+            ['Os outros clientes gostaram?', 'Avaliações reais e as suas respostas', 'Perfil do Google, com link no site'],
+            ['Vou ser enrolado no preço?', 'Como o orçamento é feito e o que está incluído', 'Página do serviço e primeira mensagem'],
+            ['Quem vai me atender?', 'Nome e foto da equipe ou do dono', 'Página sobre a empresa'],
+          ],
+        },
+      },
+      {
+        h2: 'O que tira a confiança',
+        list: [
+          'Telefone ou horário diferente no site, no perfil e no Instagram',
+          'Foto de banco de imagem no lugar do trabalho da empresa',
+          'Depoimento sem nome, ou bom demais para ser verdade',
+          'Página que abre torta no celular ou botão que não funciona',
+          'Selo, prêmio ou número que você não consegue provar',
+        ],
+      },
+      {
+        h2: 'Arrume primeiro o que é de graça',
+        p: ['Pesquise o nome da sua empresa como um cliente faria. Corrija telefone, endereço e horário, troque as fotos antigas, responda às avaliações e peça uma opinião honesta a quem você atendeu há pouco. Isso não depende de site novo.'],
+      },
+      {
+        h2: 'O que o site acrescenta',
+        p: [
+          'Na rede social, a prova se perde entre as publicações. No site, ela fica no lugar em que a dúvida aparece: a foto do serviço ao lado da explicação, a avaliação perto do botão de contato.',
+          'Com páginas organizadas para a busca, o site também pode ser encontrado por quem ainda não conhece você. E essa pessoa, que chegou sem indicação, é quem mais precisa de motivos para confiar.',
+        ],
+      },
+      {
+        h2: 'Se a empresa é nova',
+        p: ['Não finja tamanho. Diga quem atende, mostre os primeiros trabalhos com autorização do cliente e explique passo a passo como o serviço acontece. Clareza convence mais do que "anos de experiência" que ninguém consegue conferir.'],
+      },
+    ],
+    faqs: [
+      { q: 'Só o Instagram passa credibilidade?', a: 'Pode bastar para quem já chega por indicação. Para quem compara empresas que não conhece, ajuda ter um lugar único com serviços, região, trabalhos e contato.' },
+      { q: 'E-mail com o nome da empresa faz diferença?', a: 'Ajuda em orçamento para empresa e condomínio, porque o endereço combina com o site. Não resolve se os outros dados estiverem desencontrados.' },
+      { q: 'Posso publicar a conversa de um cliente como depoimento?', a: 'Só com autorização, e escondendo telefone, endereço e outros dados pessoais. Uma avaliação feita pelo próprio cliente no Google costuma ser mais fácil de conferir.' },
+      { q: 'Site feito por inteligência artificial passa má impressão?', a: 'O problema é o texto genérico, que serve para qualquer empresa. Com informação, fotos e revisão suas, a ferramenta usada importa menos.' },
+    ],
+    links: { product: SITE_SERVICE, making: { to: '/projetos/excelencia-refrigeracao', label: 'Bastidores do site da Excelência' } },
+    related: [
+      { to: '/precos', label: 'Planos e preços' },
+      { to: '/guias/google/google-meu-negocio-como-funciona', label: 'Como cuidar do perfil no Google' },
+      { to: '/guias/sites/quanto-custa-um-site', label: 'Quanto custa um site' },
+    ],
+    works: ['excelencia', 'rh', 'hidrovap'],
+    accent: TECH,
+  },
 
   // ───────────────────────────── GOOGLE ─────────────────────────────
   {
@@ -173,21 +236,139 @@ export const GUIDES: Guide[] = [
   {
     path: '/guias/google/como-aparecer-no-google',
     keyword: 'como aparecer no google',
-    title: 'Como fazer minha empresa aparecer no Google | TENKA',
-    description: 'Passo a passo honesto para aparecer no Google: perfil completo, avaliações respondidas, site com página por serviço e os números acompanhados todo mês.',
-    h1: 'Como fazer minha empresa aparecer no Google',
-    lead: 'Comece pelo Perfil da Empresa completo, com categoria certa, fotos reais e avaliações respondidas. Depois, um site com uma página por serviço. Por fim, acompanhe no Search Console quais buscas trazem gente — e escreva para elas.',
+    title: 'Minha empresa não aparece no Google: o que fazer | TENKA',
+    description: 'Sua empresa não aparece no Google? Descubra se o problema está no perfil, na distância ou no site, veja o que fazer em cada caso e o que pode resolver sozinho.',
+    h1: 'Minha empresa não aparece no Google: o que fazer',
+    lead: 'Primeiro descubra onde ela não aparece. No mapa, o motivo costuma estar no Perfil da Empresa: falta de verificação, suspensão, categoria errada ou distância de quem procura. Na busca comum, costuma faltar um site com uma página clara para cada serviço.',
     blocks: [
-      { h2: 'Passo 1 — o perfil', list: ['Categoria principal exata do seu serviço', 'Área de atendimento e horário corretos', 'Fotos de trabalhos reais, não de banco de imagem', 'Resposta a toda avaliação, boa ou ruim'] },
-      { h2: 'Passo 2 — o site', p: ['Cada serviço com página própria, título que diz o serviço e a cidade, e o telefone fácil de achar. Página repetida trocando só o nome do bairro é tratada como spam.'] },
-      { h2: 'Passo 3 — medir', p: ['O Search Console mostra as buscas em que o site apareceu e quantas vezes alguém clicou. É esse número que diz qual página escrever em seguida.'] },
+      {
+        h2: 'Teste em três buscas',
+        p: ['Faça as três em uma janela anônima do celular. O resultado muda conforme o lugar em que você está, então peça a alguém de outro bairro para repetir.'],
+        list: [
+          'O nome da empresa e a cidade: mostra se o Google conhece você',
+          'O serviço e a cidade, como "conserto de portão em Santo André": mostra se quem ainda não conhece você consegue achar',
+          'site:suaempresa.com.br: mostra páginas do seu site que o Google já guardou',
+        ],
+      },
+      {
+        h2: 'O que o resultado quer dizer',
+        table: {
+          head: ['O que aconteceu', 'Motivo provável', 'O que fazer'],
+          rows: [
+            ['Nem o nome aparece no mapa', 'Perfil inexistente, sem verificação ou suspenso', 'Entrar na conta do perfil e ler o aviso do Google'],
+            ['O nome aparece, o serviço não', 'Categoria ou serviços incompletos, ou concorrentes mais fortes', 'Corrigir categoria e serviços, pedir avaliações a clientes reais'],
+            ['Aparece perto da empresa e some longe', 'Distância de quem procura', 'Cuidar da área de atendimento e ter páginas de serviço no site'],
+            ['O site não aparece nem com site:', 'Site novo, bloqueado ou fora do índice do Google', 'Conferir no Search Console e pedir a leitura da página'],
+            ['O site aparece só pelo nome', 'Falta uma página que fale do serviço', 'Criar uma página para cada serviço que você quer vender'],
+          ],
+          note: 'São os motivos mais comuns, não um diagnóstico fechado. A mesma empresa pode ter mais de um.',
+        },
+      },
+      {
+        h2: 'Se o problema é o perfil',
+        list: [
+          'Termine a verificação: o Google informa que ela aumenta a chance de aparecer',
+          'Use o nome real da empresa, sem acrescentar serviço, cidade ou telefone',
+          'Escolha a categoria principal mais próxima do que você faz',
+          'Mantenha um perfil só. Perfil repetido atrapalha e vai contra as regras',
+          'Se foi suspenso, corrija o que está fora das regras e conteste pela ferramenta do Google. Não abra outro perfil no lugar',
+        ],
+      },
+      {
+        h2: 'Onde o site e o SEO entram',
+        p: [
+          'O perfil mostra a empresa no mapa. O site responde a buscas que o mapa não explica bem: quanto custa, como funciona, qual serviço serve para o meu caso. SEO é o trabalho de organizar essas páginas para o Google entender e a pessoa confiar.',
+          'Na prática, cada serviço ganha uma página própria, com título que diz o serviço e a cidade, fotos de trabalhos reais e o botão de WhatsApp à vista. Trocar só o nome do bairro em páginas iguais é tratado como spam.',
+        ],
+      },
+      { h2: 'Como saber se melhorou', p: ['O Search Console, gratuito, mostra em quais buscas o site apareceu e quantas pessoas clicaram. O perfil mostra ligações, rotas e visitas. Anote os números de hoje antes de mudar qualquer coisa, para comparar depois.'] },
     ],
     faqs: [
+      { q: 'Quanto tempo demora para aparecer?', a: 'O Google diz que um site novo pode levar algumas semanas só para ser percebido. Subir nas buscas depende da concorrência, do conteúdo e da sua região, e ninguém consegue marcar a data.' },
+      { q: 'Dá para pagar e aparecer melhor no mapa?', a: 'Não na parte gratuita. O Google afirma que não aceita pagamento por posição nos resultados locais. Anúncio é um espaço separado, pago por clique.' },
       { q: 'Posso criar uma página para cada bairro?', a: 'Só se você tiver atendimento e conteúdo de verdade em cada um. Páginas quase iguais por região são consideradas abuso pelo Google.' },
       { q: 'Avaliação ruim atrapalha?', a: 'Atrapalha mais sem resposta. Uma resposta educada e objetiva mostra para quem lê que a empresa resolve.' },
     ],
-    links: { product: STORE, making: { to: '/projetos/gs-refrigeracao', label: 'As 22 páginas de SEO da GS' } },
+    links: { product: SITE_SERVICE, making: { to: '/projetos/gs-refrigeracao', label: 'As 22 páginas de SEO da GS' } },
+    related: [
+      { to: '/guias/google/google-meu-negocio-como-funciona', label: 'Como funciona o Google Meu Negócio' },
+      { to: '/guias/google/quanto-custa-gerenciar-o-google-meu-negocio', label: 'Quanto custa cuidar do perfil' },
+      { to: '/guias/google/anuncio-com-cliques-e-sem-contato', label: 'Pago anúncio e ninguém chama' },
+    ],
+    sources: [
+      { href: 'https://support.google.com/business/answer/7091?hl=pt-BR', label: 'Google: como melhorar a classificação local' },
+      { href: 'https://support.google.com/business/answer/7107242?hl=pt-BR', label: 'Google: verificar a empresa' },
+      { href: 'https://support.google.com/business/answer/4569145?hl=pt-BR', label: 'Google: perfil suspenso ou desativado' },
+      { href: 'https://developers.google.com/search/docs/fundamentals/get-on-google?hl=pt-br', label: 'Google: como colocar o site na busca' },
+    ],
     works: ['gs', 'hidrovap', 'rh'],
+    accent: TECH,
+  },
+  {
+    path: '/guias/google/anuncio-com-cliques-e-sem-contato',
+    keyword: 'google ads muitos cliques e nenhuma venda',
+    title: 'Anúncio com muitos cliques e nenhum contato | TENKA',
+    description: 'Paga anúncio no Google, recebe cliques e ninguém chama? Veja como descobrir se o problema está na busca, na página, no atendimento ou na medição.',
+    h1: 'Pago anúncio, recebo cliques e ninguém chama',
+    lead: 'Se o anúncio recebe cliques e ninguém chama, o problema está em um de quatro lugares: a busca que acionou o anúncio, a página que a pessoa abriu, a resposta no WhatsApp ou a medição. Confira nessa ordem antes de aumentar a verba ou trocar de site.',
+    blocks: [
+      {
+        h2: 'Descubra onde o contato se perde',
+        table: {
+          head: ['Sinal', 'Onde olhar', 'Primeira correção'],
+          rows: [
+            ['As buscas não têm a ver com o seu serviço', 'Termos de pesquisa, no Google Ads', 'Adicionar essas palavras como negativas'],
+            ['Chega gente de fora da sua região', 'Opções de local da campanha', 'Trocar "presença ou interesse" por "presença"'],
+            ['A busca está certa, mas ninguém toca no botão', 'A página do anúncio, aberta no seu celular', 'Falar do serviço anunciado logo no começo'],
+            ['Chamam e somem', 'Tempo e qualidade da primeira resposta', 'Responder rápido, com uma pergunta simples'],
+            ['Você não sabe dizer quantos chamaram', 'Medição do botão de WhatsApp', 'Registrar o toque e perguntar de onde a pessoa veio'],
+          ],
+        },
+      },
+      {
+        h2: 'Um teste de cinco minutos na página',
+        p: ['Abra o seu anúncio no celular, fora do Wi-Fi, e tente responder como se fosse o cliente:'],
+        list: [
+          'A primeira tela fala exatamente do que eu procurei?',
+          'Dá para saber se atendem na minha cidade?',
+          'Existe foto de trabalho real ou avaliação de cliente?',
+          'Entendi como pedir o orçamento e o que acontece depois?',
+          'O botão de WhatsApp está à vista e abre a conversa?',
+        ],
+      },
+      {
+        h2: 'Quando o site é o problema',
+        p: [
+          'É comum o anúncio falar de um serviço e levar para uma página inicial que fala de todos. A pessoa precisa procurar de novo e vai embora. Uma página para aquele serviço, com a mesma promessa do anúncio, resolve essa quebra.',
+          'Trocar o site não conserta busca errada nem mensagem sem resposta. Por isso a página vem depois do primeiro item da tabela, não antes.',
+        ],
+      },
+      {
+        h2: 'Anúncio ou busca orgânica?',
+        p: [
+          'Anúncio traz visita enquanto você paga e serve bem para quem precisa de movimento agora. O trabalho de SEO demora mais e também custa, em texto, página e manutenção, mas a página continua disponível quando a campanha para.',
+          'Os dois podem usar as mesmas páginas de serviço. Melhorar a página ajuda o anúncio de hoje e prepara o site para receber visitas sem pagar por clique. Não desligue uma campanha que traz clientes só porque começou a investir em SEO.',
+        ],
+      },
+    ],
+    faqs: [
+      { q: 'Preciso de site para anunciar no Google?', a: 'Depende do tipo de campanha. Mesmo quando dá para anunciar sem ele, uma página própria ajuda a explicar o serviço e mostrar trabalhos antes da conversa.' },
+      { q: 'Quantos cliques preciso para saber se não funciona?', a: 'Não existe número único. Com poucos cliques, o resultado pode ser acaso. Olhe primeiro se as buscas e as cidades estão certas; isso já se vê com pouca gente.' },
+      { q: 'A culpa é do gestor de anúncios?', a: 'Nem sempre. Peça a lista de buscas que acionaram o anúncio e compare com as conversas que chegaram. Com as duas na mesa, fica mais fácil saber quem precisa corrigir o quê.' },
+      { q: 'O que pedir a quem cuida da campanha?', a: 'Acesso à conta em seu nome, os termos de pesquisa, as cidades atingidas e quantas conversas começaram. Clique sozinho não mostra se entrou cliente.' },
+    ],
+    links: { product: SITE_SERVICE, making: { to: '/projetos/hidrovap', label: 'Como a Hidrovap separa uma página por serviço' } },
+    related: [
+      { to: '/guias/sites/landing-page-ou-site-institucional', label: 'Landing page ou site institucional' },
+      { to: '/guias/sites/quanto-custa-um-site', label: 'Quanto custa um site' },
+      { to: '/guias/google/como-aparecer-no-google', label: 'Minha empresa não aparece no Google' },
+    ],
+    sources: [
+      { href: 'https://support.google.com/google-ads/answer/2472708?hl=pt-BR', label: 'Google Ads: relatório de termos de pesquisa' },
+      { href: 'https://support.google.com/google-ads/answer/1722038?hl=pt-BR', label: 'Google Ads: opções de local' },
+      { href: 'https://support.google.com/google-ads/answer/6167118?hl=pt-BR', label: 'Google Ads: Índice de qualidade e página de destino' },
+    ],
+    works: ['hidrovap', 'excelencia', 'vivaar'],
     accent: TECH,
   },
   {
@@ -200,12 +381,31 @@ export const GUIDES: Guide[] = [
     blocks: [
       { h2: 'O que a ficha mostra', list: ['Telefone, site e botão de rota', 'Horário e área atendida', 'Fotos e publicações', 'Avaliações e as suas respostas'] },
       { h2: 'O trabalho de todo mês', p: ['Publicar fotos novas de trabalhos, responder avaliações, conferir horário e serviços, e olhar o relatório: quantas pessoas viram o perfil, ligaram, pediram rota ou abriram o site.'] },
+      {
+        h2: 'Quem tem Google Meu Negócio precisa de site?',
+        p: [
+          'Não é obrigatório. Se o perfil já traz os pedidos que você consegue atender, cuide bem dele e guarde o dinheiro do site para depois.',
+          'O site passa a fazer diferença em alguns casos:',
+        ],
+        list: [
+          'Você vende serviços diferentes e quer explicar cada um',
+          'O serviço é caro ou demorado, e o cliente pesquisa bastante antes de chamar',
+          'Você quer ser achado também na busca comum, fora do mapa',
+          'Você não quer depender de um canal só: perfil pode ser suspenso, e as regras são do Google',
+        ],
+      },
     ],
     faqs: [
       { q: 'O perfil é pago?', a: 'O perfil é gratuito. O que se paga, quando se terceiriza, é o trabalho de mantê-lo ativo e acompanhar os números.' },
       { q: 'Preciso de endereço físico?', a: 'Não necessariamente: empresa que atende na casa do cliente pode mostrar só a área de atendimento.' },
+      { q: 'Ter um site faz o perfil subir no mapa?', a: 'O Google não promete isso. Ele cita relevância, distância e destaque, e no destaque entram links de outros sites e avaliações. O ganho mais direto do site é aparecer na busca comum e explicar melhor o serviço.' },
     ],
     links: { product: STORE, making: { to: '/projetos/rh-climatizacao', label: 'Bastidores do site da RH Climatização' } },
+    related: [
+      { to: '/tech/sites', label: 'Criação de sites' },
+      { to: '/guias/google/como-aparecer-no-google', label: 'Minha empresa não aparece no Google' },
+    ],
+    sources: [{ href: 'https://support.google.com/business/answer/7091?hl=pt-BR', label: 'Google: o que define a classificação local' }],
     works: ['rh', 'vivaar', 'hidrovap'],
     accent: TECH,
   },

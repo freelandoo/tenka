@@ -52,6 +52,21 @@ const PAGES: Record<string, WaOrigin> = {
     message: 'Olá! Minha empresa não aparece no Google como eu queria. Podem dar uma olhada?',
     title: 'Sua empresa não aparece?', text: 'Mande o nome da empresa e a cidade para darmos uma primeira olhada.',
   },
+  '/guias/google/anuncio-com-cliques-e-sem-contato': {
+    code: 'G03', label: 'Guia: anúncio sem contato',
+    message: 'Olá! Pago anúncio, recebo cliques e quase ninguém chama. Podem olhar a minha página?',
+    title: 'O anúncio traz clique e ninguém chama?', text: 'Mande o link da página e conte qual serviço você anuncia.',
+  },
+  '/guias/sites/como-passar-credibilidade-na-internet': {
+    code: 'G04', label: 'Guia: credibilidade na internet',
+    message: 'Olá! Quero que a minha empresa passe mais confiança na internet.',
+    title: 'Quer passar mais confiança?', text: 'Mande o nome da empresa e conte o que os clientes costumam perguntar.',
+  },
+  '/guias/google/google-meu-negocio-como-funciona': {
+    code: 'G05', label: 'Guia: Google Meu Negócio',
+    message: 'Olá! Tenho Google Meu Negócio e quero saber se um site ajudaria a minha empresa.',
+    title: 'Tem perfil no Google e não sabe se precisa de site?', text: 'Conte como os clientes chegam hoje. Se o perfil bastar, nós dizemos.',
+  },
   '/': { code: 'H00', label: 'Página inicial', message: 'Olá! Vim pelo site da TENKA e quero conversar sobre um projeto.', title: 'Tem um projeto em mente?', text: PROJECT },
   '/contato': { code: 'K00', label: 'Contato', message: 'Olá! Vim pela página de contato da TENKA.', title: 'Prefere falar direto?', text: PROJECT },
   '/loja': { code: 'L00', label: 'Loja', message: 'Olá! Vim pela loja e quero conversar sobre um projeto.', title: 'Não achou o que procura?', text: PROJECT },

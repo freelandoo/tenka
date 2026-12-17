@@ -55,7 +55,7 @@ describe('guias de SEO', () => {
   it('todo guia tem produto, bastidores e (se pergunta) o tema; todo link resolve', () => {
     const known = new Set([...ROUTES.map((r) => r.path), '/loja']);
     for (const g of GUIDES) {
-      for (const to of [g.links.product.to, g.links.making.to]) expect(known.has(to), `${g.path} → ${to}`).toBe(true);
+      for (const to of [g.links.product.to, g.links.making.to, ...(g.related ?? []).map((l) => l.to)]) expect(known.has(to), `${g.path} → ${to}`).toBe(true);
       expect(g.links.making.to.startsWith('/projetos/'), g.path).toBe(true);
       if (g.path.split('/').length === 4) expect(pillarOf(g), g.path).toBeTruthy();
     }

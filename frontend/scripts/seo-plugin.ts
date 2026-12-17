@@ -239,6 +239,8 @@ function crawlableBody(route: SeoRoute): string {
         '<h2>Perguntas frequentes</h2>',
         ...guide.faqs.flatMap((f) => [`<h3>${escapeHtml(f.q)}</h3>`, `<p>${escapeHtml(f.a)}</p>`]),
         `<p><a href="${escapeAttr(guide.links.product.to)}">${escapeHtml(guide.links.product.label)}</a></p>`,
+        ...[...(guide.related ?? []).map((l) => [l.to, l.label]), ...(guide.sources ?? []).map((l) => [l.href, l.label])]
+          .map(([href, label]) => `<p><a href="${escapeAttr(href!)}">${escapeHtml(label!)}</a></p>`),
       ].join('')
     : '';
 

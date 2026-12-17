@@ -263,12 +263,20 @@
       "destination": "/guias/sites/site-com-3d-vale-a-pena/index.html"
     },
     {
+      "source": "/guias/sites/como-passar-credibilidade-na-internet",
+      "destination": "/guias/sites/como-passar-credibilidade-na-internet/index.html"
+    },
+    {
       "source": "/guias/google",
       "destination": "/guias/google/index.html"
     },
     {
       "source": "/guias/google/como-aparecer-no-google",
       "destination": "/guias/google/como-aparecer-no-google/index.html"
+    },
+    {
+      "source": "/guias/google/anuncio-com-cliques-e-sem-contato",
+      "destination": "/guias/google/anuncio-com-cliques-e-sem-contato/index.html"
     },
     {
       "source": "/guias/google/google-meu-negocio-como-funciona",

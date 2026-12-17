@@ -28,6 +28,10 @@ export interface Guide {
   faqs: { q: string; a: string }[];
   /** Links internos obrigatórios. */
   links: { product: { to: string; label: string }; making: { to: string; label: string } };
+  /** Outras páginas que continuam o assunto. */
+  related?: { to: string; label: string }[];
+  /** Páginas oficiais que sustentam o que o guia afirma. */
+  sources?: { href: string; label: string }[];
   /** Trabalhos da vitrine (ids de src/works). */
   works: string[];
   accent: string;
