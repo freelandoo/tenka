@@ -112,8 +112,8 @@ export default function PrecosPage() {
             <span className="tf-grunge">do seu negócio.</span>
           </h1>
           <p className="pc-hero__lead" data-hero-in>
-            Site de uma página com preço fechado e hospedagem mensal. Logo abaixo, projetos no ar
-            para você abrir antes de pedir.
+            Três planos com preço fechado e hospedagem mensal. Logo abaixo, projetos no ar para você
+            abrir antes de pedir.
           </p>
           <div className="pc-hero__actions" data-hero-in>
             <a className="tf-btn" href="#planos">
@@ -218,10 +218,10 @@ export default function PrecosPage() {
 
         <div className="pc-multi" data-tf-in>
           <div>
-            <h3 className="pc-multi__title">Precisa de uma página para cada serviço?</h3>
+            <h3 className="pc-multi__title">Seu projeto é maior?</h3>
             <p>
-              Os planos acima são de página única. Sites maiores, como os que fizemos para empresas
-              de climatização e para uma desentupidora, são orçados pela quantidade de serviços.
+              Site com uma página para cada serviço, como os que fizemos para empresas de
+              climatização e para uma desentupidora, é feito sob orçamento. Conte o que você precisa.
             </p>
             <p className="pc-multi__links">
               <Link to="/tech/sites/climatizacao">Sites para climatização</Link>

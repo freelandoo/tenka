@@ -671,8 +671,8 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
     intro:
       'Seu cliente procura o serviço no Google, compara algumas empresas e chama uma. Fazemos o site que explica o que você faz, mostra seus trabalhos e leva essa pessoa até o seu WhatsApp.',
     highlights: [
-      'Site de uma página — três planos de preço fechado, de R$ 300 a R$ 1.000',
-      'Site com várias páginas — uma para cada serviço que o seu cliente procura, sob orçamento',
+      'Três planos de preço fechado — de R$ 300 a R$ 1.000',
+      'Projeto sob orçamento — com uma página para cada serviço que o seu cliente procura',
       'Contato por WhatsApp — a conversa já chega dizendo qual serviço interessou',
       'Base para o Google — título, descrição, mapa do site e dados da empresa',
       'Celular primeiro — texto, botão e imagem conferidos na tela pequena',
@@ -682,7 +682,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa criar um site para a minha empresa?',
         answer:
-          'O site de uma página custa R$ 300, R$ 650 ou R$ 1.000, conforme o nível de animação e 3D, mais R$ 60 por mês de hospedagem. O domínio é à parte. Site com várias páginas, loja ou integração é orçado depois de uma conversa.',
+          'Os planos de preço fechado custam R$ 300, R$ 650 ou R$ 1.000, conforme o nível de animação e 3D, mais R$ 60 por mês de hospedagem. O domínio é à parte. Projeto maior, loja ou integração é orçado depois de uma conversa.',
       },
       {
         question: 'Já tenho Google Meu Negócio. Preciso de site?',
@@ -702,7 +702,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Consigo editar o site depois?',
         answer:
-          'Avise no começo se a sua equipe quer mexer nos textos e nas fotos. Um painel de edição não faz parte dos planos de página única e entra no orçamento quando o projeto pede.',
+          'Avise no começo se a sua equipe quer mexer nos textos e nas fotos. Um painel de edição não faz parte dos planos de preço fechado e entra no orçamento quando o projeto pede.',
       },
       {
         question: 'Vocês atendem fora de São Paulo?',
@@ -733,7 +733,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa um site para empresa de ar-condicionado?',
         answer:
-          'Uma página única, com seus serviços e o botão de WhatsApp, custa de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem. Um site com página própria para instalação, limpeza, manutenção e contratos é orçado pelo número de páginas e pelo material que você já tem.',
+          'Os planos de preço fechado vão de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem. Um site com página própria para instalação, limpeza, manutenção e contratos é feito sob orçamento, conforme os serviços e o material que você já tem.',
       },
       {
         question: 'Vocês já atendem outras empresas do ramo. O site vai ficar igual?',
@@ -774,7 +774,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa um site para desentupidora?',
         answer:
-          'A página única custa de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem, com domínio à parte. Um site com uma página por serviço e por dúvida, como o da Hidrovap, é orçado depois de listar os serviços que você quer vender.',
+          'Há planos de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem, com domínio à parte. Um site com uma página por serviço e por dúvida, como o da Hidrovap, é orçado depois de listar os serviços que você quer vender.',
       },
       {
         question: 'O site funciona junto com anúncio no Google?',
@@ -790,6 +790,41 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
         question: 'Vocês criam uma página para cada bairro?',
         answer:
           'Não em série. Páginas iguais com o nome do bairro trocado podem ser consideradas spam pelo Google. No site da Hidrovap, página de cidade só entra depois de o dono confirmar a cobertura.',
+      },
+    ],
+    priority: 0.8,
+    changefreq: 'monthly',
+  },
+  {
+    path: '/tech/sites/abc',
+    title: 'Criação de sites no ABC Paulista para empresas | TENKA Tech',
+    description:
+      'Criação de sites no ABC Paulista para pequenas empresas e prestadores de serviço, com conversa online ou na sua empresa. Planos a partir de R$ 300.',
+    h1: 'Criação de sites no ABC Paulista',
+    intro:
+      'Atendemos empresas de Santo André, São Bernardo, São Caetano e das outras cidades do ABC. A conversa pode ser por WhatsApp, por vídeo ou na sua empresa, e o site é feito para quem procura o seu serviço na região.',
+    highlights: [
+      'Atendimento no ABC — conversa online ou presencial, na sua empresa',
+      'Planos de preço fechado — de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem',
+      'Projeto sob orçamento — para quem precisa de uma página por serviço',
+      'Área atendida bem explicada — em quais cidades você vai e em quais não vai',
+    ],
+    ogImage: '/images/og/tenka-tech.jpg',
+    faq: [
+      {
+        question: 'Vocês atendem presencialmente no ABC?',
+        answer:
+          'Sim, com visita combinada, na sua empresa. Se for mais prático para você, o projeto inteiro também pode ser feito por WhatsApp e vídeo.',
+      },
+      {
+        question: 'Quero atender o ABC inteiro. Preciso de uma página para cada cidade?',
+        answer:
+          'Quase nunca. Uma página que explica bem a área atendida costuma bastar. Cidade só ganha página própria quando há algo de verdade para contar sobre ela, como trabalhos feitos, equipe ou condições diferentes.',
+      },
+      {
+        question: 'Um site me faz aparecer no mapa do Google?',
+        answer:
+          'Quem aparece no mapa é o Perfil da Empresa, que é gratuito e separado do site. Os dois se completam: o perfil mostra onde você está e as avaliações, e o site explica cada serviço.',
       },
     ],
     priority: 0.8,
@@ -1922,9 +1957,9 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
     },
     includes: [
       {
-        title: 'Espaço próprio para cada serviço',
+        title: 'Página própria para cada serviço, sob orçamento',
         description:
-          'Quem procura "limpeza de ar-condicionado" não quer ler sobre tudo o que você faz. No site com várias páginas, cada serviço tem a sua e pode aparecer na busca dele. Nos planos de página única, os serviços ficam em seções.',
+          'Quem procura "limpeza de ar-condicionado" não quer ler sobre tudo o que você faz. Com uma página própria, cada serviço pode aparecer na busca dele.',
       },
       {
         title: 'Caminho curto até o WhatsApp',
@@ -1944,8 +1979,8 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
     process: SITE_PROCESS,
     sections: [
       {
-        title: 'Uma página ou várias?',
-        body: 'Se você vende um serviço principal e recebe gente por indicação ou anúncio, uma página bem feita resolve, com preço fechado de R$ 300, R$ 650 ou R$ 1.000. Se as pessoas procuram você por serviços diferentes, vale ter uma página para cada um: esse projeto é orçado conforme a quantidade de serviços e o material que você já tem.',
+        title: 'Plano pronto ou projeto sob orçamento?',
+        body: 'Se você vende um serviço principal e recebe gente por indicação ou anúncio, um dos planos de preço fechado resolve: R$ 300, R$ 650 ou R$ 1.000. Se as pessoas procuram você por serviços diferentes, vale ter uma página para cada um: esse projeto é orçado conforme a quantidade de serviços e o material que você já tem.',
       },
       {
         title: 'O que combinar antes de fechar',
@@ -1964,7 +1999,9 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
       { to: '/guias/sites/landing-page-ou-site-institucional', label: 'Landing page ou site institucional' },
       { to: '/guias/google/como-aparecer-no-google', label: 'Minha empresa não aparece no Google' },
       { to: '/guias/google/anuncio-com-cliques-e-sem-contato', label: 'Pago anúncio e ninguém chama' },
+      { to: '/guias/google/meu-site-nao-aparece-no-google', label: 'Meu site não aparece no Google' },
       { to: '/guias/sites/como-passar-credibilidade-na-internet', label: 'Como passar credibilidade na internet' },
+      { to: '/tech/sites/abc', label: 'Criação de sites no ABC' },
     ],
     ctaLabel: 'Contar o que minha empresa faz',
   },
@@ -2083,6 +2120,52 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
       { to: '/guias/google/como-aparecer-no-google', label: 'Como aparecer no Google' },
     ],
     ctaLabel: 'Quero um site para desentupidora',
+  },
+  {
+    path: '/tech/sites/abc',
+    parent: '/tech/sites',
+    parentLabel: 'Criação de sites',
+    accent: TECH_ACCENT,
+    problem: {
+      title: 'Na região, o cliente compara empresas parecidas',
+      body: 'Quem mora em Santo André aceita chamar alguém de São Bernardo, desde que saiba que a empresa vai até lá. Quando o site não diz as cidades, não mostra trabalhos e não explica o serviço, a pessoa escolhe pelo preço ou volta para a lista do Google.',
+    },
+    includes: [
+      {
+        title: 'Região clara logo no começo',
+        description: 'As cidades em que você atende de verdade, e o que muda em cada uma, se algo mudar: prazo, taxa de visita ou dia de atendimento.',
+      },
+      {
+        title: 'Serviço com as palavras do cliente',
+        description: 'O título diz o que você faz do jeito que a pessoa digita, e não com o nome interno do serviço.',
+      },
+      {
+        title: 'Trabalhos feitos por perto',
+        description: 'Fotos suas com o tipo de serviço e a cidade. Para quem compara empresas da região, isso vale mais do que frase pronta.',
+      },
+      {
+        title: 'Contato que já chega explicado',
+        description: 'O botão abre o WhatsApp com o serviço escrito, e você responde sabendo do que se trata.',
+      },
+    ],
+    process: SITE_PROCESS,
+    sections: [
+      {
+        title: 'Como funciona a conversa no ABC',
+        body: 'Você conta o que faz, quais cidades quer atender e quais serviços dão mais resultado. Se ajudar, marcamos uma visita para ver a empresa e reunir fotos e dúvidas de clientes. Depois disso, indicamos um plano ou mandamos o orçamento.',
+      },
+      {
+        title: 'Os exemplos desta página',
+        body: 'Os sites mostrados aqui são de prestadores de serviço de outras cidades. Estão no ar e você pode abrir agora para avaliar o padrão do trabalho, no celular, como o seu cliente faria.',
+      },
+    ],
+    related: [
+      { to: '/precos', label: 'Planos e preços' },
+      { to: '/guias/google/como-aparecer-no-google', label: 'Minha empresa não aparece no Google' },
+      { to: '/guias/google/google-meu-negocio-como-funciona', label: 'Como funciona o Google Meu Negócio' },
+      { to: '/contato', label: 'Falar com a TENKA' },
+    ],
+    ctaLabel: 'Quero um site para minha empresa no ABC',
   },
 ];
 

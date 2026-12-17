@@ -187,6 +187,10 @@
       "destination": "/tech/sites/desentupidora/index.html"
     },
     {
+      "source": "/tech/sites/abc",
+      "destination": "/tech/sites/abc/index.html"
+    },
+    {
       "source": "/tech/sistemas-sob-medida/quanto-custa",
       "destination": "/tech/sistemas-sob-medida/quanto-custa/index.html"
     },
@@ -277,6 +281,10 @@
     {
       "source": "/guias/google/anuncio-com-cliques-e-sem-contato",
       "destination": "/guias/google/anuncio-com-cliques-e-sem-contato/index.html"
+    },
+    {
+      "source": "/guias/google/meu-site-nao-aparece-no-google",
+      "destination": "/guias/google/meu-site-nao-aparece-no-google/index.html"
     },
     {
       "source": "/guias/google/google-meu-negocio-como-funciona",

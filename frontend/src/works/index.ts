@@ -80,6 +80,7 @@ const SERVICE_WORKS: Record<string, string[]> = {
   '/tech/sites': ['gs', 'hidrovap', 'excelencia', 'rh', 'vivaar'],
   '/tech/sites/climatizacao': ['gs', 'rh', 'excelencia', 'vivaar'],
   '/tech/sites/desentupidora': ['hidrovap'],
+  '/tech/sites/abc': ['rh', 'hidrovap', 'gs'],
   '/tech/sistemas-sob-medida': ['coliseu', 'freelandoo', 'mm-dominios'],
   '/tech/automacoes-e-agentes-de-ia': ['freelandoo', 'coliseu'],
   '/tech/aplicativos': ['coliseu', 'freelandoo', 'mm-jetpack'],

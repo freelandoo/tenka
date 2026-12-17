@@ -37,6 +37,11 @@ const PAGES: Record<string, WaOrigin> = {
     message: 'Olá! Tenho uma desentupidora e quero um site para receber chamados.',
     title: 'Tem uma desentupidora?', text: 'Conte quais serviços você faz e onde atende.',
   },
+  '/tech/sites/abc': {
+    code: 'N03', label: 'Sites no ABC',
+    message: 'Olá! Tenho uma empresa no ABC e quero um site.',
+    title: 'Sua empresa fica no ABC?', text: 'Conte o que você faz e em quais cidades atende.',
+  },
   '/precos': {
     code: 'P00', label: 'Preços',
     message: 'Olá! Vi os preços de site e quero saber qual plano serve para a minha empresa.',
@@ -61,6 +66,11 @@ const PAGES: Record<string, WaOrigin> = {
     code: 'G04', label: 'Guia: credibilidade na internet',
     message: 'Olá! Quero que a minha empresa passe mais confiança na internet.',
     title: 'Quer passar mais confiança?', text: 'Mande o nome da empresa e conte o que os clientes costumam perguntar.',
+  },
+  '/guias/google/meu-site-nao-aparece-no-google': {
+    code: 'G06', label: 'Guia: meu site não aparece',
+    message: 'Olá! Já tenho um site, mas ele não aparece no Google. Podem dar uma olhada?',
+    title: 'Seu site não aparece?', text: 'Mande o endereço do site e diga qual serviço você quer vender.',
   },
   '/guias/google/google-meu-negocio-como-funciona': {
     code: 'G05', label: 'Guia: Google Meu Negócio',

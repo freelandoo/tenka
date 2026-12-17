@@ -228,10 +228,10 @@ const CORE_ROUTES: SeoRoute[] = [
     path: '/precos',
     title: 'Criação de sites profissionais: planos e preços | TENKA',
     description:
-      'Site de uma página por R$ 300, R$ 650 ou R$ 1.000, com hospedagem de R$ 60 por mês. Veja o que entra em cada plano, o total do primeiro ano e os sites no ar.',
+      'Planos de site por R$ 300, R$ 650 ou R$ 1.000, com hospedagem de R$ 60 por mês. Projeto maior é orçado. Veja o que entra em cada plano e os sites no ar.',
     h1: 'Um site à altura do seu negócio',
     intro:
-      'Sites de uma página com três planos de preço fechado e hospedagem mensal. Precisa de uma página para cada serviço? Esse projeto é orçado depois de uma conversa.',
+      'Três planos de preço fechado e hospedagem mensal. Seu projeto é maior? Conte o que você precisa e montamos o orçamento.',
     highlights: [
       'Essencial — R$ 300: site de uma página, design personalizado e contato por WhatsApp',
       'Premium — R$ 650: tudo do Essencial, com animações suaves, interações na página e experiência personalizada',
@@ -253,7 +253,7 @@ const CORE_ROUTES: SeoRoute[] = [
       {
         question: 'E se eu precisar de uma página para cada serviço?',
         answer:
-          'Os três planos são de página única. Um site com várias páginas é orçado conforme a quantidade de serviços, os textos e as fotos que você já tem.',
+          'Fazemos sob orçamento. O valor depende da quantidade de serviços, dos textos e das fotos que você já tem.',
       },
       {
         question: 'E se eu precisar de loja, sistema ou integração?',

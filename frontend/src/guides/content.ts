@@ -31,6 +31,16 @@ export const GUIDES: Guide[] = [
     blocks: [
       { h2: 'O mínimo que não pode faltar', list: ['Abrir rápido numa conexão 4G comum', 'Título e descrição de cada página escritos para busca', 'Um caminho óbvio até o WhatsApp ou o formulário', 'Endereço, área atendida e serviços claros'] },
       { h2: 'Onde o investimento muda', p: ['Uma landing page resolve quem vende um serviço principal. Várias páginas de serviço ajudam quem quer aparecer em buscas diferentes. Um elemento 3D entra quando o objetivo é ser lembrado — como o ar-condicionado que se monta na rolagem do site da GS Refrigeração.'] },
+      {
+        h2: 'Vantagens de ter um site, e quando ele pode esperar',
+        list: [
+          'Aparece para quem busca o serviço e ainda não conhece a sua empresa',
+          'Explica cada serviço uma vez, e você para de repetir tudo no WhatsApp',
+          'Reúne fotos, área atendida e avaliações em um endereço que é seu',
+          'Serve de destino para anúncio, cartão, perfil do Google e Instagram',
+          'Pode esperar se a agenda já está cheia só com indicação ou se o serviço ainda vai mudar',
+        ],
+      },
       { h2: 'Perguntas deste guia', p: ['Quanto custa um site, se é melhor landing page ou site institucional, como passar credibilidade e se o 3D vale a pena: cada uma tem a sua página logo abaixo.'] },
     ],
     faqs: [
@@ -47,7 +57,7 @@ export const GUIDES: Guide[] = [
     title: 'Quanto custa um site em 2026: tabela de preços | TENKA',
     description: 'Quanto custa fazer um site em 2026: página única, site com várias páginas ou assinatura mensal. Veja a tabela, a conta de 12 e 24 meses e os custos esquecidos.',
     h1: 'Quanto custa um site em 2026',
-    lead: 'Nas agências que consultamos, um site de uma página custa de R$ 497 a R$ 970, e um site com várias páginas começa em R$ 1.669. Na TENKA, a página única sai por R$ 300, R$ 650 ou R$ 1.000, mais R$ 60 por mês de hospedagem. O domínio é pago à parte.',
+    lead: 'Nas agências que consultamos, um site de uma página custa de R$ 497 a R$ 970, e um site com várias páginas começa em R$ 1.669. Na TENKA, os planos custam R$ 300, R$ 650 ou R$ 1.000, mais R$ 60 por mês de hospedagem. O domínio é pago à parte.',
     blocks: [
       {
         h2: 'Tabela de preços de site',
@@ -102,7 +112,8 @@ export const GUIDES: Guide[] = [
     ],
     faqs: [
       { q: 'Quanto custa um site simples?', a: 'Na TENKA, o plano mais simples custa R$ 300: uma página com design personalizado e botão de WhatsApp. A hospedagem é R$ 60 por mês e o domínio é à parte.' },
-      { q: 'Quanto custa um site com várias páginas?', a: 'Depende de quantos serviços precisam de página própria, de quem escreve os textos e das integrações. Na TENKA esse projeto é orçado depois de uma conversa; os três planos de preço fechado são de página única.' },
+      { q: 'Quanto custa um site com várias páginas?', a: 'Depende de quantos serviços precisam de página própria, de quem escreve os textos e das integrações. Na TENKA esse projeto é orçado depois de uma conversa.' },
+      { q: 'É preciso pagar para manter um site?', a: 'Sim. O domínio é renovado de tempos em tempos e a hospedagem mantém o site no ar. Pergunte quanto custam os dois depois do primeiro ano, porque é aí que algumas propostas mudam de preço.' },
       { q: 'Dá para começar pequeno e crescer?', a: 'Dá, e o endereço continua o mesmo. Novas páginas são orçadas como uma nova etapa do projeto.' },
       { q: 'O preço inclui anúncio no Google?', a: 'Não. Site e anúncio são coisas separadas: o anúncio é pago por clique, direto ao Google.' },
     ],
@@ -256,6 +267,7 @@ export const GUIDES: Guide[] = [
           head: ['O que aconteceu', 'Motivo provável', 'O que fazer'],
           rows: [
             ['Nem o nome aparece no mapa', 'Perfil inexistente, sem verificação ou suspenso', 'Entrar na conta do perfil e ler o aviso do Google'],
+            ['Só você vê, os outros não', 'Perfil ainda sem verificação ou em análise', 'Abrir o perfil, conferir o status e terminar a verificação'],
             ['O nome aparece, o serviço não', 'Categoria ou serviços incompletos, ou concorrentes mais fortes', 'Corrigir categoria e serviços, pedir avaliações a clientes reais'],
             ['Aparece perto da empresa e some longe', 'Distância de quem procura', 'Cuidar da área de atendimento e ter páginas de serviço no site'],
             ['O site não aparece nem com site:', 'Site novo, bloqueado ou fora do índice do Google', 'Conferir no Search Console e pedir a leitura da página'],
@@ -284,7 +296,11 @@ export const GUIDES: Guide[] = [
       { h2: 'Como saber se melhorou', p: ['O Search Console, gratuito, mostra em quais buscas o site apareceu e quantas pessoas clicaram. O perfil mostra ligações, rotas e visitas. Anote os números de hoje antes de mudar qualquer coisa, para comparar depois.'] },
     ],
     faqs: [
-      { q: 'Quanto tempo demora para aparecer?', a: 'O Google diz que um site novo pode levar algumas semanas só para ser percebido. Subir nas buscas depende da concorrência, do conteúdo e da sua região, e ninguém consegue marcar a data.' },
+      { q: 'Quanto tempo demora para aparecer?', a: 'Segundo o Google, uma empresa nova pode levar até um mês para aparecer na busca local, e um site novo, algumas semanas para ser percebido. Depois disso, a posição depende da concorrência, do conteúdo e da sua região.' },
+      { q: 'Meu perfil está verificado e mesmo assim não aparece. Por quê?', a: 'Se a verificação é recente, pode ser só o prazo do Google. Se já passou um mês, confira avisos no perfil, categoria, área de atendimento e se existe outro perfil da mesma empresa, com o endereço antigo, por exemplo.' },
+      { q: 'Atendo na casa do cliente. Preciso mostrar meu endereço?', a: 'Não. O Google orienta a esconder o endereço e informar as cidades atendidas. Se pedirem um vídeo para verificar, mostre uma placa de rua ou ponto conhecido do local em que você trabalha, suas ferramentas e algo que ligue você à empresa, como o carro com a marca ou um documento.' },
+      { q: 'Meu perfil está completo e o concorrente aparece na frente. Por quê?', a: 'Perfil completo ajuda, mas o Google também considera a distância de quem procura e o quanto a empresa é conhecida, o que inclui avaliações e links de outros sites. Por isso um perfil pior, mais perto ou mais antigo, pode aparecer antes.' },
+      { q: 'Quanto custa para minha empresa aparecer no Google?', a: 'O perfil é gratuito e aparecer na busca comum também. O que custa é o trabalho: fazer o site, escrever as páginas, cuidar do perfil. Anúncio é outra conta, paga por clique.' },
       { q: 'Dá para pagar e aparecer melhor no mapa?', a: 'Não na parte gratuita. O Google afirma que não aceita pagamento por posição nos resultados locais. Anúncio é um espaço separado, pago por clique.' },
       { q: 'Posso criar uma página para cada bairro?', a: 'Só se você tiver atendimento e conteúdo de verdade em cada um. Páginas quase iguais por região são consideradas abuso pelo Google.' },
       { q: 'Avaliação ruim atrapalha?', a: 'Atrapalha mais sem resposta. Uma resposta educada e objetiva mostra para quem lê que a empresa resolve.' },
@@ -293,11 +309,14 @@ export const GUIDES: Guide[] = [
     related: [
       { to: '/guias/google/google-meu-negocio-como-funciona', label: 'Como funciona o Google Meu Negócio' },
       { to: '/guias/google/quanto-custa-gerenciar-o-google-meu-negocio', label: 'Quanto custa cuidar do perfil' },
+      { to: '/guias/google/meu-site-nao-aparece-no-google', label: 'Já tenho site e ele não aparece' },
       { to: '/guias/google/anuncio-com-cliques-e-sem-contato', label: 'Pago anúncio e ninguém chama' },
     ],
     sources: [
       { href: 'https://support.google.com/business/answer/7091?hl=pt-BR', label: 'Google: como melhorar a classificação local' },
       { href: 'https://support.google.com/business/answer/7107242?hl=pt-BR', label: 'Google: verificar a empresa' },
+      { href: 'https://support.google.com/business/answer/14271705?hl=pt-BR', label: 'Google: verificação por vídeo' },
+      { href: 'https://support.google.com/business/answer/145585?hl=pt-BR', label: 'Google: encontrar sua empresa na busca e no mapa' },
       { href: 'https://support.google.com/business/answer/4569145?hl=pt-BR', label: 'Google: perfil suspenso ou desativado' },
       { href: 'https://developers.google.com/search/docs/fundamentals/get-on-google?hl=pt-br', label: 'Google: como colocar o site na busca' },
     ],
@@ -354,6 +373,7 @@ export const GUIDES: Guide[] = [
     faqs: [
       { q: 'Preciso de site para anunciar no Google?', a: 'Depende do tipo de campanha. Mesmo quando dá para anunciar sem ele, uma página própria ajuda a explicar o serviço e mostrar trabalhos antes da conversa.' },
       { q: 'Quantos cliques preciso para saber se não funciona?', a: 'Não existe número único. Com poucos cliques, o resultado pode ser acaso. Olhe primeiro se as buscas e as cidades estão certas; isso já se vê com pouca gente.' },
+      { q: 'A campanha funcionava e parou de trazer contato. E agora?', a: 'Compare com o período bom: as buscas são as mesmas, a página mudou, o botão ainda abre a conversa, entrou concorrente novo? Aumentar a verba antes de achar a diferença costuma só aumentar o gasto.' },
       { q: 'A culpa é do gestor de anúncios?', a: 'Nem sempre. Peça a lista de buscas que acionaram o anúncio e compare com as conversas que chegaram. Com as duas na mesa, fica mais fácil saber quem precisa corrigir o quê.' },
       { q: 'O que pedir a quem cuida da campanha?', a: 'Acesso à conta em seu nome, os termos de pesquisa, as cidades atingidas e quantas conversas começaram. Clique sozinho não mostra se entrou cliente.' },
     ],
@@ -369,6 +389,74 @@ export const GUIDES: Guide[] = [
       { href: 'https://support.google.com/google-ads/answer/6167118?hl=pt-BR', label: 'Google Ads: Índice de qualidade e página de destino' },
     ],
     works: ['hidrovap', 'excelencia', 'vivaar'],
+    accent: TECH,
+  },
+  {
+    path: '/guias/google/meu-site-nao-aparece-no-google',
+    keyword: 'meu site não aparece no google',
+    title: 'Meu site não aparece no Google: causas e solução | TENKA',
+    description: 'Já tem site e ele não aparece no Google? Veja como saber se o Google conhece as páginas, por que o site sumiu e o que fazer quando ele aparece, mas ninguém chama.',
+    h1: 'Meu site não aparece no Google: e agora?',
+    lead: 'Pesquise site:seusite.com.br no Google. Se nada aparecer, o Google ainda não guardou as suas páginas, e o problema é técnico ou de tempo. Se elas aparecerem ali, mas não quando alguém procura o serviço, o que falta é conteúdo e confiança, não configuração.',
+    blocks: [
+      {
+        h2: 'Em qual situação o seu site está',
+        table: {
+          head: ['O que você vê', 'O que significa', 'Por onde começar'],
+          rows: [
+            ['Nada com site:', 'O Google não guardou o site', 'Inspecionar o endereço no Search Console'],
+            ['Só aparece digitando o endereço inteiro', 'O Google conhece o site, mas não liga ele ao serviço', 'Título e texto que digam o que você faz e onde'],
+            ['Aparece pelo nome da empresa e só', 'Faltam páginas sobre os serviços', 'Uma página para cada serviço importante'],
+            ['Aparecia e sumiu', 'Mudança de endereço, bloqueio ou aviso do Google', 'Ver avisos no Search Console e o que mudou no site'],
+            ['Aparece, recebe visita e ninguém chama', 'A página não convence ou atrai a pessoa errada', 'Rever o começo da página e o botão de contato'],
+          ],
+        },
+      },
+      {
+        h2: 'Se o Google ainda não guardou as páginas',
+        p: ['O Search Console é gratuito e mostra o motivo. Cole o endereço da página na inspeção de URL e leia a resposta.'],
+        list: [
+          'Página bloqueada: às vezes o site foi publicado com a opção "não mostrar em buscadores" ligada',
+          'Página que ninguém aponta: coloque um link para ela no menu ou na página inicial',
+          'Troca de domínio ou de endereço: o antigo precisa levar ao novo, página por página',
+          'Página nova: o Google recomenda esperar pelo menos uma semana depois do pedido antes de achar que há erro',
+        ],
+      },
+      {
+        h2: 'Se está no Google, mas longe dos primeiros',
+        p: [
+          'Um site com cinco frases e o título "Início" não diz ao Google quando deve ser mostrado. Troque por títulos que falem do serviço, como "Conserto de máquina de lavar em Santos", e responda na página o que o cliente pergunta: o que está incluído, como o preço é formado, quanto demora, onde você atende.',
+          'Isso é a maior parte do SEO de uma empresa pequena. Pedir a leitura da página várias vezes não substitui o conteúdo.',
+        ],
+      },
+      {
+        h2: 'Se recebe visita e não traz contato',
+        p: [
+          'Olhe no Search Console quais buscas trazem gente. Se elas não têm relação com o que você vende, a página está atraindo curiosos. Se têm, abra o site no celular e veja se dá para entender o serviço, confiar e chamar sem rolar muito.',
+        ],
+      },
+      {
+        h2: 'Consertar ou refazer o site?',
+        p: ['Conserte se o site abre bem no celular e você consegue criar páginas e mudar títulos. Pense em refazer se quem cuidava sumiu, se a ferramenta não deixa mexer no básico ou se cada ajuste custa mais do que vale. Antes de trocar, anote os endereços das páginas que já aparecem no Google, para não perder o que funciona.'],
+      },
+    ],
+    faqs: [
+      { q: 'Fiz o site no Canva, no Wix ou no Google Sites. Ele pode aparecer?', a: 'Pode. A ferramenta não impede. Confira se o site está público, se usa um domínio seu e se tem texto de verdade, e não só imagem com texto dentro.' },
+      { q: 'O Search Console diz que está tudo certo e mesmo assim não apareço. Por quê?', a: 'Porque estar guardado no Google é só o começo. A posição depende de a página responder melhor àquela busca do que as outras, e de outros sites reconhecerem o seu.' },
+      { q: 'Meu site aparece no meu celular e no do cliente não. O que houve?', a: 'O Google muda o resultado conforme o lugar e o histórico. Teste em janela anônima e, melhor ainda, use os números do Search Console, que somam todo mundo.' },
+      { q: 'Trocar de site faz perder posição?', a: 'Pode fazer, se os endereços mudarem sem aviso. Com redirecionamento das páginas antigas e o conteúdo bom mantido, o risco diminui.' },
+    ],
+    links: { product: SITE_SERVICE, making: { to: '/projetos/rh-climatizacao', label: 'Como organizamos o site da RH Climatização' } },
+    related: [
+      { to: '/guias/google/search-console-e-analytics', label: 'Para que serve o Search Console' },
+      { to: '/guias/google/como-aparecer-no-google', label: 'Minha empresa não aparece no mapa' },
+      { to: '/guias/google/anuncio-com-cliques-e-sem-contato', label: 'Anúncio com clique e sem contato' },
+    ],
+    sources: [
+      { href: 'https://support.google.com/webmasters/answer/7474347?hl=pt-BR', label: 'Google: por que a página não está na Pesquisa' },
+      { href: 'https://developers.google.com/search/docs/fundamentals/get-on-google?hl=pt-br', label: 'Google: como entrar nos resultados' },
+    ],
+    works: ['rh', 'gs', 'excelencia'],
     accent: TECH,
   },
   {
