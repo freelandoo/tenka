@@ -37,6 +37,11 @@ const PAGES: Record<string, WaOrigin> = {
     message: 'Olá! Tenho uma desentupidora e quero um site para receber chamados.',
     title: 'Tem uma desentupidora?', text: 'Conte quais serviços você faz e onde atende.',
   },
+  '/tech/sites/advogados': {
+    code: 'N04', label: 'Sites para advogados',
+    message: 'Olá! Sou advogado(a) e quero um site para o meu escritório.',
+    title: 'Precisa de um site jurídico?', text: 'Conte suas áreas de atuação e onde você atende.',
+  },
   '/tech/sites/abc': {
     code: 'N03', label: 'Sites no ABC',
     message: 'Olá! Tenho uma empresa no ABC e quero um site.',

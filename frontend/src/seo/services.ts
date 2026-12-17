@@ -796,11 +796,61 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
     changefreq: 'monthly',
   },
   {
-    path: '/tech/sites/abc',
-    title: 'Criação de sites no ABC Paulista para empresas | TENKA Tech',
+    path: '/tech/sites/advogados',
+    title: 'Criação de site para advogado e escritório | TENKA Tech',
     description:
-      'Criação de sites no ABC Paulista para pequenas empresas e prestadores de serviço, com conversa online ou na sua empresa. Planos a partir de R$ 300.',
-    h1: 'Criação de sites no ABC Paulista',
+      'Criação de site para advogado e escritório de advocacia: áreas de atuação explicadas, tom sóbrio e contato pelo WhatsApp, com atenção às regras da OAB.',
+    h1: 'Criação de site para advogado',
+    intro:
+      'Quem procura um advogado quer entender o próprio problema e saber com quem vai falar. Fazemos um site sóbrio, que explica as suas áreas de atuação em linguagem simples e facilita o primeiro contato.',
+    highlights: [
+      'Áreas de atuação separadas — cada assunto explicado para quem não é da área',
+      'Apresentação completa — nome, número da OAB, sociedade e formação que você possa comprovar',
+      'Tom informativo — sem promessa de resultado, sem tabela de honorários',
+      'Planos de R$ 300 a R$ 1.000 — ou orçamento, para uma página por área de atuação',
+    ],
+    ogImage: '/images/og/tenka-tech.jpg',
+    faq: [
+      {
+        question: 'Advogado pode ter site?',
+        answer:
+          'Pode. O Provimento 205/2021 da OAB permite o marketing jurídico e trata o site como canal informativo, com sobriedade e discrição. O cuidado está no que se escreve nele.',
+      },
+      {
+        question: 'Posso colocar o valor dos honorários no site?',
+        answer:
+          'Não é recomendado. O provimento veda citar valores, formas de pagamento, gratuidade ou descontos como forma de captar clientes. O site pode explicar como funciona o primeiro atendimento, sem falar em preço.',
+      },
+      {
+        question: 'Posso mostrar casos que ganhei ou depoimentos de clientes?',
+        answer:
+          'Casos concretos e promessas de resultado são vedados na oferta de atuação profissional. O provimento não cita a palavra depoimento, mas um depoimento costuma revelar cliente, caso ou resultado. Por isso, deixamos de fora.',
+      },
+      {
+        question: 'Advogado pode anunciar no Google?',
+        answer:
+          'Pode, com limites. O anexo do provimento admite comprar palavras-chave quando o anúncio responde a uma busca que a própria pessoa fez. As palavras e o texto do anúncio também precisam seguir as regras éticas.',
+      },
+      {
+        question: 'Vocês conferem se o site está de acordo com a OAB?',
+        answer:
+          'Escrevemos com as regras em mãos, mas não damos parecer jurídico. A revisão final dos textos é sua, e vale consultar a sua seccional se houver dúvida.',
+      },
+      {
+        question: 'Quanto custa um site para advogado?',
+        answer:
+          'Os planos de preço fechado custam R$ 300, R$ 650 ou R$ 1.000, mais R$ 60 por mês de hospedagem, com domínio à parte. Site com uma página para cada área de atuação é feito sob orçamento.',
+      },
+    ],
+    priority: 0.8,
+    changefreq: 'monthly',
+  },
+  {
+    path: '/tech/sites/abc',
+    title: 'Criação de sites em Santo André e no ABC | TENKA Tech',
+    description:
+      'Criação de sites em Santo André e no ABC para pequenas empresas e prestadores de serviço, com conversa online ou na sua empresa. Planos a partir de R$ 300.',
+    h1: 'Criação de sites em Santo André e no ABC Paulista',
     intro:
       'Atendemos empresas de Santo André, São Bernardo, São Caetano e das outras cidades do ABC. A conversa pode ser por WhatsApp, por vídeo ou na sua empresa, e o site é feito para quem procura o seu serviço na região.',
     highlights: [
@@ -2001,7 +2051,8 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
       { to: '/guias/google/anuncio-com-cliques-e-sem-contato', label: 'Pago anúncio e ninguém chama' },
       { to: '/guias/google/meu-site-nao-aparece-no-google', label: 'Meu site não aparece no Google' },
       { to: '/guias/sites/como-passar-credibilidade-na-internet', label: 'Como passar credibilidade na internet' },
-      { to: '/tech/sites/abc', label: 'Criação de sites no ABC' },
+      { to: '/tech/sites/abc', label: 'Criação de sites em Santo André e no ABC' },
+      { to: '/tech/sites/advogados', label: 'Criação de sites para advogados' },
     ],
     ctaLabel: 'Contar o que minha empresa faz',
   },
@@ -2120,6 +2171,60 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
       { to: '/guias/google/como-aparecer-no-google', label: 'Como aparecer no Google' },
     ],
     ctaLabel: 'Quero um site para desentupidora',
+  },
+  {
+    path: '/tech/sites/advogados',
+    parent: '/tech/sites',
+    parentLabel: 'Criação de sites',
+    accent: TECH_ACCENT,
+    problem: {
+      title: 'O cliente chega com dúvida e com receio',
+      body: 'Quem foi demitido, está se separando ou recebeu uma intimação não pesquisa o nome técnico da ação. Pesquisa o que aconteceu. Um site cheio de termos jurídicos e fotos de martelo não responde a essa pessoa, e ela continua procurando.',
+    },
+    includes: [
+      {
+        title: 'Áreas de atuação em linguagem comum',
+        description:
+          'O que é, quando procurar um advogado e quais documentos separar. Assim a pessoa reconhece a própria situação.',
+      },
+      {
+        title: 'Quem vai atender',
+        description:
+          'Sua foto, número de inscrição, sociedade e formação. Só chamamos de especialista quem tem como comprovar.',
+      },
+      {
+        title: 'Primeiro contato sem exposição',
+        description:
+          'A mensagem do WhatsApp sai com o assunto geral. O site não pede detalhes do caso em formulário aberto.',
+      },
+      {
+        title: 'Artigos que você assina',
+        description:
+          'Espaço para responder às perguntas que você mais ouve. O conteúdo jurídico é seu; nós cuidamos da organização e da leitura no celular.',
+      },
+    ],
+    process: SITE_PROCESS,
+    sections: [
+      {
+        title: 'O que fica fora do texto',
+        body: 'Frases como "o melhor escritório", comparação com colegas, promessa de ganho, ostentação, símbolos oficiais da OAB, valores e descontos. São pontos tratados no Provimento 205/2021, que conferimos em dezembro de 2026. Sem eles, sobra espaço para o que ajuda: explicar bem.',
+      },
+      {
+        title: 'Uma página ou uma por área?',
+        body: 'Se você atua em uma área só, um dos planos de preço fechado costuma bastar. Se atende trabalhista, família e previdenciário, por exemplo, cada público faz buscas diferentes. Nesse caso vale ter páginas separadas, sob orçamento.',
+      },
+      {
+        title: 'Sobre os exemplos desta página',
+        body: 'Os sites mostrados aqui são de empresas de serviço, não de advogados. Servem para você avaliar o acabamento e o uso no celular. O visual de um site jurídico é mais discreto e parte da identidade do seu escritório.',
+      },
+    ],
+    related: [
+      { to: '/precos', label: 'Planos e preços' },
+      { to: '/guias/sites/quanto-custa-um-site', label: 'Quanto custa um site' },
+      { to: '/guias/google/meu-site-nao-aparece-no-google', label: 'Meu site não aparece no Google' },
+      { to: '/guias/sites/como-passar-credibilidade-na-internet', label: 'Como passar credibilidade na internet' },
+    ],
+    ctaLabel: 'Quero um site para meu escritório',
   },
   {
     path: '/tech/sites/abc',

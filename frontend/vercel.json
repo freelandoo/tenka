@@ -187,6 +187,10 @@
       "destination": "/tech/sites/desentupidora/index.html"
     },
     {
+      "source": "/tech/sites/advogados",
+      "destination": "/tech/sites/advogados/index.html"
+    },
+    {
       "source": "/tech/sites/abc",
       "destination": "/tech/sites/abc/index.html"
     },

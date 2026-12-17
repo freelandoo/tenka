@@ -462,11 +462,23 @@ export const GUIDES: Guide[] = [
   {
     path: '/guias/google/google-meu-negocio-como-funciona',
     keyword: 'google meu negócio',
-    title: 'Google Meu Negócio: como funciona o Perfil da Empresa | TENKA',
-    description: 'O Google Meu Negócio virou Perfil da Empresa no Google. Entenda o que ele mostra, como ele ajuda a empresa a aparecer no mapa e o que precisa ser feito todo mês.',
-    h1: 'Google Meu Negócio: como funciona o Perfil da Empresa',
+    title: 'Google Meu Negócio: como colocar sua empresa no Google',
+    description: 'Veja como colocar sua empresa no Google e no mapa, passo a passo e de graça, como funciona o Google Meu Negócio e o que precisa ser feito todo mês.',
+    h1: 'Google Meu Negócio: como colocar sua empresa no Google',
     lead: 'O Google Meu Negócio hoje se chama Perfil da Empresa no Google. É a ficha que aparece no mapa e ao lado da busca, com telefone, rota, horário, fotos e avaliações — gratuita, mas que só trabalha a seu favor se for mantida ativa.',
     blocks: [
+      {
+        h2: 'Como colocar minha empresa no Google, passo a passo',
+        p: ['Você mesmo pode fazer, sem pagar. Separe o nome usado na fachada ou no carro, o telefone e algumas fotos reais.'],
+        list: [
+          'Pesquise a empresa no mapa: se ela já estiver lá, use "Reivindicar esta empresa" em vez de criar outra',
+          'Se não estiver, entre em business.google.com/add com uma conta Google que seja da empresa, e não de um funcionário',
+          'Escolha a categoria pelo serviço principal, aquele que você mais quer vender',
+          'Informe o endereço, se recebe clientes nele, ou só as cidades em que atende',
+          'Faça a verificação que o Google pedir: vídeo, telefone, e-mail ou carta. Quem escolhe o método é ele',
+          'Complete horário, serviços, fotos e o link do site, se tiver um',
+        ],
+      },
       { h2: 'O que a ficha mostra', list: ['Telefone, site e botão de rota', 'Horário e área atendida', 'Fotos e publicações', 'Avaliações e as suas respostas'] },
       { h2: 'O trabalho de todo mês', p: ['Publicar fotos novas de trabalhos, responder avaliações, conferir horário e serviços, e olhar o relatório: quantas pessoas viram o perfil, ligaram, pediram rota ou abriram o site.'] },
       {
@@ -484,6 +496,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     faqs: [
+      { q: 'Alguém ligou cobrando para manter minha empresa no Google. É verdade?', a: 'O Google informa que adicionar ou assumir o perfil não tem custo. Uma agência pode cobrar para cuidar dele, desde que deixe claro que o serviço é dela. E não passe o código de verificação: o Google avisa que nunca pede esse código.' },
       { q: 'O perfil é pago?', a: 'O perfil é gratuito. O que se paga, quando se terceiriza, é o trabalho de mantê-lo ativo e acompanhar os números.' },
       { q: 'Preciso de endereço físico?', a: 'Não necessariamente: empresa que atende na casa do cliente pode mostrar só a área de atendimento.' },
       { q: 'Ter um site faz o perfil subir no mapa?', a: 'O Google não promete isso. Ele cita relevância, distância e destaque, e no destaque entram links de outros sites e avaliações. O ganho mais direto do site é aparecer na busca comum e explicar melhor o serviço.' },
@@ -493,7 +506,11 @@ export const GUIDES: Guide[] = [
       { to: '/tech/sites', label: 'Criação de sites' },
       { to: '/guias/google/como-aparecer-no-google', label: 'Minha empresa não aparece no Google' },
     ],
-    sources: [{ href: 'https://support.google.com/business/answer/7091?hl=pt-BR', label: 'Google: o que define a classificação local' }],
+    sources: [
+      { href: 'https://support.google.com/business/answer/2911778?hl=pt-BR', label: 'Google: adicionar ou reivindicar o Perfil da Empresa' },
+      { href: 'https://support.google.com/business/answer/7107242?hl=pt-BR', label: 'Google: verificar a empresa' },
+      { href: 'https://support.google.com/business/answer/7091?hl=pt-BR', label: 'Google: o que define a classificação local' },
+    ],
     works: ['rh', 'vivaar', 'hidrovap'],
     accent: TECH,
   },
