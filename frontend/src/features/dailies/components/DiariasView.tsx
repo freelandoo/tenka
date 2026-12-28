@@ -19,7 +19,6 @@ import { useDailyCounts } from '../hooks/useDailyCounts';
 import { dayLabel, doneDay, groupOverdue, isMine, isOverdue, isReviewTime, reminderMissed, summarize } from '../timeline';
 import type { SettleAction } from '../services/dailiesService';
 import { DailyGrid } from './DailyGrid';
-import { DailyWeekStatus } from './DailyWeekStatus';
 import { DailyOverdueTray } from './DailyOverdueTray';
 import { DailyFormModal } from './DailyFormModal';
 import '../diarias-timeline.css';
@@ -272,10 +271,6 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
           setHighlightedTaskId(item.task_id);
         }}
       >
-        {status === 'ready' && week && week.end < today && (
-          <DailyWeekStatus summary={summarize(visibleTasks, week, today)}
-            carriedCount={new Set(visibleCarried.map((item) => item.task_id)).size} />
-        )}
         {status === 'ready' && week && (
           <DailyOverdueTray groups={overdueGroups} today={today} weekStart={week.start} review={review} onOpen={handleOpen} onSettle={handleSettle}
             ownerName={(id) => {

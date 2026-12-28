@@ -10,10 +10,10 @@ Uma tarefa atrasada aparecia na semana atual dentro da célula de hoje, com a da
 
 | Referência | Regra | O que adotamos |
 |---|---|---|
-| [Linear, ciclos](https://linear.app/docs/use-cycles) | Ciclo encerrado vira retrato histórico; o que sobrou segue adiante | Semana passada com aparência e resumo próprios |
+| [Linear, ciclos](https://linear.app/docs/use-cycles) | Ciclo encerrado vira retrato histórico; o que sobrou segue adiante | Semana passada com aparência própria |
 | [Jira, concluir sprint](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/) | Uma pessoa escolhe o destino do que não terminou | Nada muda de dia sozinho: feita, novo dia ou descartar |
 | [Sunsama, rollover](https://help.sunsama.com/docs/getting-started/basics/task-rollover-and-recurring-tasks-the-basics) | Repetição não se acumula em duplicata | Ocorrências sem registro viram um item só |
-| [Kanban University](https://kanban.university/kanban-guide/) | Regras explícitas e visíveis junto do quadro | Situação escrita na aba, na faixa e no post-it |
+| [Kanban University](https://kanban.university/kanban-guide/) | Regras explícitas e visíveis junto do quadro | Situação escrita na aba e no cartão, só quando há algo a resolver |
 | [Trello, recolher lista](https://support.atlassian.com/trello/docs/collapse-or-expand-a-list/) | Lista recolhida mostra só nome e contagem | Feitas do dia viram "N feitas" |
 | [Scrum.org, quadro legível](https://www.scrum.org/resources/blog/dont-get-lost-your-plans) | Menos campos no cartão | Cartão com título e uma linha de contexto; nada redundante |
 | [Sunsama, planejamento semanal](https://help.sunsama.com/docs/usage-guides/weekly-objectives/weekly-planning) | Planejar na segunda, rever na sexta, com ação de levar adiante | "Revisão da semana" de sexta a domingo, com "Próxima segunda" |
@@ -40,7 +40,7 @@ Alternativa descartada: rolagem automática como no Linear e no Sunsama. Ela mud
 | Back-end | `reminders/sections/{lists,operations}.ts` | Texto e números do WhatsApp |
 | Front-end | `dailies/timeline.ts` | Regras puras de tempo, testadas |
 | Front-end | `hooks/{useDailies,useDailyCounts,useToday}.ts` | Dados da semana, contagem das abas, virada do dia |
-| Front-end | `components/Daily{Grid,Day,Card,WeekTabs,WeekStatus,OverdueTray,CarriedNote}.tsx` | Uma peça visual cada |
+| Front-end | `components/Daily{Grid,Day,Card,WeekTabs,OverdueTray,CarriedNote}.tsx` | Uma peça visual cada |
 
 ### Contrato
 
@@ -52,7 +52,7 @@ Alternativa descartada: rolagem automática como no Linear e no Sunsama. Ela mud
 
 | Situação | Comportamento |
 |---|---|
-| Abrir semana passada | Aba tracejada, faixa "Semana encerrada", feitas recuadas, não feitas em destaque |
+| Abrir semana passada | Aba tracejada, feitas recuadas, não feitas em destaque |
 | Tarefa saiu da semana passada | Rastro no dia de origem: "Foi para…" ou "Feita em…"; clicar leva até ela |
 | Pendente avulsa | Feita, Para hoje, Outro dia, Descartar ou arrastar para um dia |
 | Repetição sem registro há vários dias | Um item; Todas feitas ou Descartar |

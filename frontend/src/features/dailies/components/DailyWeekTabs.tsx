@@ -2,17 +2,17 @@ import { useEffect, useRef, type MutableRefObject } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { Check } from 'lucide-react';
 import type { DailyWeek } from '../weeks';
-import { weekPhase, type WeekPhase, type WeekSummary } from '../timeline';
+import { plural, weekPhase, type WeekPhase, type WeekSummary } from '../timeline';
 
 export const WEEK_DROP_PREFIX = 'week:';
 
-const PHASE_LABEL: Record<WeekPhase, string> = { past: 'Passada', current: 'Atual', future: 'Futura' };
+const PHASE_LABEL: Record<WeekPhase, string> = { past: 'passada', current: 'atual', future: 'futura' };
 
-function statusText(phase: WeekPhase, sum: WeekSummary): string {
-  if (!sum.total) return phase === 'past' ? 'Sem tarefas' : 'Livre';
-  if (phase === 'future' && !sum.done) return `${sum.total} no plano`;
-  if (phase === 'past') return sum.open ? `${sum.open} ${sum.open === 1 ? 'não feita' : 'não feitas'}` : 'Sem pendências';
-  return `${sum.done}/${sum.total} feitas`;
+/** Só o que pede atenção: semana passada em dia e semana futura vazia não dizem nada. */
+function statusText(phase: WeekPhase, sum: WeekSummary): string | null {
+  if (phase === 'past') return sum.open ? plural(sum.open, 'não feita', 'não feitas') : null;
+  if (!sum.total) return null;
+  return phase === 'future' && !sum.done ? `${sum.total} no plano` : `${sum.done}/${sum.total} feitas`;
 }
 
 function DailyWeekTab({ week, today, summary, selected, onSelect }: {
@@ -24,20 +24,24 @@ function DailyWeekTab({ week, today, summary, selected, onSelect }: {
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: WEEK_DROP_PREFIX + week.start });
   const phase = weekPhase(week, today);
-  const complete = phase === 'past' && summary !== null && summary.total > 0 && !summary.open;
+  const text = summary && statusText(phase, summary);
+  const done = phase === 'past' && summary !== null && summary.total > 0 && !summary.open;
   return (
     <button ref={setNodeRef} type="button" role="tab" aria-selected={selected} data-phase={phase}
+      aria-label={`Semana ${week.index}, ${PHASE_LABEL[phase]}, ${week.label}${text ? `, ${text}` : ''}${done ? ', tudo feito' : ''}`}
       className={`diarias__week${isOver ? ' diarias__week--over' : ''}`} onClick={onSelect}
     >
       <span className="diarias__week-top">
         <span className="diarias__week-index">S{week.index}</span>
         <span className="diarias__week-range">{week.label}</span>
+        {done && <Check size={12} aria-hidden="true" />}
       </span>
-      <span className="diarias__week-status" data-late={(phase !== 'future' && (summary?.late ?? 0) > 0) || undefined}>
-        <span className="diarias__week-phase">{PHASE_LABEL[phase]}</span>
-        {complete && <Check size={11} aria-hidden="true" />}
-        {summary ? statusText(phase, summary) : ' '}
-      </span>
+      {(phase === 'current' || text) && (
+        <span className="diarias__week-status" data-late={(phase !== 'future' && (summary?.late ?? 0) > 0) || undefined}>
+          {phase === 'current' && <span className="diarias__week-phase">Atual</span>}
+          {text}
+        </span>
+      )}
     </button>
   );
 }

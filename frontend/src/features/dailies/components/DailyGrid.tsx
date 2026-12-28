@@ -32,7 +32,7 @@ interface DailyGridProps {
   activeWeekStart: string | undefined;
   onSelectWeek(index: number): void;
   summaries: Map<string, WeekSummary> | null;
-  /** Situação da semana e pendentes: ficam aqui porque os pendentes são arrastáveis. */
+  /** Lista de pendentes: fica aqui porque os itens são arrastáveis. */
   children?: ReactNode;
   showDays: boolean;
   /** Os 7 dias da semana exibida, de segunda a domingo. */
