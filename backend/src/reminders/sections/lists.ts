@@ -39,13 +39,33 @@ export const projectsList: SectionModule = {
   },
 };
 
-interface Task { title: string; day: string; assignee_id: string | null; name: string; admin: boolean; late: boolean }
+interface Task {
+  title: string; day: string; owner: string; name: string; admin: boolean; late: boolean;
+  series_id: string | null; carries: number;
+}
+
+/** Repetição atrasada vira uma linha só: cinco dias sem registro não são cinco assuntos. */
+function groupLate(tasks: Task[]): Array<{ text: string; count: number }> {
+  const groups = new Map<string, Task[]>();
+  tasks.forEach((task, index) => {
+    const key = task.late && task.series_id ? task.series_id : `avulsa-${index}`;
+    groups.set(key, [...(groups.get(key) ?? []), task]);
+  });
+  return [...groups.values()].map((group) => {
+    const first = group[0]!;
+    const detail = group.length > 1 ? ` — ${group.length} vezes desde ${ddmm(first.day)}`
+      : (first.late ? ` — ${ddmm(first.day)}` : '')
+        + (first.carries ? ` · adiada ${plural(first.carries, 'vez', 'vezes')}` : '');
+    return { text: `• ${messageText(first.title)}${detail}`, count: group.length };
+  });
+}
 
 function taskBlock(title: string, tasks: Task[]): string[] {
   if (!tasks.length) return [];
-  const visible = tasks.slice(0, 5).map((task) =>
-    `• ${messageText(task.title)}${task.late ? ` — ${ddmm(task.day)}` : ''}`);
-  if (tasks.length > visible.length) visible.push(`+${tasks.length - visible.length} no painel`);
+  const groups = groupLate(tasks);
+  const visible = groups.slice(0, 5).map((group) => group.text);
+  const hidden = groups.slice(5).reduce((sum, group) => sum + group.count, 0);
+  if (hidden) visible.push(`+${hidden} no painel`);
   return [[countedHeading(title, tasks.length), ...visible].join('\n')];
 }
 
@@ -57,18 +77,20 @@ export const dailiesList: SectionModule = {
       const [followup, { rows }] = await Promise.all([
         fetchFollowupRows(db, null).then((rows) => buildList(rows, now).filter(needsAction)).catch(() => null),
         db.query<Task>(
-          `select t.title, to_char(t.day, 'YYYY-MM-DD') as day, t.assignee_id,
-                  coalesce(pr.name, 'Sem responsável') as name,
+          `select t.title, to_char(t.day, 'YYYY-MM-DD') as day, t.series_id,
+                  case when t.assigned_to_team then 'equipe' else coalesce(t.assignee_id::text, '') end as owner,
+                  case when t.assigned_to_team then 'Equipe' else coalesce(pr.name, 'Sem responsável') end as name,
+                  (select count(*)::int from public.daily_task_carries c where c.task_id = t.id) as carries,
                   coalesce(pr.role = 'admin', false) as admin, t.day < $1::date as late
              from public.daily_tasks t left join public.profiles pr on pr.id = t.assignee_id
             where t.row_key = 'planejamento' and t.day <= $1::date
             order by t.day, t.position, t.created_at`, [date]),
       ]);
-      const people = new Map<string | null, { name: string; admin: boolean; late: Task[]; today: Task[] }>();
+      const people = new Map<string, { name: string; admin: boolean; late: Task[]; today: Task[] }>();
       for (const task of rows) {
-        const person = people.get(task.assignee_id) ?? { name: task.name, admin: task.admin, late: [], today: [] };
+        const person = people.get(task.owner) ?? { name: task.name, admin: task.admin, late: [], today: [] };
         (task.late ? person.late : person.today).push(task);
-        people.set(task.assignee_id, person);
+        people.set(task.owner, person);
       }
       const lines = [...people.values()].sort((a, b) => Number(b.admin) - Number(a.admin)
         || b.late.length - a.late.length || b.today.length - a.today.length || a.name.localeCompare(b.name))

@@ -21,6 +21,7 @@ import {
   timeSchema,
   updateSeriesFrom,
 } from './dailySeries';
+import { settleSchema, settleTasks } from './dailySettle';
 
 // Mural interno da equipe: toda rota exige conta da TENKA (staffOnly) — a
 // agenda da semana é operação, não some no portal do cliente por acidente.
@@ -95,21 +96,32 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     // pode esconder os post-its que já existem.
     await generateOccurrences(q.data.end).catch((err) =>
       req.log.error({ err }, 'Falha ao gerar ocorrências das diárias'));
-    const { rows } = await getPool().query(
+    const [{ rows }, carried] = await Promise.all([getPool().query(
       // `repeat` volta no mesmo formato que o POST aceita, para o formulário
       // reenviar a regra ao editar "esta e as próximas".
       `select t.*,
               case when s.id is null then null else json_build_object(
                 'frequency', s.frequency, 'weekdays', s.weekdays,
-                'monthDay', s.month_day, 'endsOn', s.ends_on) end as repeat
+                'monthDay', s.month_day, 'endsOn', s.ends_on) end as repeat,
+              (select count(*)::int from public.daily_task_carries c where c.task_id = t.id) as carry_count
          from public.daily_tasks t
          left join public.daily_task_series s on s.id = t.series_id
         where (t.day >= $1 and t.day <= $2)
            or ($3::boolean and t.row_key = 'planejamento' and t.day < $1)
         order by t.day, t.row_key, t.position`,
       [q.data.start, q.data.end, includeOverduePlanning],
-    );
-    return reply.send({ tasks: rows });
+    ),
+    // O que era deste período, não foi concluído e seguiu para depois dele.
+    getPool().query(
+      `select t.id as task_id, c.from_day, t.title, t.color_key, t.day, t.row_key,
+              t.assignee_id, t.assigned_to_team
+         from public.daily_task_carries c
+         join public.daily_tasks t on t.id = c.task_id
+        where c.from_day >= $1 and c.from_day <= $2 and t.day > $2
+        order by c.from_day, c.created_at`,
+      [q.data.start, q.data.end],
+    )]);
+    return reply.send({ tasks: rows, carried: carried.rows });
   });
 
   app.post('/dailies', staffOnly, async (req, reply) => {
@@ -250,6 +262,18 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  // Feito, remarcar ou descartar: um post-it ou vários de uma vez.
+  app.post('/dailies/settle', staffOnly, async (req, reply) => {
+    const parsed = settleSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid-body' });
+    try {
+      const settled = await withActor(req.userId!, (client) => settleTasks(client, parsed.data));
+      return reply.send({ settled });
+    } catch (err) {
+      return sendSaveError(err, reply);
+    }
+  });
+
   // Grupos da instância para os avisos, com o cliente de cada um quando houver.
   app.get('/dailies/reminder-groups', staffOnly, async (_req, reply) => {
     try {
@@ -274,8 +298,11 @@ export async function dailyRoutes(app: FastifyInstance): Promise<void> {
   app.get('/dailies/stats', staffOnly, async (req, reply) => {
     const q = rangeSchema.safeParse(req.query);
     if (!q.success) return reply.code(400).send({ error: 'invalid-query' });
+    // Semana futura nunca aberta ainda não tem as repetições: gerar antes de contar.
+    await generateOccurrences(q.data.end).catch((err) =>
+      req.log.error({ err }, 'Falha ao gerar ocorrências das diárias'));
     const { rows } = await getPool().query(
-      `select assignee_id, assigned_to_team, project_id, row_key from public.daily_tasks
+      `select day, assignee_id, assigned_to_team, project_id, row_key from public.daily_tasks
         where day >= $1 and day <= $2`,
       [q.data.start, q.data.end],
     );

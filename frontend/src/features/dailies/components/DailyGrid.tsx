@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -7,7 +7,6 @@ import {
   TouchSensor,
   closestCorners,
   pointerWithin,
-  useDroppable,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -21,12 +20,18 @@ import { DAILY_ROWS, DAILY_ROW_LABELS, cellKey } from '../hooks/useDailies';
 import { WEEKDAY_LABELS, formatDayShort, isInMonth, type DailyWeek } from '../weeks';
 import { CELL_DROPPABLE_PREFIX, DailyCell } from './DailyCell';
 import { DailyPostItOverlay } from './DailyPostIt';
+import { DailyWeekTabs, WEEK_DROP_PREFIX } from './DailyWeekTabs';
+import { isOverdue, weekPhase, type WeekPhase, type WeekSummary } from '../timeline';
+import type { CarriedTask } from '../services/dailiesService';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
 interface DailyGridProps {
   weeks: DailyWeek[];
   activeWeekStart: string | undefined;
   onSelectWeek(index: number): void;
+  summaries: Map<string, WeekSummary> | null;
+  /** Situação da semana e pendentes: ficam aqui porque os pendentes são arrastáveis. */
+  children?: ReactNode;
   showDays: boolean;
   /** Os 7 dias da semana exibida, de segunda a domingo. */
   days: string[];
@@ -38,36 +43,20 @@ interface DailyGridProps {
   visibleTaskIds: Set<string>;
   highlightedTaskId: string | null;
   taskById: Map<string, DailyTaskRow>;
-  overdueTaskIds: Set<string>;
+  carried: CarriedTask[];
   projectNameById: Map<string, string>;
   assigneeNameById: Map<string, string>;
   onMove(id: string, toDay: string, toRow: DailyRowKey, toIndex: number): void;
   onMoveToWeek(task: DailyTaskRow, monday: string): void;
   onOpen(taskId: string): void;
+  onDone(taskId: string): void;
+  onFollow(item: CarriedTask): void;
   onAdd(day: string, rowKey: DailyRowKey): void;
 }
 
-const WEEK_DROP_PREFIX = 'week:';
+const LATE_LABEL: Record<WeekPhase, string> = { past: 'Não feita', current: 'Atrasada', future: 'Atrasada' };
 const collisionDetection: CollisionDetection = (args) =>
   args.pointerCoordinates ? pointerWithin(args) : closestCorners(args);
-
-function DailyWeekTab({ week, selected, onSelect }: {
-  week: DailyWeek;
-  selected: boolean;
-  onSelect(): void;
-}) {
-  const { setNodeRef, isOver } = useDroppable({
-    id: WEEK_DROP_PREFIX + week.start,
-  });
-  return (
-    <button ref={setNodeRef} type="button" role="tab" aria-selected={selected}
-      className={`diarias__week${isOver ? ' diarias__week--over' : ''}`} onClick={onSelect}
-    >
-      <span className="diarias__week-index">S{week.index}</span>
-      <span className="diarias__week-range">{week.label}</span>
-    </button>
-  );
-}
 
 interface CellTarget {
   day: string;
@@ -87,6 +76,8 @@ export function DailyGrid({
   weeks,
   activeWeekStart,
   onSelectWeek,
+  summaries,
+  children,
   showDays,
   days,
   year,
@@ -96,18 +87,31 @@ export function DailyGrid({
   visibleTaskIds,
   highlightedTaskId,
   taskById,
-  overdueTaskIds,
+  carried,
   projectNameById,
   assigneeNameById,
   onMove,
   onMoveToWeek,
   onOpen,
+  onDone,
+  onFollow,
   onAdd,
 }: DailyGridProps) {
   const [activeTask, setActiveTask] = useState<DailyTaskRow | null>(null);
   const [overCell, setOverCell] = useState<string | null>(null);
   const dragGuard = useRef(false);
   const reducedMotion = useReducedMotion();
+  const scroller = useRef<HTMLDivElement>(null);
+  const todayHead = useRef<HTMLDivElement>(null);
+  const phase: WeekPhase = days.length ? weekPhase({ start: days[0], end: days[6] }, today) : 'current';
+
+  // Em tela estreita a grade rola: abre com o dia de hoje à vista, não na segunda.
+  useEffect(() => {
+    if (!showDays || !scroller.current || !todayHead.current) return;
+    const box = scroller.current;
+    const head = todayHead.current;
+    box.scrollLeft = head.offsetLeft - box.offsetLeft - (box.clientWidth - head.offsetWidth) / 2;
+  }, [showDays, activeWeekStart]);
 
   const sensors = useSensors(
     // MouseSensor (e não PointerSensor): no touch, o PointerSensor captura o
@@ -216,7 +220,7 @@ export function DailyGrid({
 
     if (task.day === target.day && task.row_key === target.rowKey) {
       const currentIndex = targetList.findIndex((t) => t.id === activeId);
-      if (currentIndex === targetIndex && !overdueTaskIds.has(activeId)) return;
+      if (currentIndex === targetIndex) return;
     }
 
     onMove(activeId, target.day, target.rowKey, targetIndex);
@@ -243,28 +247,24 @@ export function DailyGrid({
         setOverCell(null);
       }}
     >
-      <div className="diarias__weeks" role="tablist" aria-label="Semanas do mês">
-        {weeks.map((week, index) => (
-          <DailyWeekTab key={week.start} week={week} selected={week.start === activeWeekStart}
-            onSelect={() => {
-              if (!dragGuard.current) onSelectWeek(index);
-            }}
-          />
-        ))}
-      </div>
-      {showDays && <div className="diarias__scroll">
-        <div className="diarias__grid">
+      <DailyWeekTabs weeks={weeks} today={today} summaries={summaries}
+        activeWeekStart={activeWeekStart} onSelect={onSelectWeek} dragGuard={dragGuard} />
+      {children}
+      {showDays && <div ref={scroller} className="diarias__scroll">
+        <div className="diarias__grid" data-phase={phase}>
           {/* Cabeçalho: canto vazio + os 7 dias */}
           <div className="diarias__corner" aria-hidden="true" />
           {days.map((day, index) => (
             <div
               key={`head-${day}`}
+              ref={day === today ? todayHead : undefined}
+              data-past={day < today || undefined}
               className={`diarias__dayhead${
                 day === today ? ' diarias__dayhead--today' : ''
               }${isInMonth(day, year, month) ? '' : ' diarias__dayhead--outside'}`}
             >
               <span className="diarias__dayname">{WEEKDAY_LABELS[index]}</span>
-              <span className="diarias__daydate">{formatDayShort(day)}</span>
+              <span className="diarias__daydate">{day === today ? 'Hoje · ' : ''}{formatDayShort(day)}</span>
             </div>
           ))}
 
@@ -277,12 +277,15 @@ export function DailyGrid({
               cells={cells}
               visibleTaskIds={visibleTaskIds}
               highlightedTaskId={highlightedTaskId}
-              overdueTaskIds={overdueTaskIds}
+              carried={carried}
+              lateLabel={LATE_LABEL[phase]}
               projectNameById={projectNameById}
               assigneeNameById={assigneeNameById}
               overCell={overCell}
               dragging={activeTask !== null}
               onOpen={onOpen}
+              onDone={onDone}
+              onFollow={onFollow}
               onAdd={onAdd}
               dragGuard={dragGuard}
             />
@@ -301,7 +304,7 @@ export function DailyGrid({
               activeTask.assigned_to_team ? 'Equipe'
                 : activeTask.assignee_id ? assigneeNameById.get(activeTask.assignee_id) ?? null : null
             }
-            isOverdue={overdueTaskIds.has(activeTask.id)}
+            lateLabel={isOverdue(activeTask, today) ? LATE_LABEL[phase] : null}
           />
         ) : null}
       </DragOverlay>
@@ -316,12 +319,15 @@ interface RowProps {
   cells: Map<string, DailyTaskRow[]>;
   visibleTaskIds: Set<string>;
   highlightedTaskId: string | null;
-  overdueTaskIds: Set<string>;
+  carried: CarriedTask[];
+  lateLabel: string;
   projectNameById: Map<string, string>;
   assigneeNameById: Map<string, string>;
   overCell: string | null;
   dragging: boolean;
   onOpen(taskId: string): void;
+  onDone(taskId: string): void;
+  onFollow(item: CarriedTask): void;
   onAdd(day: string, rowKey: DailyRowKey): void;
   dragGuard: React.MutableRefObject<boolean>;
 }
@@ -333,12 +339,15 @@ function Row({
   cells,
   visibleTaskIds,
   highlightedTaskId,
-  overdueTaskIds,
+  carried,
+  lateLabel,
   projectNameById,
   assigneeNameById,
   overCell,
   dragging,
   onOpen,
+  onDone,
+  onFollow,
   onAdd,
   dragGuard,
 }: RowProps) {
@@ -346,6 +355,7 @@ function Row({
     <>
       <div className="diarias__rowlabel" data-row={rowKey}>
         <span>{DAILY_ROW_LABELS[rowKey]}</span>
+        <small>{rowKey === 'execucao' ? 'feito' : 'a fazer'}</small>
       </div>
       {days.map((day) => {
         const key = cellKey(day, rowKey);
@@ -359,11 +369,15 @@ function Row({
               rowKey={rowKey}
               tasks={cells.get(key)?.filter((task) => visibleTaskIds.has(task.id)) ?? []}
               highlightedTaskId={highlightedTaskId}
-              overdueTaskIds={overdueTaskIds}
+              carried={rowKey === 'planejamento' ? carried.filter((item) => item.from_day === day) : []}
+              today={today}
+              lateLabel={lateLabel}
               projectNameById={projectNameById}
               assigneeNameById={assigneeNameById}
               isDropTarget={dragging && overCell === key}
               onOpen={onOpen}
+              onDone={onDone}
+              onFollow={onFollow}
               onAdd={onAdd}
               dragGuard={dragGuard}
             />

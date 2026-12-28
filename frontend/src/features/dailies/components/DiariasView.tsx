@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type {
   DailyRowKey,
@@ -11,13 +11,18 @@ import { useDailies } from '../hooks/useDailies';
 import {
   MONTH_LABELS,
   defaultWeekIndex,
-  formatDayShort,
-  todayISO,
   weeksOfMonth,
   yearOptions,
 } from '../weeks';
+import { useToday } from '../hooks/useToday';
+import { useDailyCounts } from '../hooks/useDailyCounts';
+import { dayLabel, doneDay, groupOverdue, isMine, reminderMissed, summarize } from '../timeline';
+import type { SettleAction } from '../services/dailiesService';
 import { DailyGrid } from './DailyGrid';
+import { DailyWeekStatus } from './DailyWeekStatus';
+import { DailyOverdueTray } from './DailyOverdueTray';
 import { DailyFormModal } from './DailyFormModal';
+import '../diarias-timeline.css';
 
 interface DiariasViewProps {
   /** Projetos do Kanban — alimentam o vínculo opcional do post-it. */
@@ -34,14 +39,14 @@ type FormState =
 
 export function DiariasView({ projects, profiles, currentUserId }: DiariasViewProps) {
   const { toast } = useToast();
-  const today = useMemo(() => todayISO(), []);
+  const today = useToday();
 
   // Abre já no mês e na semana de hoje.
-  const initial = useMemo(() => {
+  const [initial] = useState(() => {
     const year = Number(today.slice(0, 4));
     const month = Number(today.slice(5, 7));
     return { year, month, weekIndex: defaultWeekIndex(weeksOfMonth(year, month), today) };
-  }, [today]);
+  });
 
   const [year, setYear] = useState(initial.year);
   const [month, setMonth] = useState(initial.month);
@@ -56,18 +61,31 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
 
   const isCurrentWeek = Boolean(week && today >= week.start && today <= week.end);
 
-  const { status, cells, taskById, overdueTaskIds, refresh, move } = useDailies(
+  const { status, cells, taskById, overdue, carried, refresh, move, settle } = useDailies(
     week?.start ?? null,
     week?.end ?? null,
     true,
-    isCurrentWeek ? today : null,
+    isCurrentWeek,
   );
+  const counts = useDailyCounts(weeks[0].start, weeks[weeks.length - 1].end);
+  const belongs = useCallback(
+    (task: Pick<DailyTaskRow, 'assignee_id' | 'assigned_to_team'>) => filter === 'all' || isMine(task, currentUserId),
+    [filter, currentUserId],
+  );
+  const summaries = useMemo(() => {
+    if (!counts) return null;
+    const shown = counts.filter(belongs);
+    return new Map(weeks.map((item) => [item.start, summarize(shown, item, today)]));
+  }, [counts, belongs, weeks, today]);
   const visibleTaskIds = useMemo(() => new Set(
     [...taskById.values()]
-      .filter((task) => filter === 'all' || task.assigned_to_team
-        || (currentUserId !== null && task.assignee_id === currentUserId))
+      .filter(belongs)
       .map((task) => task.id),
-  ), [taskById, filter, currentUserId]);
+  ), [taskById, belongs]);
+  const visibleTasks = useMemo(
+    () => [...taskById.values()].filter((task) => visibleTaskIds.has(task.id)), [taskById, visibleTaskIds]);
+  const visibleCarried = useMemo(() => carried.filter(belongs), [carried, belongs]);
+  const overdueGroups = useMemo(() => groupOverdue(overdue.filter(belongs)), [overdue, belongs]);
 
   const showHighlight = status === 'ready' && highlightedTaskId !== null
     && visibleTaskIds.has(highlightedTaskId);
@@ -98,16 +116,61 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     setWeekIndex(defaultWeekIndex(weeksOfMonth(nextYear, month), today));
   };
 
+  const goToDay = useCallback((day: string) => {
+    const nextYear = Number(day.slice(0, 4));
+    const nextMonth = Number(day.slice(5, 7));
+    setYear(nextYear);
+    setMonth(nextMonth);
+    setWeekIndex(defaultWeekIndex(weeksOfMonth(nextYear, nextMonth), day));
+  }, []);
+
+  // Virou o dia com o painel aberto na semana de "hoje": acompanha.
+  const lastToday = useRef(today);
+  useEffect(() => {
+    const before = lastToday.current;
+    lastToday.current = today;
+    if (before !== today && week && before >= week.start && before <= week.end) goToDay(today);
+  }, [today, week, goToDay]);
+
+  const warnMissedReminder = useCallback((task: DailyTaskRow, day: string) => {
+    if (reminderMissed(task, day, today)) {
+      toast('info', `O horário do aviso (${task.start_time?.slice(0, 5)}) já passou: o WhatsApp não avisa hoje. Ajuste o horário no post-it se precisar.`);
+    }
+  }, [today, toast]);
+
   const handleMove = useCallback(
     (id: string, toDay: string, toRow: DailyRowKey, toIndex: number) => {
+      const task = taskById.get(id);
       void move(id, toDay, toRow, toIndex).then((result) => {
         if (!result.ok) {
           toast('error', result.message ?? 'Falha ao mover o post-it. Posição restaurada.');
+        } else if (task && toRow === 'planejamento' && task.day !== toDay) {
+          warnMissedReminder(task, toDay);
         }
       });
     },
-    [move, toast],
+    [move, taskById, toast, warnMissedReminder],
   );
+
+  const handleSettle = useCallback(async (ids: string[], action: SettleAction): Promise<boolean> => {
+    const task = taskById.get(ids[0]);
+    const result = await settle(ids, action);
+    if (!result.ok || !task) {
+      toast('error', result.message ?? 'Falha ao atualizar o post-it.');
+      return false;
+    }
+    if (action.action === 'done') {
+      const day = doneDay(task, today);
+      toast('success', ids.length > 1 ? `${ids.length} registradas como feitas, cada uma no seu dia.`
+        : `Feita. Registrada em Execução de ${day === today ? 'hoje' : dayLabel(day)}.`);
+    } else if (action.action === 'reschedule') {
+      toast('success', `Remarcada para ${action.day === today ? 'hoje' : dayLabel(action.day)}.`);
+      warnMissedReminder(task, action.day);
+    } else {
+      toast('success', ids.length > 1 ? `${ids.length} post-its descartados.` : 'Post-it descartado.');
+    }
+    return true;
+  }, [settle, taskById, today, toast, warnMissedReminder]);
 
   async function moveToDate(task: DailyTaskRow, toDay: string): Promise<boolean> {
     const result = await move(task.id, toDay, task.row_key);
@@ -116,17 +179,11 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
       return false;
     }
     const index = weeks.findIndex((item) => toDay >= item.start && toDay <= item.end);
-    if (index >= 0) {
-      setWeekIndex(index);
-    } else {
-      const nextYear = Number(toDay.slice(0, 4));
-      const nextMonth = Number(toDay.slice(5, 7));
-      setYear(nextYear);
-      setMonth(nextMonth);
-      setWeekIndex(defaultWeekIndex(weeksOfMonth(nextYear, nextMonth), toDay));
-    }
+    if (index >= 0) setWeekIndex(index);
+    else goToDay(toDay);
     setHighlightedTaskId(task.id);
-    toast('success', `Post-it movido para ${formatDayShort(toDay)}.`);
+    toast('success', `Post-it movido para ${dayLabel(toDay)}.`);
+    if (task.row_key === 'planejamento') warnMissedReminder(task, toDay);
     return true;
   }
 
@@ -199,7 +256,8 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
         today={today}
         cells={cells}
         taskById={taskById}
-        overdueTaskIds={overdueTaskIds}
+        carried={visibleCarried}
+        summaries={summaries}
         projectNameById={projectNameById}
         assigneeNameById={assigneeNameById}
         visibleTaskIds={visibleTaskIds}
@@ -208,7 +266,26 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
         onMoveToWeek={(task, monday) => { void moveToDate(task, monday); }}
         onOpen={handleOpen}
         onAdd={handleAdd}
-      />
+        onDone={(id) => { void handleSettle([id], { action: 'done' }); }}
+        onFollow={(item) => {
+          goToDay(item.day);
+          setHighlightedTaskId(item.task_id);
+        }}
+      >
+        {status === 'ready' && week && (
+          <DailyWeekStatus week={week} today={today} summary={summarize(visibleTasks, week, today)}
+            carriedCount={new Set(visibleCarried.map((item) => item.task_id)).size}
+            onGoToday={() => goToDay(today)} />
+        )}
+        {status === 'ready' && (
+          <DailyOverdueTray groups={overdueGroups} today={today} onOpen={handleOpen} onSettle={handleSettle}
+            ownerName={(id) => {
+              const task = taskById.get(id);
+              if (task?.assigned_to_team) return 'Equipe';
+              return task?.assignee_id ? assigneeNameById.get(task.assignee_id) ?? null : null;
+            }} />
+        )}
+      </DailyGrid>
 
       {status === 'ready' && filter === 'mine' && taskById.size > 0 && visibleTaskIds.size === 0 && (
         <p className="panel-field__hint">Os outros post-its desta semana estão em Todos.</p>

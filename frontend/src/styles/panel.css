@@ -7,8 +7,11 @@
    interferir nas experiências públicas (Games / Multimídia / Dev).
    ========================================================================== */
 
+/* As notificações são irmãs de .tenka-panel: sem estar aqui, os recuos ficam
+   indefinidos e elas são desenhadas fora da tela. */
 .tenka-panel,
-.panel-overlay {
+.panel-overlay,
+.panel-toasts {
   /* ---- paleta base ---- */
   --panel-bg: #08090d;
   --panel-bg-raise: #0d0f15;
@@ -1902,6 +1905,7 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 /* ============================== TOASTS =================================== */
 
 .panel-toasts {
+  font-family: var(--panel-font);
   position: fixed;
   bottom: calc(20px + var(--panel-safe-bottom));
   right: calc(20px + var(--panel-safe-right));
@@ -2301,46 +2305,16 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 }
 
 /* ---- post-it em escala de diária ---- */
-.postit--daily { min-height: 74px; padding: 13px 12px 15px; }
+.postit--daily { min-height: 74px; padding: 13px 12px 30px; }
 .postit--daily::before { width: 40px; height: 11px; top: -5px; }
 .postit--daily .postit__name {
   font-size: clamp(16px, 1.15vw, 19px);
   line-height: 1.14;
-  padding-right: 4px;
+  padding-right: 26px;
 }
 .postit--daily .postit__company { left: 11px; bottom: 5px; font-size: 8px; }
 
-/* Pin vermelho para Planejamentos herdados de semanas anteriores. */
-.postit__overdue-pin {
-  position: absolute;
-  z-index: 2;
-  top: -8px;
-  right: 13px;
-  width: 16px;
-  height: 16px;
-  border: 1px solid rgba(92, 5, 9, 0.75);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, #ff9b9f 0 12%, #e3232b 38%, #8f080e 100%);
-  box-shadow: 0 3px 5px rgba(20, 0, 0, 0.38), inset 0 1px 1px rgba(255, 255, 255, 0.45);
-  pointer-events: none;
-}
-
-.postit__overdue-pin::after {
-  content: '';
-  position: absolute;
-  top: 11px;
-  left: 7px;
-  width: 2px;
-  height: 10px;
-  border-radius: 0 0 2px 2px;
-  background: linear-gradient(180deg, #63070b, #d7d7d3);
-  transform: rotate(8deg);
-  transform-origin: top;
-}
-
 /* ---- horário e repetição do post-it de diária ---- */
-/* A linha extra empurra o título; o rodapé é absoluto e precisa do espaço. */
-.postit--daily:has(.postit__when) { padding-bottom: 26px; }
 .postit__when {
   display: flex;
   align-items: center;

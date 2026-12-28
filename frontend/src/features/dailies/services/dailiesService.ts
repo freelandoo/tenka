@@ -54,6 +54,32 @@ export interface ReminderGroup {
   client: string | null;
 }
 
+/** Post-it que era de um período, não foi concluído nele e seguiu adiante. */
+export interface CarriedTask {
+  task_id: string;
+  /** Dia em que estava planejado. */
+  from_day: string;
+  title: string;
+  color_key: PostItColorKey;
+  /** Onde está agora. */
+  day: string;
+  row_key: DailyRowKey;
+  assignee_id: string | null;
+  assigned_to_team: boolean;
+}
+
+export interface DailyCountRow {
+  day: string;
+  row_key: DailyRowKey;
+  assignee_id: string | null;
+  assigned_to_team: boolean;
+}
+
+export type SettleAction =
+  | { action: 'done' }
+  | { action: 'reschedule'; day: string }
+  | { action: 'discard' };
+
 /**
  * Post-its de um intervalo fechado de dias, já na ordem de renderização.
  * A tela carrega uma semana por vez — nunca o mês inteiro.
@@ -62,15 +88,31 @@ export async function fetchRange(
   startDay: string,
   endDay: string,
   includeOverduePlanning = false,
-): Promise<DailyTaskRow[]> {
-  const data = await apiRequest<{ tasks: DailyTaskRow[] }>('/dailies', {
+): Promise<{ tasks: DailyTaskRow[]; carried: CarriedTask[] }> {
+  return apiRequest<{ tasks: DailyTaskRow[]; carried: CarriedTask[] }>('/dailies', {
     query: {
       start: startDay,
       end: endDay,
       includeOverduePlanning: includeOverduePlanning ? 'true' : undefined,
     },
   });
-  return data.tasks;
+}
+
+/** Linhas cruas do período, só para contar por semana nas abas. */
+export async function fetchCounts(startDay: string, endDay: string): Promise<DailyCountRow[]> {
+  const data = await apiRequest<{ rows: DailyCountRow[] }>('/dailies/stats', {
+    query: { start: startDay, end: endDay },
+  });
+  return data.rows;
+}
+
+/** Feito, remarcar ou descartar post-its em Planejamento, numa transação só. */
+export async function settleDailyTasks(ids: string[], action: SettleAction): Promise<string[]> {
+  const data = await apiRequest<{ settled: string[] }>('/dailies/settle', {
+    method: 'POST',
+    body: { ids, ...action },
+  });
+  return data.settled;
 }
 
 /** Ids de quem tem WhatsApp verificado e pode receber aviso (sem o número). */

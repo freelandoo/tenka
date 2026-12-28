@@ -7,6 +7,7 @@ Entrada para mudanças de confiabilidade do site, painel, API e integrações.
 3. [Contrato JSON de erros e readiness](../contracts/resilience-v1.schema.json).
 4. [Recuperação de produção](../runbooks/recuperacao-producao.md).
 5. [Execução backend](../handoffs/resiliencia-backend.md) e [execução frontend](../handoffs/resiliencia-frontend.md).
+6. [Diárias: ciclo da semana, pendências e avisos](0002-diarias-ciclo-semanal.md).
 
 Decisões técnicas ficam neste diretório; procedimento operacional, em `docs/runbooks`; contratos, em `docs/contracts`; avanço e evidências, em `docs/checkpoints`. Não adicionar outro catálogo paralelo nem duplicar regras de negócio nesses documentos.
 

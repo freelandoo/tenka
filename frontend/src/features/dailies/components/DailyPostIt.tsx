@@ -1,7 +1,7 @@
 import type { CSSProperties, MutableRefObject } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Bell, Repeat } from 'lucide-react';
+import { Bell, Check, Repeat } from 'lucide-react';
 import type { DailyTaskRow } from '../../../lib/supabase/database.types';
 import { postItPhysicality } from '../../projects/colors';
 
@@ -11,10 +11,11 @@ interface DailyPostItProps {
   projectName: string | null;
   /** Nome de quem vai executar; null quando o perfil foi removido. */
   assigneeName: string | null;
-  /** Planning item promoted from a previous week. */
-  isOverdue?: boolean;
+  /** Dia já passou e continua em Planejamento: "Atrasada" ou "Não feita". */
+  lateLabel?: string | null;
   isHighlighted?: boolean;
   onOpen(taskId: string): void;
+  onDone?(taskId: string): void;
   /** true logo após um drag — suprime o click fantasma que o segue. */
   dragGuard?: MutableRefObject<boolean>;
 }
@@ -27,9 +28,10 @@ export function DailyPostIt({
   task,
   projectName,
   assigneeName,
-  isOverdue = false,
+  lateLabel = null,
   isHighlighted = false,
   onOpen,
+  onDone,
   dragGuard,
 }: DailyPostItProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -67,11 +69,11 @@ export function DailyPostIt({
       data-postit-color={task.color_key}
       data-task-id={task.id}
       data-rescheduled={isHighlighted || undefined}
-      className={`postit postit--daily${isOverdue ? ' postit--overdue' : ''}${
+      className={`postit postit--daily${lateLabel ? ' postit--overdue' : ''}${
         isDragging ? ' postit--dragging' : ''
       }`}
       aria-label={`${task.title}.${task.start_time ? ` Às ${task.start_time.slice(0, 5)}.` : ''}${
-        task.series_id ? ' Repete.' : ''}${isOverdue ? ' Atrasado.' : ''} Responsável: ${
+        task.series_id ? ' Repete.' : ''}${lateLabel ? ` ${lateLabel}.` : ''} Responsável: ${
         assigneeName ?? 'não definido'
       }. Enter abre a edição; Espaço inicia o arraste.`}
       aria-roledescription="post-it arrastável"
@@ -85,13 +87,39 @@ export function DailyPostIt({
         sortableKeyDown?.(event);
       }}
     >
-      {isOverdue && (
-        <span className="postit__overdue-pin" aria-hidden="true" title="Planejamento atrasado" />
-      )}
+      <DailyPostItFlags task={task} lateLabel={lateLabel} />
       <DailyPostItWhen task={task} />
       <span className="postit__name">{task.title}</span>
       <DailyPostItMeta projectName={projectName} assigneeName={assigneeName} />
+      {task.row_key === 'execucao'
+        ? <span className="postit__check" aria-hidden="true"><Check size={13} /></span>
+        : onDone && (
+          <button type="button" className="postit__check" title="Marcar como feita"
+            aria-label={`Marcar ${task.title} como feita`}
+            // O arraste escuta mouse e toque separadamente; o botão não pode iniciá-lo.
+            onMouseDown={(event) => event.stopPropagation()}
+            onTouchStart={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (!dragGuard?.current) onDone(task.id);
+            }}>
+            <Check size={13} aria-hidden="true" />
+          </button>
+        )}
     </div>
+  );
+}
+
+/** Situação em texto, não só em cor: atraso e quantas vezes já foi adiada. */
+function DailyPostItFlags({ task, lateLabel }: { task: DailyTaskRow; lateLabel: string | null }) {
+  const carries = task.row_key === 'planejamento' ? task.carry_count ?? 0 : 0;
+  if (!lateLabel && !carries) return null;
+  return (
+    <span className="postit__flags">
+      {lateLabel && <span className="postit__late">{lateLabel}</span>}
+      {carries > 0 && <span>Adiada {carries}×</span>}
+    </span>
   );
 }
 
@@ -134,21 +162,21 @@ export function DailyPostItOverlay({
   task,
   projectName,
   assigneeName,
-  isOverdue = false,
+  lateLabel = null,
 }: {
   task: DailyTaskRow;
   projectName: string | null;
   assigneeName: string | null;
-  isOverdue?: boolean;
+  lateLabel?: string | null;
 }) {
   const phys = postItPhysicality(task.id);
   return (
     <div
       data-postit-color={task.color_key}
-      className={`postit postit--daily postit--overlay${isOverdue ? ' postit--overdue' : ''}`}
+      className={`postit postit--daily postit--overlay${lateLabel ? ' postit--overdue' : ''}`}
       style={{ '--postit-tilt': `${phys.tilt}deg` } as CSSProperties}
     >
-      {isOverdue && <span className="postit__overdue-pin" aria-hidden="true" />}
+      <DailyPostItFlags task={task} lateLabel={lateLabel} />
       <DailyPostItWhen task={task} />
       <span className="postit__name">{task.title}</span>
       <DailyPostItMeta projectName={projectName} assigneeName={assigneeName} />

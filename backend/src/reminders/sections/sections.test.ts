@@ -67,6 +67,23 @@ describe('mensagem "Projetos e diárias"', () => {
     expect(sectionsFitCadence('weekly', ['agenda_list'])).toBe(false);
   });
 
+  it('repetição atrasada vira uma linha, adiada aparece e a Equipe tem bloco próprio', async () => {
+    const series = (await db.query<{ id: string }>(
+      `insert into daily_task_series (title, frequency, weekdays, starts_on, generated_until)
+       values ('Stories', 'weekly', '{1,2,3}', '2026-11-20', '2099-01-01') returning id`)).rows[0]!.id;
+    const added = await db.query<{ id: string }>(`insert into daily_tasks (title, day, series_id, series_day, assigned_to_team) values
+      ('Stories', '2026-11-23', $1, '2026-11-23', true), ('Stories', '2026-11-24', $1, '2026-11-24', true),
+      ('Proposta', '2026-11-25', null, null, true) returning id`, [series]);
+    await db.query(`insert into daily_task_carries (task_id, from_day, to_day) values ($1, '2026-11-18', '2026-11-25')`,
+      [added.rows[2]!.id]);
+    const { text } = await buildReminderReport(pool(), 'daily', DATE, 'America/Sao_Paulo',
+      ['agenda_list'], new Date('2026-12-02T11:00:00Z'));
+    expect(text).toContain('🗓️ *Equipe · Diárias*');
+    expect(text).toContain('• Stories — 2 vezes desde 23/11\n• Proposta — 25/11 · adiada 1 vez');
+    await db.query('delete from daily_tasks where id = any($1::uuid[])', [added.rows.map((row) => row.id)]);
+    await db.query('delete from daily_task_series where id = $1', [series]);
+  });
+
   it('o responsável principal recebe "avisar o status do projeto" no próprio bloco', async () => {
     const ana = (await db.query<{ id: string }>("select id from profiles where name = 'Ana'")).rows[0]!.id;
     await db.query('update projects set lead_user_id = $1', [ana]);
@@ -133,7 +150,7 @@ describe('relatório semanal', () => {
     const rest = (report.snapshot as { sections: { indicators: Array<{ key: string; value: number | null }> } }).sections;
     expect(values(rest)).toMatchObject({
       projects_started_week: 3, projects_finalized_week: 1, projects_in_progress_now: 1,
-      tasks_done_week: 1, tasks_overdue_now: 1,
+      tasks_done_week: 1, tasks_overdue_now: 1, tasks_carried_week: 0,
       leads_new_clients_week: 0, leads_site_forms_week: 1,
       sales_projects_week: 3, sales_projects_cents_week: 300000,
       collections_sent_week: 0, recurring_clients: 0,

@@ -133,6 +133,8 @@ export interface DailyTaskRow {
   reminder_groups: string[];
   /** Grupos de cliente que alguém já confirmou ao salvar. */
   reminder_confirmed_groups: string[];
+  /** Quantas vezes passou do dia sem ser feito e foi levado adiante (0094). */
+  carry_count?: number;
   /** Regra atual da série, quando houver (vem do GET /dailies). */
   repeat?: DailyRepeatRule | null;
   created_by: string | null;

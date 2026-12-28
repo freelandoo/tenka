@@ -30,37 +30,15 @@ interface UseDailiesResult {
   /** Post-its por célula, ordenados por `position`. */
   cells: Map<string, DailyTaskRow[]>;
   taskById: Map<string, DailyTaskRow>;
-  /** Ids promoted from previous weeks into the current week. */
-  overdueTaskIds: Set<string>;
+  /** Planejados antes do intervalo e ainda abertos; vazio fora da semana atual. */
+  overdue: DailyTaskRow[];
+  /** Eram deste intervalo, não foram concluídos e seguiram adiante. */
+  carried: service.CarriedTask[];
   refresh(): Promise<void>;
   /** Move otimista: aplica local, persiste via RPC, restaura se falhar. */
   move(id: string, toDay: string, toRow: DailyRowKey, toIndex?: number): Promise<MoveResult>;
-}
-
-export interface PromotedDailies {
-  tasks: DailyTaskRow[];
-  overdueTaskIds: Set<string>;
-}
-
-/**
- * Promotes overdue planning tasks for display without changing their stored
- * dates. The original day is preserved until the user actually moves the task.
- */
-export function promoteOverduePlanning(
-  tasks: DailyTaskRow[],
-  currentWeekStart: string,
-  carryDay: string | null,
-): PromotedDailies {
-  const overdueTaskIds = new Set<string>();
-  if (!carryDay) return { tasks, overdueTaskIds };
-
-  const promoted = tasks.map((task) => {
-    if (task.row_key !== 'planejamento' || task.day >= currentWeekStart) return task;
-    overdueTaskIds.add(task.id);
-    return { ...task, day: carryDay };
-  });
-
-  return { tasks: promoted, overdueTaskIds };
+  /** Feito, remarcar ou descartar um ou vários post-its. */
+  settle(ids: string[], action: service.SettleAction): Promise<MoveResult>;
 }
 
 function groupByCell(tasks: DailyTaskRow[]): Map<string, DailyTaskRow[]> {
@@ -77,16 +55,17 @@ function groupByCell(tasks: DailyTaskRow[]): Map<string, DailyTaskRow[]> {
 
 /**
  * Carrega e movimenta os post-its de UMA semana. Trocar de semana, mês ou ano
- * simplesmente muda o intervalo — nunca há mais de 7 dias em memória.
+ * simplesmente muda o intervalo — em memória ficam os 7 dias e, na semana
+ * atual, o que sobrou aberto de antes, sempre com a data original.
  */
 export function useDailies(
   startDay: string | null,
   endDay: string | null,
   enabled: boolean,
-  carryDay: string | null = null,
+  includeOverdue = false,
 ): UseDailiesResult {
   const [tasks, setTasks] = useState<DailyTaskRow[]>([]);
-  const [overdueTaskIds, setOverdueTaskIds] = useState<Set<string>>(() => new Set());
+  const [carried, setCarried] = useState<service.CarriedTask[]>([]);
   const [status, setStatus] = useState<DailiesStatus>('loading');
   // Segura o refetch do polling enquanto há movimento otimista em voo, para
   // não sobrescrever o estado local com posições intermediárias.
@@ -98,18 +77,17 @@ export function useDailies(
     if (!startDay || !endDay || inFlight.current > 0) return;
     const version = ++refreshVersion.current;
     try {
-      const loaded = await service.fetchRange(startDay, endDay, carryDay !== null);
+      const loaded = await service.fetchRange(startDay, endDay, includeOverdue);
       if (version !== refreshVersion.current) return;
-      const promoted = promoteOverduePlanning(loaded, startDay, carryDay);
-      setTasks(promoted.tasks);
-      setOverdueTaskIds(promoted.overdueTaskIds);
+      setTasks(loaded.tasks);
+      setCarried(loaded.carried ?? []);
       setStatus('ready');
     } catch {
       if (version === refreshVersion.current) {
         setStatus((current) => (current === 'ready' ? current : 'error'));
       }
     }
-  }, [startDay, endDay, carryDay]);
+  }, [startDay, endDay, includeOverdue]);
 
   useEffect(() => {
     if (!enabled || !startDay || !endDay) return;
@@ -145,7 +123,6 @@ export function useDailies(
     ): Promise<MoveResult> => {
       if (inFlight.current > 0) return { ok: false, message: 'Aguarde o movimento anterior terminar.' };
       const snapshot = tasks;
-      const overdueSnapshot = overdueTaskIds;
       const task = tasks.find((t) => t.id === id);
       if (!task) return { ok: false, message: 'Post-it não encontrado.' };
 
@@ -170,13 +147,6 @@ export function useDailies(
       }
 
       setTasks(next);
-      if (overdueTaskIds.has(id)) {
-        setOverdueTaskIds((current) => {
-          const updated = new Set(current);
-          updated.delete(id);
-          return updated;
-        });
-      }
       inFlight.current += 1;
       refreshVersion.current += 1;
       try {
@@ -184,7 +154,6 @@ export function useDailies(
         return { ok: true };
       } catch (error) {
         setTasks(snapshot);
-        setOverdueTaskIds(overdueSnapshot);
         return {
           ok: false,
           message: error instanceof Error ? error.message : 'Falha ao mover o post-it.',
@@ -194,11 +163,33 @@ export function useDailies(
         void latestRefresh.current();
       }
     },
-    [tasks, overdueTaskIds],
+    [tasks],
   );
+
+  const settle = useCallback(async (ids: string[], action: service.SettleAction): Promise<MoveResult> => {
+    if (inFlight.current > 0) return { ok: false, message: 'Aguarde a alteração anterior terminar.' };
+    inFlight.current += 1;
+    refreshVersion.current += 1;
+    try {
+      const settled = await service.settleDailyTasks(ids, action);
+      return settled.length ? { ok: true }
+        : { ok: false, message: 'Este post-it já tinha sido resolvido por outra pessoa.' };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : 'Falha ao atualizar o post-it.' };
+    } finally {
+      inFlight.current -= 1;
+      void latestRefresh.current();
+    }
+  }, []);
 
   const cells = useMemo(() => groupByCell(tasks), [tasks]);
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
-  return { status, cells, taskById, overdueTaskIds, refresh, move };
+  const overdue = useMemo(
+    () => (startDay && includeOverdue
+      ? tasks.filter((t) => t.row_key === 'planejamento' && t.day < startDay) : []),
+    [tasks, startDay, includeOverdue],
+  );
+
+  return { status, cells, taskById, overdue, carried, refresh, move, settle };
 }

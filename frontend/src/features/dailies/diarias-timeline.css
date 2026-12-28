@@ -1,0 +1,121 @@
+/* Diárias — linha do tempo: que semana é esta, o que ficou para trás e para onde foi.
+   Situação sempre em texto + forma; a cor só reforça. */
+
+/* ---- abas de semana ---- */
+.diarias__week { min-width: 148px; gap: 4px; }
+.diarias__week-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.diarias__week-phase { font-size: 11px; color: var(--panel-text-dim); }
+.diarias__week-status { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; font-size: 12px; color: var(--panel-text-dim); }
+.diarias__week-status svg { color: var(--panel-ok); }
+.diarias__week-status[data-late] { color: #ff8a87; }
+.diarias__week[data-phase='past'] { border-style: dashed; background: transparent; }
+.diarias__week[data-phase='past'][aria-selected='true'] { border-color: var(--panel-line-strong); background: var(--panel-surface-2); }
+.diarias__week[data-phase='current'] { border-color: rgba(241, 90, 36, 0.5); }
+.diarias__week[data-phase='current'] .diarias__week-phase { padding: 1px 8px; border-radius: 999px; background: var(--panel-accent); color: #140601; font-weight: 700; }
+
+/* ---- situação da semana ---- */
+.diarias__status-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-height: 52px;
+  padding: 9px 14px;
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  background: var(--panel-surface);
+  color: var(--panel-text-dim);
+  font-size: 13.5px;
+}
+.diarias__status-bar > svg { flex: none; }
+.diarias__status-bar p { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.diarias__status-bar strong { color: var(--panel-text); }
+.diarias__status-bar small { flex-basis: 100%; font-size: 12.5px; }
+.diarias__status-bar[data-phase='past'] { border-style: dashed; border-color: var(--panel-line-strong); background: transparent; }
+.diarias__status-bar[data-phase='current'] > svg { color: var(--panel-accent); }
+.diarias__status-late { color: #ff8a87; }
+
+/* ---- grade no passado ---- */
+.diarias__dayhead[data-past] .diarias__daydate { color: var(--panel-text-dim); }
+.diarias .diarias__rowlabel { flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; letter-spacing: 0.08em; }
+.diarias .diarias__rowlabel small { font-family: var(--panel-font); font-size: 11.5px; letter-spacing: 0; text-transform: none; color: var(--panel-text-dim); }
+.diarias__grid[data-phase='past'] .diarias__cell { background: transparent; }
+/* O que foi feito vira registro (recuado); o que ficou aberto continua em destaque. */
+.diarias__grid[data-phase='past'] .postit--daily:not(.postit--overdue) { filter: saturate(0.4) brightness(0.78); box-shadow: none; }
+
+/* ---- post-it ---- */
+.postit--daily .postit__name { display: block; }
+/* Vindo da lista de pendentes, o arraste herdaria a largura da linha inteira. */
+.postit--daily.postit--overlay { max-width: 170px; }
+.postit__flags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 28px 5px 0; }
+.postit__flags > span { padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.postit__flags > .postit__late { border-color: transparent; background: #a3131a; color: #fff; }
+.postit--daily:not(:has(.postit__flags)) .postit__when { margin-right: 28px; }
+.postit__check {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1.5px solid var(--postit-ink);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--postit-ink);
+}
+span.postit__check { background: var(--postit-ink); color: var(--postit-bg-a); }
+button.postit__check { cursor: pointer; opacity: 0.7; }
+button.postit__check svg { opacity: 0; }
+button.postit__check:hover, button.postit__check:focus-visible { opacity: 1; background: rgba(255, 255, 255, 0.5); }
+button.postit__check:hover svg, button.postit__check:focus-visible svg { opacity: 1; }
+button.postit__check:focus-visible { outline: 2px solid var(--postit-ink); outline-offset: 2px; }
+/* Alvo de toque maior que o desenho do círculo. */
+button.postit__check::after { content: ''; position: absolute; inset: -9px; }
+
+/* ---- rastro de quem seguiu adiante ---- */
+.daily-carried {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px dashed var(--panel-line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--panel-text-dim);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+.daily-carried > span { overflow-wrap: anywhere; }
+.daily-carried small { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--panel-text); }
+.daily-carried:hover { border-color: var(--panel-accent); color: var(--panel-text); }
+.daily-carried:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
+
+/* ---- pendentes de semanas anteriores ---- */
+.daily-tray { display: grid; justify-items: start; gap: 10px; padding: 14px; border: 1px solid rgba(239, 83, 80, 0.36); border-radius: 12px; background: rgba(239, 83, 80, 0.05); }
+.daily-tray header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.daily-tray h3 { margin: 0; font-size: 15px; }
+.daily-tray h3 span { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(239, 83, 80, 0.2); color: #ff8a87; font-size: 12.5px; }
+.daily-tray header p { margin: 0; font-size: 13px; color: var(--panel-text-dim); }
+.daily-tray ul { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; }
+.daily-tray li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--panel-line); }
+.daily-tray li[data-dragging] { opacity: 0.4; }
+.daily-tray__grip { display: grid; place-items: center; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: linear-gradient(168deg, var(--postit-bg-a), var(--postit-bg-b)); color: var(--postit-ink); }
+button.daily-tray__grip { cursor: grab; touch-action: none; }
+.daily-tray__title { display: grid; gap: 2px; padding: 4px; border: 0; background: none; color: var(--panel-text); text-align: left; cursor: pointer; }
+.daily-tray__title strong { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+.daily-tray__title span { font-size: 12.5px; color: var(--panel-text-dim); }
+.daily-tray__title:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.daily-tray :is(.daily-tray__grip, .daily-tray__title):focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
+.daily-tray__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.daily-tray__actions .panel-input { width: auto; min-height: 32px; padding-block: 0; }
+.daily-tray__confirm { font-size: 13px; color: var(--panel-text); }
+
+@media (max-width: 900px) {
+  .diarias .diarias__weeks { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+  .diarias .diarias__week { flex: none; }
+  .daily-tray li { grid-template-columns: 32px minmax(0, 1fr); padding: 10px 0; }
+  .daily-tray__actions { grid-column: 1 / -1; }
+  .daily-tray__actions .panel-btn { min-height: 40px; }
+}

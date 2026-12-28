@@ -154,7 +154,7 @@ export const dailies: SectionModule = {
                 count(*) filter (where day < $1::date and row_key = 'planejamento')::int as tasks_overdue
            from public.daily_tasks where day <= $1::date`, [date, yesterday]);
       const people = await db.query<{ name: string; today: number; overdue: number }>(
-        `select coalesce(pr.name, 'Sem responsável') as name,
+        `select case when t.assigned_to_team then 'Equipe' else coalesce(pr.name, 'Sem responsável') end as name,
                 count(*) filter (where t.day = $1::date)::int as today,
                 count(*) filter (where t.day < $1::date)::int as overdue
            from public.daily_tasks t left join public.profiles pr on pr.id = t.assignee_id
@@ -174,16 +174,20 @@ export const dailies: SectionModule = {
   weekly: {
     metrics: [
       ['tasks_done_week', 'Feitas na semana', 'count'],
+      ['tasks_carried_week', 'Levadas para outra semana', 'count'],
       ['tasks_overdue_now', 'Atrasadas acumuladas', 'count'],
     ],
     async load({ db, date, week }) {
       const [totals, people] = await Promise.all([
         db.query<Record<string, number>>(
           `select count(*) filter (where row_key = 'execucao' and day >= $1::date and day < $2::date)::int as tasks_done_week,
-                  count(*) filter (where row_key = 'planejamento' and day < $3::date)::int as tasks_overdue_now
+                  count(*) filter (where row_key = 'planejamento' and day < $3::date)::int as tasks_overdue_now,
+                  (select count(*) from public.daily_task_carries
+                    where from_day >= $1::date and from_day < $2::date and to_day >= $2::date)::int as tasks_carried_week
              from public.daily_tasks`, [week.from, week.to, date]),
         db.query<{ name: string; done: number }>(
-          `select coalesce(pr.name, 'Sem responsável') as name, count(*)::int as done
+          `select case when t.assigned_to_team then 'Equipe' else coalesce(pr.name, 'Sem responsável') end as name,
+                  count(*)::int as done
              from public.daily_tasks t left join public.profiles pr on pr.id = t.assignee_id
             where t.row_key = 'execucao' and t.day >= $1::date and t.day < $2::date
             group by 1 order by 2 desc, 1`, [week.from, week.to]).catch(() => null),
@@ -193,7 +197,9 @@ export const dailies: SectionModule = {
     },
     compact(items, lines) {
       if (items.some((item) => item.value === null)) return ['🗓️ Diárias: indisponível'];
+      const carried = Number(pick(items, 'tasks_carried_week'));
       return [`🗓️ Diárias: ${plural(Number(pick(items, 'tasks_done_week')), 'feita', 'feitas')}`
+        + (carried ? ` · ${plural(carried, 'levada adiante', 'levadas adiante')}` : '')
         + ` · ${plural(Number(pick(items, 'tasks_overdue_now')), 'atrasada', 'atrasadas')}`, ...lines];
     },
   },
