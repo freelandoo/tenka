@@ -14,15 +14,20 @@ Uma tarefa atrasada aparecia na semana atual dentro da célula de hoje, com a da
 | [Jira, concluir sprint](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/) | Uma pessoa escolhe o destino do que não terminou | Nada muda de dia sozinho: feita, novo dia ou descartar |
 | [Sunsama, rollover](https://help.sunsama.com/docs/getting-started/basics/task-rollover-and-recurring-tasks-the-basics) | Repetição não se acumula em duplicata | Ocorrências sem registro viram um item só |
 | [Kanban University](https://kanban.university/kanban-guide/) | Regras explícitas e visíveis junto do quadro | Situação escrita na aba, na faixa e no post-it |
+| [Trello, recolher lista](https://support.atlassian.com/trello/docs/collapse-or-expand-a-list/) | Lista recolhida mostra só nome e contagem | Feitas do dia viram "N feitas" |
+| [Scrum.org, quadro legível](https://www.scrum.org/resources/blog/dont-get-lost-your-plans) | Menos campos no cartão | Cartão com título e uma linha de contexto; nada redundante |
+| [Sunsama, planejamento semanal](https://help.sunsama.com/docs/usage-guides/weekly-objectives/weekly-planning) | Planejar na segunda, rever na sexta, com ação de levar adiante | "Revisão da semana" de sexta a domingo, com "Próxima segunda" |
 
 Alternativa descartada: rolagem automática como no Linear e no Sunsama. Ela mudaria datas sem decisão de ninguém e, aqui, a data também dispara aviso no WhatsApp.
 
 ## Regras
 
-- **Feita** = linha Execução. **A fazer** = linha Planejamento.
+- **Feita** = `row_key` `execucao`. **A fazer** = `planejamento`. Na tela não são mais duas linhas: cada dia é uma coluna, com as feitas recolhidas embaixo.
 - **Atrasada** = em Planejamento com dia anterior a hoje (São Paulo). Mesma regra na tela e no relatório.
 - **Pendente** = atrasada de semana anterior. Aparece na lista do topo da semana atual, com a data original.
 - **Levada adiante** = tinha passado do dia e mudou para depois. Replanejar antes da data não conta. Voltar para trás desfaz.
+- **Quadro**: hoje é mais largo, fim de semana vazio encolhe e, em largura pequena, os dias empilham. Não há rolagem lateral.
+- **Cartão**: a cor do post-it é uma faixa. O próprio nome não aparece em "Minhas"; "Adiada N×" aparece a partir de 2.
 - **Dia do "feito"**: tarefa avulsa entra em hoje; repetição atrasada fica no próprio dia.
 
 ## Módulos
@@ -35,7 +40,7 @@ Alternativa descartada: rolagem automática como no Linear e no Sunsama. Ela mud
 | Back-end | `reminders/sections/{lists,operations}.ts` | Texto e números do WhatsApp |
 | Front-end | `dailies/timeline.ts` | Regras puras de tempo, testadas |
 | Front-end | `hooks/{useDailies,useDailyCounts,useToday}.ts` | Dados da semana, contagem das abas, virada do dia |
-| Front-end | `components/Daily{WeekTabs,WeekStatus,OverdueTray,CarriedNote}.tsx` | Uma peça visual cada |
+| Front-end | `components/Daily{Grid,Day,Card,WeekTabs,WeekStatus,OverdueTray,CarriedNote}.tsx` | Uma peça visual cada |
 
 ### Contrato
 
@@ -52,6 +57,8 @@ Alternativa descartada: rolagem automática como no Linear e no Sunsama. Ela mud
 | Pendente avulsa | Feita, Para hoje, Outro dia, Descartar ou arrastar para um dia |
 | Repetição sem registro há vários dias | Um item; Todas feitas ou Descartar |
 | Atraso dentro da semana atual | Fica no próprio dia, marcada "Atrasada" |
+| Marcou como feita por engano | Abrir "N feitas" e clicar no círculo reabre |
+| Sexta a domingo | A lista do topo inclui as atrasadas da própria semana e oferece "Próxima segunda" |
 | Adiada várias vezes | "Adiada N×" no post-it e no relatório diário |
 | Remarcar para hoje com horário vencido | A tela informa que o WhatsApp não vai avisar |
 | Duas pessoas resolvem a mesma | A segunda recebe aviso; nada é refeito |
@@ -72,9 +79,12 @@ Alternativa descartada: rolagem automática como no Linear e no Sunsama. Ela mud
 - Descartar apaga o post-it e o rastro; a exclusão continua na auditoria.
 - Reversão: o front-end anterior funciona com a API nova. A tabela 0094 pode ficar sem uso.
 
-## Proposta de processo (a combinar com a equipe)
+## Processo da equipe
 
-1. **Segunda, ao abrir:** zerar "Pendentes de semanas anteriores".
-2. **Todo dia:** marcar como feita na hora, pelo círculo do post-it.
-3. **Sexta:** rever o que está atrasado e planejar a próxima semana.
-4. **Adiada 3 vezes:** não remarcar de novo; dividir, passar para outra pessoa ou descartar.
+Definido com o operador em 28/12/2026, como primeira versão:
+
+1. **Todo dia:** terminou, clica no círculo na hora. É isso que atualiza a tela e o relatório do WhatsApp.
+2. **Sexta:** resolver a "Revisão da semana": feita, próxima segunda, outro dia ou descartar.
+3. **Segunda:** o que ninguém resolveu volta em "Pendentes de semanas anteriores" e fica lá até alguém decidir.
+
+Fora desta versão: limite de adiamentos e regra para dividir ou repassar tarefa.

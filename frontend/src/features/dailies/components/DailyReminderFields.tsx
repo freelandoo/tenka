@@ -118,7 +118,7 @@ export function DailyReminderFields({
         <p className={`panel-field__hint${warn ? ' daily-reminders__warn' : ''}`}>
           {warn
               ? `${personalName ?? 'A pessoa escolhida'} ainda não verificou um WhatsApp em Meu perfil: o aviso pessoal não vai sair.`
-              : 'Os avisos param se o post-it for para Execução.'}
+              : 'Os avisos param quando a tarefa for marcada como feita.'}
         </p>
       )}
     </fieldset>

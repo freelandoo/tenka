@@ -7,7 +7,7 @@ import type {
 } from '../../../lib/supabase/database.types';
 import type { BoardProject } from '../../projects/services/projectsService';
 import { useToast } from '../../panel/ToastContext';
-import { useDailies } from '../hooks/useDailies';
+import { cellKey, useDailies } from '../hooks/useDailies';
 import {
   MONTH_LABELS,
   defaultWeekIndex,
@@ -16,7 +16,7 @@ import {
 } from '../weeks';
 import { useToday } from '../hooks/useToday';
 import { useDailyCounts } from '../hooks/useDailyCounts';
-import { dayLabel, doneDay, groupOverdue, isMine, reminderMissed, summarize } from '../timeline';
+import { dayLabel, doneDay, groupOverdue, isMine, isOverdue, isReviewTime, reminderMissed, summarize } from '../timeline';
 import type { SettleAction } from '../services/dailiesService';
 import { DailyGrid } from './DailyGrid';
 import { DailyWeekStatus } from './DailyWeekStatus';
@@ -85,7 +85,11 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
   const visibleTasks = useMemo(
     () => [...taskById.values()].filter((task) => visibleTaskIds.has(task.id)), [taskById, visibleTaskIds]);
   const visibleCarried = useMemo(() => carried.filter(belongs), [carried, belongs]);
-  const overdueGroups = useMemo(() => groupOverdue(overdue.filter(belongs)), [overdue, belongs]);
+  const review = isCurrentWeek && isReviewTime(today);
+  const overdueGroups = useMemo(() => groupOverdue([
+    ...overdue.filter(belongs),
+    ...(review ? visibleTasks.filter((task) => isOverdue(task, today) && !overdue.some((item) => item.id === task.id)) : []),
+  ]), [overdue, belongs, review, visibleTasks, today]);
 
   const showHighlight = status === 'ready' && highlightedTaskId !== null
     && visibleTaskIds.has(highlightedTaskId);
@@ -104,6 +108,15 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     () => new Map(profiles.map((p) => [p.id, p.name])),
     [profiles],
   );
+
+  const projectNameOf = (task: DailyTaskRow) =>
+    task.project_id ? projectNameById.get(task.project_id) ?? null : null;
+  // Em "Minhas", repetir o próprio nome em cada cartão não informa nada.
+  const assigneeNameOf = (task: DailyTaskRow) => {
+    if (task.assigned_to_team) return 'Equipe';
+    if (!task.assignee_id || (filter === 'mine' && task.assignee_id === currentUserId)) return null;
+    return assigneeNameById.get(task.assignee_id) ?? null;
+  };
 
   // Trocar mês/ano reposiciona na semana de hoje quando ela existe no período
   // escolhido; caso contrário, na primeira semana.
@@ -162,7 +175,7 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     if (action.action === 'done') {
       const day = doneDay(task, today);
       toast('success', ids.length > 1 ? `${ids.length} registradas como feitas, cada uma no seu dia.`
-        : `Feita. Registrada em Execução de ${day === today ? 'hoje' : dayLabel(day)}.`);
+        : `Feita. Registrada em Feitas de ${day === today ? 'hoje' : dayLabel(day)}.`);
     } else if (action.action === 'reschedule') {
       toast('success', `Remarcada para ${action.day === today ? 'hoje' : dayLabel(action.day)}.`);
       warnMissedReminder(task, action.day);
@@ -195,57 +208,43 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     [taskById],
   );
 
+  const handleReopen = useCallback((id: string) => {
+    const task = taskById.get(id);
+    if (task) handleMove(id, task.day, 'planejamento', cells.get(cellKey(task.day, 'planejamento'))?.length ?? 0);
+  }, [taskById, cells, handleMove]);
+
   const handleAdd = useCallback((day: string, rowKey: DailyRowKey) => {
     setForm({ mode: 'create', day, rowKey });
   }, []);
 
+  const controls = (
+    <div className="diarias__controls">
+      <select className="panel-select diarias__select" aria-label="Mês" value={month}
+        onChange={(event) => changeMonth(Number(event.target.value))}>
+        {MONTH_LABELS.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
+      </select>
+      <select className="panel-select diarias__select" aria-label="Ano" value={year}
+        onChange={(event) => changeYear(Number(event.target.value))}>
+        {[...new Set([...yearOptions(initial.year), year])].sort((a, b) => a - b).map((option) => (
+          <option key={option} value={option}>{option}</option>
+        ))}
+      </select>
+      {!isCurrentWeek && (
+        <button type="button" className="panel-btn panel-btn--sm" onClick={() => goToDay(today)}>Hoje</button>
+      )}
+      <div className="diarias__filter" role="group" aria-label="Filtrar post-its por responsável">
+        <button type="button" className="diarias__filter-button"
+          aria-pressed={filter === 'mine'} onClick={() => setFilter('mine')}>Minhas</button>
+        <button type="button" className="diarias__filter-button"
+          aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
+      </div>
+    </div>
+  );
+
   return (
     <section className="diarias">
-      <div className="diarias__controls">
-        <div className="diarias__period">
-          <label className="panel-eyebrow" htmlFor="diarias-month">
-            Mês
-          </label>
-          <select
-            id="diarias-month"
-            className="panel-select diarias__select"
-            value={month}
-            onChange={(event) => changeMonth(Number(event.target.value))}
-          >
-            {MONTH_LABELS.map((label, index) => (
-              <option key={label} value={index + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="diarias__period">
-          <label className="panel-eyebrow" htmlFor="diarias-year">
-            Ano
-          </label>
-          <select
-            id="diarias-year"
-            className="panel-select diarias__select"
-            value={year}
-            onChange={(event) => changeYear(Number(event.target.value))}
-          >
-            {[...new Set([...yearOptions(initial.year), year])].sort((a, b) => a - b).map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="diarias__filter" role="group" aria-label="Filtrar post-its por responsável">
-          <button type="button" className="panel-btn diarias__filter-button"
-            aria-pressed={filter === 'mine'} onClick={() => setFilter('mine')}>Minhas</button>
-          <button type="button" className="panel-btn diarias__filter-button"
-            aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
-        </div>
-      </div>
-
       <DailyGrid
+        controls={controls}
         weeks={weeks}
         activeWeekStart={week?.start}
         onSelectWeek={setWeekIndex}
@@ -258,8 +257,8 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
         taskById={taskById}
         carried={visibleCarried}
         summaries={summaries}
-        projectNameById={projectNameById}
-        assigneeNameById={assigneeNameById}
+        projectNameOf={projectNameOf}
+        assigneeNameOf={assigneeNameOf}
         visibleTaskIds={visibleTaskIds}
         highlightedTaskId={showHighlight ? highlightedTaskId : null}
         onMove={handleMove}
@@ -267,18 +266,18 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
         onOpen={handleOpen}
         onAdd={handleAdd}
         onDone={(id) => { void handleSettle([id], { action: 'done' }); }}
+        onReopen={handleReopen}
         onFollow={(item) => {
           goToDay(item.day);
           setHighlightedTaskId(item.task_id);
         }}
       >
-        {status === 'ready' && week && (
-          <DailyWeekStatus week={week} today={today} summary={summarize(visibleTasks, week, today)}
-            carriedCount={new Set(visibleCarried.map((item) => item.task_id)).size}
-            onGoToday={() => goToDay(today)} />
+        {status === 'ready' && week && week.end < today && (
+          <DailyWeekStatus summary={summarize(visibleTasks, week, today)}
+            carriedCount={new Set(visibleCarried.map((item) => item.task_id)).size} />
         )}
-        {status === 'ready' && (
-          <DailyOverdueTray groups={overdueGroups} today={today} onOpen={handleOpen} onSettle={handleSettle}
+        {status === 'ready' && week && (
+          <DailyOverdueTray groups={overdueGroups} today={today} weekStart={week.start} review={review} onOpen={handleOpen} onSettle={handleSettle}
             ownerName={(id) => {
               const task = taskById.get(id);
               if (task?.assigned_to_team) return 'Equipe';

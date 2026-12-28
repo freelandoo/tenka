@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyTaskRow } from '../../lib/supabase/database.types';
-import { dayLabel, doneDay, groupOverdue, isMine, isOverdue, reminderMissed, summarize, weekPhase } from './timeline';
+import { dayLabel, dayWidth, doneDay, groupOverdue, isMine, isOverdue, isReviewTime, nextMonday, reminderMissed, summarize, weekPhase } from './timeline';
 
 const TODAY = '2026-12-30'; // quarta, semana de 28/12 a 03/01
 const WEEK = { start: '2026-12-28', end: '2027-01-03' };
@@ -8,6 +8,19 @@ const task = (id: string, day: string, extra: Partial<DailyTaskRow> = {}) =>
   ({ id, day, row_key: 'planejamento', position: 0, series_id: null, ...extra }) as DailyTaskRow;
 
 describe('linha do tempo das diárias', () => {
+  it('revisão vai de sexta a domingo e empurra para a segunda seguinte', () => {
+    const week = ['2026-12-28', '2026-12-29', TODAY, '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+    expect(week.map(isReviewTime)).toEqual([false, false, false, false, true, true, true]);
+    expect(new Set(week.map(nextMonday))).toEqual(new Set(['2027-01-04']));
+  });
+
+  it('hoje ganha largura mesmo vazio; só fim de semana vazio encolhe', () => {
+    const plain = dayWidth({ isToday: false, isWeekend: false, isEmpty: true });
+    expect(dayWidth({ isToday: false, isWeekend: true, isEmpty: false })).toBe(plain);
+    expect(dayWidth({ isToday: false, isWeekend: true, isEmpty: true })).not.toBe(plain);
+    expect(dayWidth({ isToday: true, isWeekend: true, isEmpty: true })).toBe('minmax(0, 1.4fr)');
+  });
+
   it('separa semana passada, atual (nas duas pontas) e futura', () => {
     expect(weekPhase({ start: '2026-12-21', end: '2026-12-27' }, TODAY)).toBe('past');
     expect(weekPhase(WEEK, WEEK.start)).toBe('current');

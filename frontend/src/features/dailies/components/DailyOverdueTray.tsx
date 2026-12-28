@@ -2,19 +2,23 @@ import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Check, GripVertical, Repeat } from 'lucide-react';
 import type { SettleAction } from '../services/dailiesService';
-import { dayLabel, daysBetween, plural, type OverdueGroup } from '../timeline';
+import { dayLabel, daysBetween, nextMonday, plural, type OverdueGroup } from '../timeline';
 
-const COLLAPSED = 5;
+const COLLAPSED = 3;
 
 interface TrayActions {
   today: string;
+  /** Segunda da semana aberta: o que é dela já está no quadro e não se arrasta daqui. */
+  weekStart: string;
+  /** Sexta a domingo: inclui as atrasadas da própria semana e oferece a próxima segunda. */
+  review: boolean;
   ownerName(taskId: string): string | null;
   onOpen(taskId: string): void;
   /** Resolve true quando deu certo; a linha some no recarregamento. */
   onSettle(ids: string[], action: SettleAction): Promise<boolean>;
 }
 
-/** O que sobrou aberto de semanas anteriores, com a data original e a decisão ao lado. */
+/** O que ficou para trás, com a data original e a decisão ao lado. Fica até alguém decidir. */
 export function DailyOverdueTray({ groups, ...actions }: TrayActions & { groups: OverdueGroup[] }) {
   const [expanded, setExpanded] = useState(false);
   if (!groups.length) return null;
@@ -23,8 +27,8 @@ export function DailyOverdueTray({ groups, ...actions }: TrayActions & { groups:
   return (
     <section className="daily-tray" aria-labelledby="daily-tray-title">
       <header>
-        <h3 id="daily-tray-title">Pendentes de semanas anteriores <span>{total}</span></h3>
-        <p>Para cada uma: marque como feita, escolha um novo dia ou descarte.</p>
+        <h3 id="daily-tray-title">{actions.review ? 'Revisão da semana' : 'Pendentes de semanas anteriores'} <span>{total}</span></h3>
+        <p>{actions.review ? 'Decida o que ficou para trás antes de fechar a semana.' : 'Ficam aqui até alguém marcar como feita, remarcar ou descartar.'}</p>
       </header>
       <ul>
         {visible.map((group) => <TrayItem key={group.key} group={group} {...actions} />)}
@@ -38,14 +42,17 @@ export function DailyOverdueTray({ groups, ...actions }: TrayActions & { groups:
   );
 }
 
-function TrayItem({ group, today, ownerName, onOpen, onSettle }: TrayActions & { group: OverdueGroup }) {
+function TrayItem({ group, today, weekStart, review, ownerName, onOpen, onSettle }: TrayActions & { group: OverdueGroup }) {
   const [mode, setMode] = useState<'idle' | 'date' | 'discard'>('idle');
   const [day, setDay] = useState(today);
   const [busy, setBusy] = useState(false);
   const oldest = group.tasks[0];
   const latest = group.tasks[group.tasks.length - 1];
   const many = group.tasks.length > 1;
-  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: oldest.id, disabled: many || busy });
+  const onBoard = oldest.day >= weekStart;
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
+    id: onBoard ? `review:${oldest.id}` : oldest.id, disabled: many || onBoard || busy,
+  });
 
   async function settle(action: SettleAction) {
     setBusy(true);
@@ -64,7 +71,9 @@ function TrayItem({ group, today, ownerName, onOpen, onSettle }: TrayActions & {
 
   return (
     <li ref={setNodeRef} data-postit-color={oldest.color_key} data-dragging={isDragging || undefined}>
-      {many ? <span className="daily-tray__grip" aria-hidden="true"><Repeat size={14} /></span> : (
+      {many || onBoard ? (
+        <span className="daily-tray__grip" aria-hidden="true">{many && <Repeat size={14} />}</span>
+      ) : (
         <button type="button" className="daily-tray__grip" {...attributes} {...listeners}
           aria-label={`Arrastar ${oldest.title} para um dia`}>
           <GripVertical size={16} aria-hidden="true" />
@@ -82,6 +91,8 @@ function TrayItem({ group, today, ownerName, onOpen, onSettle }: TrayActions & {
           {!many && <>
             <button type="button" className="panel-btn panel-btn--sm" disabled={busy}
               onClick={() => void settle({ action: 'reschedule', day: today })}>Para hoje</button>
+            {review && <button type="button" className="panel-btn panel-btn--sm" disabled={busy}
+              onClick={() => void settle({ action: 'reschedule', day: nextMonday(today) })}>Próxima segunda</button>}
             <button type="button" className="panel-btn panel-btn--sm" disabled={busy}
               onClick={() => { setDay(today); setMode('date'); }}>Outro dia</button>
           </>}

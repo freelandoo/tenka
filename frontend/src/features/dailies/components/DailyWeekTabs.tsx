@@ -31,10 +31,10 @@ function DailyWeekTab({ week, today, summary, selected, onSelect }: {
     >
       <span className="diarias__week-top">
         <span className="diarias__week-index">S{week.index}</span>
-        <span className="diarias__week-phase">{PHASE_LABEL[phase]}</span>
+        <span className="diarias__week-range">{week.label}</span>
       </span>
-      <span className="diarias__week-range">{week.label}</span>
       <span className="diarias__week-status" data-late={(phase !== 'future' && (summary?.late ?? 0) > 0) || undefined}>
+        <span className="diarias__week-phase">{PHASE_LABEL[phase]}</span>
         {complete && <Check size={11} aria-hidden="true" />}
         {summary ? statusText(phase, summary) : ' '}
       </span>

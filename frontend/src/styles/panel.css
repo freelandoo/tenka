@@ -2076,9 +2076,8 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 }
 
 /* ============================== DIÁRIAS ==================================
-   Grade semanal: 7 colunas (segunda→domingo) × 2 linhas (planejamento em
-   cima, execução embaixo). O post-it é o mesmo do Kanban, em escala menor —
-   cabem vários por célula sem a coluna virar uma torre.
+   Controles e abas de semana. O quadro e os cartões ficam em
+   features/dailies/diarias-timeline.css.
    ======================================================================== */
 
 .diarias { display: grid; gap: 18px; }
@@ -2168,164 +2167,10 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
   color: var(--panel-text);
 }
 
-.postit--daily[data-rescheduled='true'] {
-  outline: 2px solid var(--panel-accent);
-  outline-offset: 2px;
-}
-
-/* ---- grade ---- */
-.diarias__scroll {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  padding-bottom: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-}
-
-.diarias__grid {
-  display: grid;
-  /* rótulo das linhas + os 7 dias */
-  grid-template-columns: 104px repeat(7, minmax(158px, 1fr));
-  gap: 10px;
-  /* abaixo disso as colunas ficam ilegíveis: o container rola na horizontal */
-  min-width: 1180px;
-}
-
-.diarias__corner { grid-column: 1; }
-
-.diarias__dayhead {
-  display: grid;
-  gap: 3px;
-  justify-items: center;
-  padding: 10px 6px;
-  border: 1px solid var(--panel-line);
-  border-radius: 10px;
-  background: var(--panel-bg-raise);
-}
-
-.diarias__dayname {
-  font-family: var(--panel-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--panel-text-dim);
-}
-
-.diarias__daydate {
-  font-family: var(--panel-mono);
-  font-size: 12.5px;
-  color: var(--panel-text);
-}
-
-/* Dia de hoje: é o que o usuário procura primeiro ao abrir a aba. */
-.diarias__dayhead--today {
-  border-color: rgba(241, 90, 36, 0.55);
-  background: var(--panel-accent-soft);
-}
-.diarias__dayhead--today .diarias__dayname { color: var(--panel-accent); }
-
-/* Bordas do mês vizinho continuam utilizáveis, só recuam visualmente. */
-.diarias__dayhead--outside { opacity: 0.45; }
-
-.diarias__rowlabel {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 4px;
-  text-align: right;
-  font-family: var(--panel-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--panel-text-dim);
-}
-
-.diarias__rowlabel[data-row='execucao'] { color: var(--panel-ok); }
-
-.diarias__cellwrap { display: flex; }
-
-.diarias__cell {
-  flex: 1;
-  min-height: 168px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px 10px 10px;
-  border: 1px dashed rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.012);
-  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
-}
-
-.diarias__cell[data-row='execucao'] {
-  background: rgba(95, 211, 148, 0.035);
-  border-color: rgba(95, 211, 148, 0.14);
-}
-
-.diarias__cell--over {
-  border-style: solid;
-  border-color: rgba(241, 90, 36, 0.55);
-  background: var(--panel-accent-soft);
-  box-shadow: 0 0 0 1px rgba(241, 90, 36, 0.28), 0 0 34px rgba(241, 90, 36, 0.12);
-}
-
-.diarias__cellwrap--today .diarias__cell { border-color: rgba(241, 90, 36, 0.28); }
-
-/* Botão de colar post-it: discreto até a célula receber o ponteiro. */
-.diarias__add {
-  margin-top: auto;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 30px;
-  border: 1px dashed rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--panel-text-faint);
-  cursor: pointer;
-  opacity: 0.5;
-  transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease;
-}
-
-.diarias__cell:hover .diarias__add { opacity: 1; }
-.diarias__add:hover { color: var(--panel-accent); border-color: rgba(241, 90, 36, 0.5); }
-.diarias__add:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--panel-accent);
-  outline-offset: 2px;
-}
-
 .diarias__status {
   padding: 46px 12px;
   text-align: center;
   color: var(--panel-text-faint);
-}
-
-/* ---- post-it em escala de diária ---- */
-.postit--daily { min-height: 74px; padding: 13px 12px 30px; }
-.postit--daily::before { width: 40px; height: 11px; top: -5px; }
-.postit--daily .postit__name {
-  font-size: clamp(16px, 1.15vw, 19px);
-  line-height: 1.14;
-  padding-right: 26px;
-}
-.postit--daily .postit__company { left: 11px; bottom: 5px; font-size: 8px; }
-
-/* ---- horário e repetição do post-it de diária ---- */
-.postit__when {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 3px;
-  font-family: var(--panel-mono);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--postit-ink);
-  opacity: 0.8;
 }
 
 /* ---- formulário: horário e repetição ---- */
@@ -2472,63 +2317,10 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 }
 .daily-confirm__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 
-/* ---- rodapé do post-it de diária: responsável + projeto ----
-   O .postit__company nasceu solto e absoluto no post-it do Kanban. Aqui ele
-   divide a linha com o responsável, então dentro do rodapé ele volta ao fluxo
-   normal. Estas regras vêm DEPOIS da linha acima de propósito: as duas têm a
-   mesma especificidade e quem vence é a última. */
-.postit__meta {
-  position: absolute;
-  left: 11px;
-  right: 11px;
-  bottom: 5px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  pointer-events: none;
-}
-
-.postit__meta > .postit__company {
-  position: static;
-  left: auto;
-  bottom: auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* Nome curto e em caixa alta cabe no post-it; nomes longos truncam em vez de
-   empurrar o projeto para fora. */
-.postit__assignee {
-  flex: 0 1 auto;
-  max-width: 62%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: var(--panel-mono);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--postit-ink);
-  opacity: 0.92;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  padding: 1px 6px 2px;
-}
-
 .panel-field__hint {
   font-size: 12px;
   color: var(--panel-text-faint);
   line-height: 1.45;
-}
-
-@media (max-width: 900px) {
-  .diarias__grid { grid-template-columns: 84px repeat(7, minmax(150px, 1fr)); min-width: 1120px; }
-  .diarias__rowlabel { font-size: 9.5px; letter-spacing: 0.18em; }
-  .diarias__cell { min-height: 150px; }
 }
 
 /* ---- Aba Equipe: carga de trabalho por pessoa e por projeto ---- */

@@ -55,6 +55,23 @@ export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** Hoje ganha espaço; fim de semana sem nada encolhe. Assim a semana cabe sem rolar de lado. */
+export function dayWidth({ isToday, isWeekend, isEmpty }: { isToday: boolean; isWeekend: boolean; isEmpty: boolean }): string {
+  if (isToday) return 'minmax(0, 1.4fr)';
+  return isWeekend && isEmpty ? 'minmax(0, 0.62fr)' : 'minmax(0, 1fr)';
+}
+
+/** De sexta a domingo a semana atual pede revisão do que ficou para trás. */
+export function isReviewTime(today: string): boolean {
+  return [5, 6, 0].includes(parseISODate(today).getUTCDay());
+}
+
+export function nextMonday(today: string): string {
+  const date = parseISODate(today);
+  date.setUTCDate(date.getUTCDate() + ((8 - date.getUTCDay()) % 7 || 7));
+  return date.toISOString().slice(0, 10);
+}
+
 export interface OverdueGroup {
   key: string;
   /** Da mais antiga para a mais recente. */

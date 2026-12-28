@@ -9,8 +9,8 @@ const REALTIME_DEBOUNCE_MS = 300;
 export const DAILY_ROWS: readonly DailyRowKey[] = ['planejamento', 'execucao'] as const;
 
 export const DAILY_ROW_LABELS: Record<DailyRowKey, string> = {
-  planejamento: 'Planejamento',
-  execucao: 'Execução',
+  planejamento: 'A fazer',
+  execucao: 'Feitas',
 };
 
 /** Uma célula da grade é o cruzamento de um dia com uma das duas linhas. */

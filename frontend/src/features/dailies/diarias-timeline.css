@@ -1,84 +1,109 @@
 /* Diárias — linha do tempo: que semana é esta, o que ficou para trás e para onde foi.
    Situação sempre em texto + forma; a cor só reforça. */
 
+.tenka-panel .diarias { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* Uma faixa só: semanas à esquerda, controles pequenos à direita. */
+.diarias__bar { display: flex; align-items: center; gap: 12px; }
+.diarias__bar .diarias__weeks { flex: 1 1 0; flex-wrap: nowrap; min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: thin; }
+.diarias__bar .diarias__controls { flex: none; flex-wrap: nowrap; gap: 6px; align-items: center; }
+.diarias__bar .diarias__select { width: auto; min-width: 0; min-height: 30px; height: 30px; padding: 0 6px; font-size: 12.5px; }
+.diarias__bar .diarias__filter { gap: 0; margin: 0; overflow: hidden; border: 1px solid var(--panel-line-strong); border-radius: 7px; }
+.diarias__bar .diarias__filter-button { height: 28px; padding: 0 9px; border: 0; background: none; color: var(--panel-text-dim); font: 500 12.5px var(--panel-font); cursor: pointer; }
+.diarias__bar .diarias__filter-button:hover { color: var(--panel-text); }
+.diarias__bar .diarias__filter-button[aria-pressed='true'] { background: var(--panel-accent-soft); color: var(--panel-text); }
+.diarias__bar .diarias__filter-button:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: -2px; }
+
 /* ---- abas de semana ---- */
-.diarias__week { min-width: 148px; gap: 4px; }
-.diarias__week-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
-.diarias__week-phase { font-size: 11px; color: var(--panel-text-dim); }
-.diarias__week-status { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; font-size: 12px; color: var(--panel-text-dim); }
+.diarias .diarias__week { flex: none; gap: 2px; min-width: 140px; padding: 6px 10px; }
+.diarias__week-top { display: flex; align-items: baseline; gap: 8px; }
+.diarias .diarias__week-index { letter-spacing: 0.06em; }
+.diarias .diarias__week-range { font-size: 11px; letter-spacing: 0; color: var(--panel-text-dim); }
+.diarias__week-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--panel-text-dim); white-space: nowrap; }
 .diarias__week-status svg { color: var(--panel-ok); }
 .diarias__week-status[data-late] { color: #ff8a87; }
+.diarias__week-phase { color: var(--panel-text-dim); }
+.diarias__week-phase::after { content: ' ·'; }
 .diarias__week[data-phase='past'] { border-style: dashed; background: transparent; }
 .diarias__week[data-phase='past'][aria-selected='true'] { border-color: var(--panel-line-strong); background: var(--panel-surface-2); }
 .diarias__week[data-phase='current'] { border-color: rgba(241, 90, 36, 0.5); }
-.diarias__week[data-phase='current'] .diarias__week-phase { padding: 1px 8px; border-radius: 999px; background: var(--panel-accent); color: #140601; font-weight: 700; }
+.diarias__week[data-phase='current'] .diarias__week-phase { color: var(--panel-accent); font-weight: 700; }
 
-/* ---- situação da semana ---- */
-.diarias__status-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-  min-height: 52px;
-  padding: 9px 14px;
-  border: 1px solid var(--panel-line);
-  border-radius: 10px;
-  background: var(--panel-surface);
-  color: var(--panel-text-dim);
-  font-size: 13.5px;
-}
-.diarias__status-bar > svg { flex: none; }
-.diarias__status-bar p { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+/* ---- aviso de semana encerrada ---- */
+.diarias__status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 12px; border: 1px dashed var(--panel-line-strong); border-radius: 10px; color: var(--panel-text-dim); font-size: 13px; }
 .diarias__status-bar strong { color: var(--panel-text); }
-.diarias__status-bar small { flex-basis: 100%; font-size: 12.5px; }
-.diarias__status-bar[data-phase='past'] { border-style: dashed; border-color: var(--panel-line-strong); background: transparent; }
-.diarias__status-bar[data-phase='current'] > svg { color: var(--panel-accent); }
-.diarias__status-late { color: #ff8a87; }
+.diarias__status-bar b { color: #ff8a87; font-weight: 600; }
 
-/* ---- grade no passado ---- */
-.diarias__dayhead[data-past] .diarias__daydate { color: var(--panel-text-dim); }
-.diarias .diarias__rowlabel { flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; letter-spacing: 0.08em; }
-.diarias .diarias__rowlabel small { font-family: var(--panel-font); font-size: 11.5px; letter-spacing: 0; text-transform: none; color: var(--panel-text-dim); }
-.diarias__grid[data-phase='past'] .diarias__cell { background: transparent; }
-/* O que foi feito vira registro (recuado); o que ficou aberto continua em destaque. */
-.diarias__grid[data-phase='past'] .postit--daily:not(.postit--overdue) { filter: saturate(0.4) brightness(0.78); box-shadow: none; }
+/* ---- quadro: uma coluna por dia ---- */
+.diarias__board { container-type: inline-size; }
+.diarias__grid { display: grid; grid-template-columns: var(--daily-columns); gap: 8px; align-items: stretch; }
+.daily-day { display: flex; flex-direction: column; min-width: 0; min-height: 260px; border: 1px solid var(--panel-line); border-radius: 10px; background: rgba(255, 255, 255, 0.015); }
+.daily-day[data-today] { border-color: rgba(241, 90, 36, 0.55); background: rgba(241, 90, 36, 0.045); }
+.daily-day__head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--panel-line); }
+.daily-day__head h3 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--panel-text); font-variant-numeric: tabular-nums; }
+.daily-day__head h3 span { color: var(--panel-text-dim); font-weight: 500; }
+.daily-day:is([data-past], [data-outside]):not([data-today]) h3 { color: var(--panel-text-dim); }
+.daily-day__today { padding: 1px 8px; border-radius: 999px; background: var(--panel-accent); color: #140601; font-size: 11px; font-weight: 700; }
+.daily-day__add { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--panel-text-dim); cursor: pointer; }
+.daily-day__add:hover { background: var(--panel-surface-2); color: var(--panel-accent); }
+.daily-day__open { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 6px; border-radius: 6px; }
+.daily-day__done { display: flex; flex-direction: column; gap: 6px; min-height: 38px; padding: 3px 6px 6px; border-radius: 0 0 9px 9px; }
+.daily-day__done[data-dragging] { box-shadow: inset 0 0 0 1px rgba(95, 211, 148, 0.35); }
+/* Semana encerrada: o registro vem logo abaixo, sem vão no meio. */
+.diarias__grid[data-phase='past'] .daily-day__open { flex: none; }
+.daily-day__open[data-over] { background: var(--panel-accent-soft); }
+.daily-day__done[data-over] { background: rgba(95, 211, 148, 0.18); }
+.daily-day__done-toggle, .daily-day__done-hint { display: flex; align-items: center; gap: 5px; min-height: 29px; padding: 0 6px; font-size: 12.5px; color: var(--panel-text-dim); }
+.daily-day__done-toggle { border: 0; border-radius: 6px; background: none; font-family: inherit; cursor: pointer; }
+.daily-day__done-toggle:hover { background: var(--panel-surface-2); color: var(--panel-text); }
+.daily-day__done-toggle svg:first-child, .daily-day__done-hint { color: var(--panel-ok); }
+.daily-day__done-toggle svg:last-child { margin-left: auto; transition: transform 140ms ease; }
+.daily-day__done-toggle[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.daily-day :is(.daily-day__add, .daily-day__done-toggle):focus-visible { outline: 2px solid var(--panel-accent); outline-offset: -2px; }
 
-/* ---- post-it ---- */
-.postit--daily .postit__name { display: block; }
-/* Vindo da lista de pendentes, o arraste herdaria a largura da linha inteira. */
-.postit--daily.postit--overlay { max-width: 170px; }
-.postit__flags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 28px 5px 0; }
-.postit__flags > span { padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-.postit__flags > .postit__late { border-color: transparent; background: #a3131a; color: #fff; }
-.postit--daily:not(:has(.postit__flags)) .postit__when { margin-right: 28px; }
-.postit__check {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1.5px solid var(--postit-ink);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--postit-ink);
-}
-span.postit__check { background: var(--postit-ink); color: var(--postit-bg-a); }
-button.postit__check { cursor: pointer; opacity: 0.7; }
-button.postit__check svg { opacity: 0; }
-button.postit__check:hover, button.postit__check:focus-visible { opacity: 1; background: rgba(255, 255, 255, 0.5); }
-button.postit__check:hover svg, button.postit__check:focus-visible svg { opacity: 1; }
-button.postit__check:focus-visible { outline: 2px solid var(--postit-ink); outline-offset: 2px; }
+/* ---- cartão: a cor do post-it vira uma faixa ---- */
+.daily-card { position: relative; display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding: 7px 6px 7px 9px; border: 1px solid var(--panel-line); border-radius: 7px; background: var(--panel-surface-2); color: var(--panel-text); text-align: left; cursor: grab; overflow: hidden; }
+.daily-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--postit-bg-b); }
+.daily-card:hover { border-color: var(--panel-line-strong); }
+.daily-card:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 1px; }
+.daily-card[data-dragging] { opacity: 0.35; }
+.daily-card[data-highlighted] { outline: 2px solid var(--panel-accent); outline-offset: 1px; }
+.daily-card--overlay { max-width: 260px; border-color: var(--panel-accent); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5); cursor: grabbing; }
+.daily-card__body { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.daily-card__title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 13.5px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.tenka-panel .daily-card .daily-card__title svg { display: inline; margin-left: 2px; vertical-align: -1px; color: var(--panel-text-dim); }
+.daily-card__meta { display: flex; flex-wrap: wrap; gap: 1px 8px; font-size: 11.5px; line-height: 1.4; color: var(--panel-text-dim); }
+.daily-card__meta > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily-card__when { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.daily-card__late { color: #ff8a87; font-weight: 600; }
+.daily-card[data-done] { background: transparent; }
+.daily-card[data-done] .daily-card__title { color: var(--panel-text-dim); }
+.daily-card[data-done]::before { opacity: 0.45; }
+.daily-card__check { position: relative; display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin-top: 0; padding: 0; border: 1.5px solid var(--panel-text-dim); border-radius: 50%; background: transparent; color: var(--panel-ok); }
+button.daily-card__check { cursor: pointer; }
+.daily-card__check svg { opacity: 0; }
+.daily-card[data-done] .daily-card__check { border-color: var(--panel-ok); }
+.daily-card[data-done] .daily-card__check svg, button.daily-card__check:is(:hover, :focus-visible) svg { opacity: 1; }
+button.daily-card__check:hover { border-color: var(--panel-ok); }
+button.daily-card__check:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
 /* Alvo de toque maior que o desenho do círculo. */
-button.postit__check::after { content: ''; position: absolute; inset: -9px; }
+button.daily-card__check::after { content: ''; position: absolute; inset: -9px; }
+
+/* Quadro estreito: dias empilhados, sem rolagem lateral. */
+@container (max-width: 860px) {
+  .diarias__grid { grid-template-columns: minmax(0, 1fr); }
+  .daily-day { min-height: 0; }
+  .daily-day__open:empty { min-height: 14px; padding: 0; }
+  .daily-day__done:empty { min-height: 10px; padding: 0; }
+  .daily-day__add { width: 40px; height: 40px; }
+  .daily-card { padding-block: 10px; }
+  .daily-day__done-toggle { min-height: 40px; }
+}
 
 /* ---- rastro de quem seguiu adiante ---- */
 .daily-carried {
   display: grid;
-  gap: 4px;
-  padding: 9px 10px;
+  gap: 2px;
+  padding: 6px 9px;
   border: 1px dashed var(--panel-line-strong);
   border-radius: 6px;
   background: transparent;
@@ -93,29 +118,32 @@ button.postit__check::after { content: ''; position: absolute; inset: -9px; }
 .daily-carried:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
 
 /* ---- pendentes de semanas anteriores ---- */
-.daily-tray { display: grid; justify-items: start; gap: 10px; padding: 14px; border: 1px solid rgba(239, 83, 80, 0.36); border-radius: 12px; background: rgba(239, 83, 80, 0.05); }
+.daily-tray { display: grid; justify-items: start; gap: 10px; padding: 10px 12px; border: 1px solid rgba(239, 83, 80, 0.36); border-radius: 12px; background: rgba(239, 83, 80, 0.05); }
 .daily-tray header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .daily-tray h3 { margin: 0; font-size: 15px; }
 .daily-tray h3 span { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(239, 83, 80, 0.2); color: #ff8a87; font-size: 12.5px; }
 .daily-tray header p { margin: 0; font-size: 13px; color: var(--panel-text-dim); }
 .daily-tray ul { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; }
-.daily-tray li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--panel-line); }
+.daily-tray li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 38px; padding: 3px 0; border-top: 1px solid var(--panel-line); }
 .daily-tray li[data-dragging] { opacity: 0.4; }
-.daily-tray__grip { display: grid; place-items: center; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: linear-gradient(168deg, var(--postit-bg-a), var(--postit-bg-b)); color: var(--postit-ink); }
+.daily-tray__grip { display: grid; place-items: center; width: 24px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: linear-gradient(168deg, var(--postit-bg-a), var(--postit-bg-b)); color: var(--postit-ink); }
 button.daily-tray__grip { cursor: grab; touch-action: none; }
-.daily-tray__title { display: grid; gap: 2px; padding: 4px; border: 0; background: none; color: var(--panel-text); text-align: left; cursor: pointer; }
-.daily-tray__title strong { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
-.daily-tray__title span { font-size: 12.5px; color: var(--panel-text-dim); }
+.daily-tray__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; padding: 4px; border: 0; background: none; color: var(--panel-text); text-align: left; cursor: pointer; }
+.daily-tray__title strong { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.daily-tray__title span { font-size: 12px; color: var(--panel-text-dim); }
 .daily-tray__title:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .daily-tray :is(.daily-tray__grip, .daily-tray__title):focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
 .daily-tray__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .daily-tray__actions .panel-input { width: auto; min-height: 32px; padding-block: 0; }
+.daily-tray__actions .panel-btn { min-height: 28px; padding: 0 9px; font-size: 12.5px; }
 .daily-tray__confirm { font-size: 13px; color: var(--panel-text); }
 
 @media (max-width: 900px) {
-  .diarias .diarias__weeks { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
-  .diarias .diarias__week { flex: none; }
-  .daily-tray li { grid-template-columns: 32px minmax(0, 1fr); padding: 10px 0; }
+  .diarias__bar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .diarias__bar .diarias__weeks { flex: none; }
+  .diarias__bar .diarias__filter { margin-left: auto; }
+  .diarias__bar .diarias__select, .diarias__bar .diarias__filter-button { height: 36px; }
+  .daily-tray li { grid-template-columns: 24px minmax(0, 1fr); padding: 10px 0; }
   .daily-tray__actions { grid-column: 1 / -1; }
   .daily-tray__actions .panel-btn { min-height: 40px; }
 }
