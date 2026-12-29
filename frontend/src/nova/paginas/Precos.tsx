@@ -12,14 +12,36 @@ import { Atalhos, Bloco, Topo } from './Interna';
 
 const MODOS = ['Mensalidade', 'Pagamento único'];
 
-/** A resposta do site atual só conhece o pagamento único; aqui há dois modos. */
-const PRIMEIRO_ANO = 'Quanto vou gastar no primeiro ano?';
-const ano = (campo: 'anoMensal' | 'anoUnico') =>
-  new Intl.ListFormat('pt-BR').format(PLANS.map((p) => `R$ ${parcelar(p.price)[campo]} no ${p.name}`));
-const FAQ = (routeFor('/precos')?.faq ?? []).map((f) => f.question !== PRIMEIRO_ANO ? f : {
-  ...f,
-  answer: `Site e hospedagem, na mensalidade: ${ano('anoMensal')}. No pagamento único pelo Pix: ${ano('anoUnico')}. O domínio é registrado à parte.`,
-});
+const linhas = (texto: (p: (typeof PLANS)[number]) => string) => PLANS.map((p) => `${p.name}: ${texto(p)}`).join('\n');
+
+/** Trocam as respostas do site atual, que só conhecem o pagamento único. Cada linha vira um parágrafo curto. */
+const RESPOSTAS: Record<string, { question: string; answer: string }> = {
+  'O que a hospedagem de R$ 60 por mês inclui?': {
+    question: `O que é a hospedagem de R$ ${HOSTING.monthly} por mês?`,
+    answer: `Pense numa loja. O site é a loja, e a hospedagem é o aluguel do ponto onde ela fica.
+
+O seu site precisa ficar guardado num computador ligado dia e noite, para abrir na hora em que alguém clicar. Os R$ ${HOSTING.monthly} pagam isso.
+
+Por que importa: sem hospedagem, o site sai do ar. Quem clicar no seu link vê uma página de erro e pode ir para o concorrente.
+
+Também deixamos a página organizada para o Google entender o que a sua empresa faz. Isso ajuda, mas não garante o primeiro lugar.
+
+Você pode hospedar com a gente ou com outra empresa. O site continua sendo seu.`,
+  },
+  'Quanto vou gastar no primeiro ano?': {
+    question: 'Quanto vou gastar no primeiro ano?',
+    answer: `Na mensalidade, você paga ${VEZES} meses de site com hospedagem e, nos outros ${12 - VEZES} meses, só R$ ${HOSTING.monthly}. Somando o ano inteiro:
+${linhas((p) => `R$ ${parcelar(p.price).anoMensal}`)}
+
+Pagando o site de uma vez no Pix, você paga o site no começo e R$ ${HOSTING.monthly} por mês a partir do 2º mês. Somando o ano inteiro:
+${linhas((p) => `R$ ${parcelar(p.price).anoUnico}`)}
+
+Do segundo ano em diante, o site já está pago. Fica só a hospedagem: R$\u00a0${HOSTING.monthly * 12} por ano.
+
+O endereço do site, como suaempresa.com.br, é pago à parte.`,
+  },
+};
+const FAQ = (routeFor('/precos')?.faq ?? []).map((f) => RESPOSTAS[f.question] ?? f);
 
 export default function Precos() {
   const [modo, setModo] = useState(0);

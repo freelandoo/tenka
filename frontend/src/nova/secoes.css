@@ -78,7 +78,7 @@
 .nt-duvidas summary::-webkit-details-marker { display: none; }
 .nt-duvidas summary::after { content: '+'; color: var(--nv-tinta); font-size: 1.5rem; line-height: 1; }
 .nt-duvidas details[open] summary::after { content: '–'; }
-.nt-duvidas details p { padding: 0 32px 22px 0; }
+.nt-duvidas details p { padding: 0 32px 22px 0; white-space: pre-line; }
 .nt-imagens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
 .nt-imagens figure { margin: 0; }
 .nt-imagens img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; background: var(--nv-superficie); }
