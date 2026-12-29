@@ -11,6 +11,8 @@ import {
   type CardAuthorizationInput,
   type PublicCardAuthorization,
 } from '../features/finance/cardAuthorizationService';
+import { CONTACT_EMAIL } from '../config/contact';
+import Logo from '../nova/Logo';
 import './card-authorization.css';
 
 const FREQUENCY = {
@@ -114,7 +116,7 @@ export default function CardAuthorizationPage() {
   return <main className="card-auth">
     <div className="card-auth__shell">
       <header className="card-auth__brand" aria-label="TENKA">
-        <img src="/images/brand/tenka-group.svg" alt="Tenka Group" />
+        <Logo divisao="group" />
         <span className="card-auth__secure"><ShieldCheck size={15} /> Homologação Sandbox</span>
       </header>
 
@@ -177,5 +179,5 @@ export default function CardAuthorizationPage() {
 }
 
 function PageState({ icon, title, text, success = false }: { icon: React.ReactNode; title: string; text: string; success?: boolean }) {
-  return <main className="card-auth"><div className={`card-auth__state${success ? ' is-success' : ''}`}>{icon}<p className="card-auth__eyebrow">TENKA</p><h1>{title}</h1><p>{text}</p><a href="mailto:contato@tenka.com.br">Falar com a TENKA</a></div></main>;
+  return <main className="card-auth"><div className={`card-auth__state${success ? ' is-success' : ''}`}>{icon}<p className="card-auth__eyebrow">TENKA</p><h1>{title}</h1><p>{text}</p><a href={`mailto:${CONTACT_EMAIL}`}>Falar com a TENKA</a></div></main>;
 }

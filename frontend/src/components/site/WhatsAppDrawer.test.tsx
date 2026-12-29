@@ -1,9 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import WhatsAppDrawer from './WhatsAppDrawer';
-
-// o logo 3D não sobe no jsdom (sem WebGL): o teste fica no glifo CSS
-vi.mock('./whatsapp3d/scene', () => ({ mountWhatsAppLogo: () => ({ spin() {}, destroy() {} }) }));
 
 const dock = () => document.querySelector('.wa-dock')!;
 

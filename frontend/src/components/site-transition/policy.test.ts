@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { curtainAllowed, curtainLabel, smoothScrollAllowed } from './policy';
 
 describe('transição entre páginas e Lenis global', () => {
-  it('Lenis global fora dos hubs (têm o próprio) e da área interna', () => {
-    for (const p of ['/', '/sobre', '/tech/sites', '/games/jogos-mobile', '/precos', '/projetos']) expect(smoothScrollAllowed(p), p).toBe(true);
-    for (const p of ['/games', '/studios/', '/tech', '/painel/admin', '/autorizar-cobrancas/x']) expect(smoothScrollAllowed(p), p).toBe(false);
+  it('Lenis global em todo o site público, fora da área interna', () => {
+    for (const p of ['/', '/sobre', '/tech/sites', '/games/jogos-mobile', '/precos', '/projetos', '/games', '/studios/', '/tech']) expect(smoothScrollAllowed(p), p).toBe(true);
+    for (const p of ['/painel/admin', '/autorizar-cobrancas/x']) expect(smoothScrollAllowed(p), p).toBe(false);
   });
 
   it('cortina só entre páginas públicas diferentes', () => {

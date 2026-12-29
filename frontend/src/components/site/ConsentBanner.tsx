@@ -63,11 +63,11 @@ export default function ConsentBanner() {
       ref={bannerRef}
       role="region"
       aria-label="Aviso de cookies"
-      className="fixed inset-x-0 bottom-0 z-[90] border-t border-white/15 bg-[#0a0b0d]/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-8 sm:py-4"
-      style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif" }}
+      className="fixed inset-x-0 bottom-0 z-[90] border-t border-[#fff6ec]/20 bg-[#1b1613] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-4"
+      style={{ fontFamily: "'Hanken Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif" }}
     >
       <div className="mx-auto flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-2xl text-[13px] leading-[1.65] text-white/70">
+        <p className="max-w-2xl text-[15px] leading-[1.5] text-[#c9bdb3]">
           Usamos cookies para medir a audiência do site e entender o que é útil
           para quem chega aqui. Não usamos cookies de publicidade nem criamos
           perfis.{' '}
@@ -86,14 +86,14 @@ export default function ConsentBanner() {
           <button
             type="button"
             onClick={() => decide('denied')}
-            className="min-h-[44px] rounded-full border border-white/25 px-3 text-[11px] sm:px-5 font-bold uppercase tracking-[0.16em] text-white transition-colors hover:bg-white/10"
+            className="min-h-[44px] rounded-[10px] border border-[#fff6ec]/40 px-4 text-[15px] sm:px-5 font-semibold text-[#fff6ec] transition-colors hover:bg-white/10"
           >
             Recusar medição
           </button>
           <button
             type="button"
             onClick={() => decide('granted')}
-            className="min-h-[44px] rounded-full bg-[#FF7A30] px-4 text-[11px] sm:px-6 font-bold uppercase tracking-[0.16em] text-[#08090b] transition-opacity hover:opacity-85"
+            className="min-h-[44px] rounded-[10px] bg-[#fff6ec] px-4 text-[15px] sm:px-6 font-semibold text-[#1b1613] transition-opacity hover:opacity-85"
           >
             Entendi
           </button>

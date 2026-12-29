@@ -95,7 +95,7 @@ export default function PrecosPage() {
   return (
     <div ref={root} className="tf-root pc" data-division="tech">
       {/* ---------------------------------------------------------- cabeçalho */}
-      <TabloidHeader current="/precos" />
+      <TabloidHeader />
 
       {/* --------------------------------------------------------------- herói */}
       <section className="pc-hero">

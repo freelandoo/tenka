@@ -81,7 +81,6 @@ export function PagarInner({ link }: { link?: LinkContext }) {
   if (!canBuy) {
     return (
       <section className="lj-hero lj-order">
-        <span className="tf-ribbon">Pagamento</span>
         <p className="lj-hero__lead">
           Este link não está disponível para pagamento on-line agora.{' '}
           <a href={whatsappUrl('Olá! Recebi um link de pagamento que não abriu.')}>Fale com a gente pelo WhatsApp</a> ou{' '}
@@ -136,7 +135,6 @@ export function PagarInner({ link }: { link?: LinkContext }) {
 
   return (
     <section className="lj-hero lj-order">
-      <span className="tf-ribbon">Pagamento TENKA</span>
       <h1 className="tf-display lj-order__title">{title}</h1>
 
       {resumeUrl && (
@@ -297,11 +295,11 @@ export function PagarInner({ link }: { link?: LinkContext }) {
 
 export default function LojaPagarPage() {
   useNoindex();
-  useGoogleFonts('family=Archivo:wdth,wght@62..125,400..900&family=Space+Mono:wght@400;700');
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   return (
     <StoreStatusProvider>
       <div className="tf-root pc lj" data-division="tech">
-        <TabloidHeader current="/loja" />
+        <TabloidHeader />
         <PagarInner />
       </div>
     </StoreStatusProvider>

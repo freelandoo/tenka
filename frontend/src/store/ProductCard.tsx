@@ -15,12 +15,10 @@ const ADDON_ONLY = new Set(SITE_SUBSCRIPTIONS.map((p) => p.slug));
  */
 export default function ProductCard({
   product,
-  index,
   compact = false,
   onEdit,
 }: {
   product: StoreProduct;
-  index: number;
   compact?: boolean;
   /** Só para admin: abre o editor deste produto (cadastrado pelo painel). */
   onEdit?: () => void;
@@ -41,8 +39,6 @@ export default function ProductCard({
   return (
     <article
       className={`lj-card${product.featured ? ' lj-card--featured' : ''}${compact ? ' lj-card--compact' : ''}`}
-      // Produto do painel chega depois da animação de entrada: sem o atributo, não fica invisível.
-      data-tf-in={product.custom ? undefined : true}
       data-product={product.slug}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -59,12 +55,9 @@ export default function ProductCard({
         ) : (
           <ProductMedia product={product} hovered={hovered} />
         )}
-        <span className="tf-mono lj-media__tag" aria-hidden="true">
-          ITM_{String(index + 1).padStart(2, '0')}
-        </span>
         {product.featured && (
           <span className="tf-ribbon lj-card__badge">
-            <span className="tf-dot" /> Mais escolhido
+            Mais escolhido
           </span>
         )}
       </div>

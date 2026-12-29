@@ -51,6 +51,8 @@ export function useCanBuy(slug: string): boolean {
 let open = false;
 const listeners = new Set<() => void>();
 export const cartDrawer = {
+  /** Forma de pagamento já marcada quando a gaveta abre. */
+  metodo: 'pix' as 'pix' | 'card',
   get: () => open,
   set(value: boolean) {
     open = value;

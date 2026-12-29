@@ -1,10 +1,13 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CONTACT_EMAIL, LOCATION_LINE, PHONE_DISPLAY, PHONE_E164 } from '../config/contact';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
-import { useNoindex } from '../seo/useSeo';
+import { routeFor } from '../seo/routes';
+import { scrollToTopNow } from '../components/site-transition/lenisInstance';
+import { useNoindex, useSeo } from '../seo/useSeo';
 import Elo from './Elo';
 import Logo from './Logo';
+import Redes from './Redes';
 import { ABERTURAS, DIVISOES } from './conteudo';
 import { CORES, type Divisao } from './contrato';
 import './nova.css';
@@ -20,20 +23,23 @@ const PAGINAS = [
 /** Cabeçalho, cores da divisão e rodapé de toda página nova. */
 export default function Casca({ divisao, titulo, jogando, children }: {
   divisao: Divisao;
+  /** Só para página fora de `seo/routes`. */
   titulo?: string;
   jogando?: boolean;
   children: ReactNode;
 }) {
-  useNoindex();
   useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { pathname } = useLocation();
+  // Título, descrição e dados do Google vêm de `seo/routes`; o que não está lá fica fora da busca.
+  useSeo(pathname);
+  useNoindex(!routeFor(pathname));
   const { nome } = ABERTURAS[divisao];
   const cores = CORES[divisao];
   const contato = divisao === 'group' ? '/contato' : `/contato?divisao=${divisao}`;
   const divisoes = DIVISOES.map((d) => ({ para: `/${d.id}`, nome: d.nome.replace('Tenka ', ''), id: d.id }));
 
   useEffect(() => {
-    document.title = titulo ? `${titulo} | ${nome}` : `${nome}: nova experiência`;
+    if (titulo) document.title = `${titulo} | ${nome}`;
   }, [titulo, nome]);
 
   return (
@@ -49,6 +55,10 @@ export default function Casca({ divisao, titulo, jogando, children }: {
         </Elo>
         <nav aria-label="Principal">
           <div className="nv-nav">
+            {/* No próprio início, o clique volta para o topo. */}
+            <Link to="/" className="nv-casa" aria-label="Início" title="Início" onClick={() => pathname === '/' && scrollToTopNow()}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-6h4v6" /></svg>
+            </Link>
             {divisoes.filter((d) => d.id !== divisao).map((d) => <Elo key={d.id} para={d.para}>{d.nome}</Elo>)}
             {PAGINAS.slice(0, 2).map((p) => <Elo key={p.para} para={p.para}>{p.nome}</Elo>)}
           </div>
@@ -67,17 +77,30 @@ export default function Casca({ divisao, titulo, jogando, children }: {
       <main>{children}</main>
 
       <footer className="nt-rodape">
+        <div className="nt-assina">
+          <Elo para="/"><Logo divisao="group" /></Elo>
+          <Redes />
+        </div>
+        <nav aria-label="Divisões">
+          <strong>Divisões</strong>
+          <Elo para="/">Tenka Group</Elo>
+          {DIVISOES.map((d) => <Elo key={d.id} para={`/${d.id}`}>{d.nome}</Elo>)}
+        </nav>
+        <nav aria-label="Páginas">
+          <strong>Páginas</strong>
+          {PAGINAS.map((p) => <Elo key={p.para} para={p.para}>{p.nome}</Elo>)}
+          <Elo para="/loja">Loja</Elo>
+        </nav>
         <address>
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          <strong>Contato</strong>
           <a href={`tel:${PHONE_E164}`}>{PHONE_DISPLAY}</a>
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           <span>{LOCATION_LINE}. Atendimento online para todo o país.</span>
         </address>
-        <nav aria-label="Rodapé">
-          <Elo para="/">Tenka Group</Elo>
-          {[...divisoes, ...PAGINAS].map((p) => <Elo key={p.para} para={p.para}>{p.nome}</Elo>)}
-          <Elo para="/loja">Loja</Elo>
+        <p>
+          <span>© {new Date().getFullYear()} Tenka Group</span>
           <Elo para="/politica-de-privacidade">Privacidade</Elo>
-        </nav>
+        </p>
       </footer>
     </div>
   );

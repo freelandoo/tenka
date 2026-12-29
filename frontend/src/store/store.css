@@ -325,3 +325,78 @@
 .pay-items__paid strong { text-decoration: line-through; font-weight: 500; }
 .pay-items__summary { font-size: 14px; }
 .pay-items__summary small { display: block; opacity: 0.75; }
+
+/* ---------------------------------------------------------------- pele nova
+   As cores e letras da `nova/nova.css` por cima da estrutura da loja e do
+   pagamento. As vitrines 3D e os vídeos foram feitos para fundo escuro. */
+.tf-root.lj {
+  --tf-ink: #1b1613;
+  --tf-dim: #5b4f47;
+  --tf-faint: rgb(27 22 19 / 0.16);
+  --tf-bg: #f1eee6;
+  --tf-panel: #faf8f3;
+  --tf-acc: #00717a;
+  --tf-acc-rgb: 0, 113, 122;
+  --tf-display: 'Hanken Grotesk', 'Inter', sans-serif;
+  --tf-mono: 'Hanken Grotesk', 'Inter', sans-serif;
+  --nv-tinta: var(--tf-acc);
+  background: var(--tf-bg);
+  color-scheme: light;
+  font-family: 'Hanken Grotesk', 'Inter', sans-serif;
+}
+.nv-raiz .tf-root.lj { min-height: 0; padding-bottom: clamp(72px, 10vw, 150px); }
+.tf-root.lj .tf-display, .lj .lj-card__name {
+  font-variation-settings: normal; font-stretch: normal; font-weight: 800;
+  text-transform: none; letter-spacing: -0.04em; line-height: 1.02;
+}
+.tf-root.lj :is(.tf-mono, .lj-subhead, legend, label, label span, dt, small, strong, .tf-btn, p, .lj-order__status, .pay-items__project) {
+  letter-spacing: normal; text-transform: none;
+}
+.lj .tf-mono { font-size: 15px; }
+.lj .tf-grunge { color: inherit; background: none; -webkit-mask-image: none; mask-image: none; }
+.lj .tf-grunge-acc { color: var(--tf-acc); }
+.lj .tf-ribbon { padding: 7px 14px; border-radius: 8px; background: #1b1613; color: #fff8ef; font-size: 14px; letter-spacing: 0; text-transform: none; clip-path: none; }
+
+.tf-root.lj .tf-btn {
+  min-height: 52px; padding: 0 24px; border: 0; border-radius: 10px;
+  background: #1b1613; color: #fff8ef; font: 600 16px/1.2 var(--tf-mono); box-shadow: none;
+}
+.tf-root.lj .tf-btn:hover { transform: none; box-shadow: none; }
+.tf-root.lj .tf-btn:active { transform: scale(0.97); }
+.tf-root.lj .tf-btn--ghost { background: transparent; color: var(--tf-ink); box-shadow: inset 0 0 0 1.5px var(--tf-ink); }
+.tf-root.lj .tf-btn--ghost:hover { background: rgb(27 22 19 / 0.06); box-shadow: inset 0 0 0 1.5px var(--tf-ink); }
+
+.tf-root.lj .pc-section { max-width: none; padding: clamp(56px, 7vw, 104px) clamp(20px, 3.6vw, 64px) 0; }
+.nv-raiz .tf-root.lj > .pc-section:first-child { padding-top: 0; }
+.lj .pc-section__title { max-width: 18ch; margin: 0; font-size: clamp(2.2rem, 4.4vw, 4.6rem); }
+.lj .pc-section__lead { max-width: 52ch; font-size: clamp(1.05rem, 1.2vw, 1.22rem); line-height: 1.5; }
+.lj .lj-subhead { margin: 56px 0 20px; color: var(--tf-ink); font-size: 1.5rem; font-weight: 800; }
+
+.tf-root.lj .lj-card { overflow: hidden; border-radius: 16px; }
+.tf-root.lj .lj-card:hover { transform: none; }
+.lj .lj-card--featured { border: 2px solid var(--tf-acc); box-shadow: none; }
+.lj .lj-media { background: #14282d; }
+.lj .lj-card__tagline, .lj .lj-card__note, .lj .lj-card__features { font-size: 16px; }
+
+.lj .lj-order { max-width: 760px; margin-inline: auto; padding: clamp(28px, 4vw, 56px) 20px 96px; }
+.lj .lj-order__title { margin: 0; }
+.lj-topo { box-sizing: border-box; width: min(760px, 100%); margin-inline: auto; padding: max(18px, env(safe-area-inset-top)) 20px 18px; --nv-logo: #1b1613; }
+.lj-topo a { display: inline-block; }
+.lj-topo svg { display: block; width: clamp(150px, 15vw, 216px); }
+
+.tf-root.lj .lj-cart-fab { border-radius: 12px; background: #1b1613; color: #fff8ef; box-shadow: 0 6px 20px rgb(27 22 19 / 0.28); font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.tf-root.lj .lj-cart-fab b { border-radius: 6px; background: #00d9e0; color: #06272a; }
+.tf-root.lj .lj-cart__close { border-radius: 10px; }
+.tf-root.lj .lj-cart__error { color: #9c1420; border-color: #bf1a24; }
+.tf-root.lj :is(.lj-cart__form input, .pay-choice__detail input, .pay-choice__detail select, .lj-installments select) { border-color: rgb(27 22 19 / 0.4); border-radius: 10px; background: #fff; }
+.tf-root.lj :is(.lj-cart__subs, .lj-installments, .lj-installments__table-wrap, .pay-how, .pay-option, .pay-choice__detail, .pay-now, .pay-plan ol, .lj-pay-resume) { border-radius: 12px; }
+.tf-root.lj .pay-progress, .tf-root.lj .pay-progress > span { border-radius: 999px; }
+.tf-root.lj :is(.lj-order__badge, .pay-steps li::before) { border-radius: 50%; }
+.lj :is(.lj-order__title) { max-width: 18ch; font-size: clamp(2.3rem, 5vw, 4.6rem); }
+/* Texto pequeno demais para ler com calma antes de pagar. */
+.tf-root.lj :is(.lj-order__secure, .lj-order__help, .lj-order__status, .lj-order__progress, .pay-how strong, .pay-items__project, .pay-choice__day > span, legend, .pay-now > strong, .pay-plan > strong, .pay-option small, .pay-choice small, .pay-choice__note, .lj-installments *, .lj-cart__form label span, .lj-cart__totals small, .lj-cart__items small, .lj-cart__remove, .lj-cart__totals dt, .lj-cart__hint) { font-size: 14px; }
+.tf-root.lj .pay-choice__day > span { letter-spacing: normal; text-transform: none; }
+.tf-root.lj .pay-choice__day button[aria-pressed='false'], .tf-root.lj .pay-count[aria-pressed='false'] { opacity: 1; background: transparent; color: var(--tf-ink); border: 0; box-shadow: inset 0 0 0 1.5px var(--tf-faint); }
+.lj .lj-order__charges { max-width: none; }
+.lj :is(.pay-how, .pay-now) { border-left-width: 1px; }
+.lj .pay-now { border-left: 0; }

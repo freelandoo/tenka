@@ -15,7 +15,7 @@ import '../store/store.css';
  */
 export default function LojaConvitePage() {
   useNoindex();
-  useGoogleFonts('family=Archivo:wdth,wght@62..125,400..900&family=Space+Mono:wght@400;700');
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { token = '' } = useParams();
   const [invite, setInvite] = useState<{ email: string; name: string } | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -45,9 +45,8 @@ export default function LojaConvitePage() {
 
   return (
     <div className="tf-root pc lj" data-division="tech">
-      <TabloidHeader current="/loja" />
+      <TabloidHeader />
       <section className="lj-hero lj-order">
-        <span className="tf-ribbon">Portal do cliente</span>
         {invite === undefined && <p className="lj-hero__lead">Conferindo o convite…</p>}
         {invite === null && (
           <p className="lj-hero__lead">

@@ -14,10 +14,10 @@ const DIVISAO: Record<string, DivisaoFilha> = { '#00B8B3': 'tech', '#D9232E': 's
 const links = (gs: Guide[]) => gs.map((g) => ({ to: g.path, label: g.h1 }));
 
 export default function Guia() {
-  const rota = normalizePath(useLocation().pathname).replace(/^\/novo/, '');
+  const rota = normalizePath(useLocation().pathname);
   if (rota === GUIDES_HUB) {
     return (
-      <Casca divisao="group" titulo="Guias">
+      <Casca divisao="group">
         <Topo titulo="Guias da Tenka." texto="Respostas diretas para as perguntas que chegam antes de cada projeto." />
         {PILLARS.map((p) => <Bloco key={p.path} titulo={p.h1}><Atalhos itens={links([p, ...questionsOf(p)])} /></Bloco>)}
       </Casca>
@@ -29,7 +29,7 @@ export default function Guia() {
   const divisao = DIVISAO[g.accent] ?? 'tech';
 
   return (
-    <Casca divisao={divisao} titulo={g.h1} key={rota}>
+    <Casca divisao={divisao} key={rota}>
       <Topo trilha={[{ para: GUIDES_HUB, nome: 'Guias' }, ...(tema ? [{ para: tema.path, nome: tema.h1 }] : [])]} titulo={g.h1} texto={g.lead} />
       {g.blocks.map((b) => (
         <Bloco key={b.h2} titulo={b.h2}>

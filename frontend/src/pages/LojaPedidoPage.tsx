@@ -34,7 +34,7 @@ function chargeTitle(c: OrderCharge): string {
 
 export default function LojaPedidoPage() {
   useNoindex();
-  useGoogleFonts('family=Archivo:wdth,wght@62..125,400..900&family=Space+Mono:wght@400;700');
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { id = '' } = useParams();
   const [params] = useSearchParams();
   const token = params.get('t') ?? '';
@@ -74,9 +74,8 @@ export default function LojaPedidoPage() {
 
   return (
     <div className="tf-root pc lj" data-division="tech">
-      <TabloidHeader current="/loja" />
+      <TabloidHeader />
       <section className="lj-hero lj-order">
-        <span className="tf-ribbon">Pedido</span>
         {order === undefined && !error && <p className="lj-hero__lead">Carregando o seu pedido…</p>}
         {error && <p className="lj-hero__lead">Não conseguimos carregar agora. Atualize a página em instantes.</p>}
         {order === null && (

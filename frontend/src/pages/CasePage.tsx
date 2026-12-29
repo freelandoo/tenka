@@ -75,7 +75,7 @@ export default function CasePage() {
         data-division={item.division}
         style={{ '--tf-acc': item.accent, '--tf-acc-rgb': hexToRgb(item.accent) } as CSSProperties}
       >
-        <TabloidHeader current="/projetos" brand="/images/brand/tenka-group.svg" />
+        <TabloidHeader />
 
         <section className="cs-hero">
           <div className="cs-hero__copy">

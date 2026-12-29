@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { API_BASE_URL } from '../lib/api/client';
+import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { useNoindex } from '../seo/useSeo';
 import { formatCents } from '../store/catalog';
 import TabloidHeader from '../tabloid/TabloidHeader';
@@ -320,6 +321,7 @@ function NextMonths({ token, recurring, onChanged, onError }: {
 
 export default function ClientLinkPaymentPage() {
   useNoindex();
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { token = '' } = useParams();
   const [link, setLink] = useState<ClientLink | null>(null);
   const [error, setError] = useState('');
@@ -400,9 +402,8 @@ export default function ClientLinkPaymentPage() {
     ?? { count: 1, firstCents: 0, otherCents: 0, totalCents: 0 };
 
   return <div className="tf-root pc lj" data-division="tech">
-    <TabloidHeader current="/loja" />
+    <TabloidHeader />
     <main className="lj-hero lj-order" style={{ maxWidth: 760, marginInline: 'auto' }}>
-      <span className="tf-ribbon">Pagamento TENKA</span>
       <h1 className="tf-display lj-order__title">{link?.status === 'paid' ? 'Pagamento confirmado.'
         : link?.schedule ? 'Seus pagamentos' : 'Suas cobranças'}</h1>
       {!link && !error && <p className="lj-hero__lead">Carregando…</p>}

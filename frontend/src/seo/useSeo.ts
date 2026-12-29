@@ -32,11 +32,12 @@ export function useSeo(pathOrRoute: string | SeoRoute) {
 }
 
 /** Marca a rota como fora do índice — usada pela área interna (/painel). */
-export function useNoindex() {
+export function useNoindex(ativo = true) {
   useEffect(() => {
+    if (!ativo) return;
     const restore = upsertMeta('name', 'robots', 'noindex, nofollow');
     return restore;
-  }, []);
+  }, [ativo]);
 }
 
 function upsertMeta(attr: 'name' | 'property', key: string, content: string) {

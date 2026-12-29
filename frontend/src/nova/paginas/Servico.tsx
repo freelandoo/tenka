@@ -21,7 +21,7 @@ const OBJETO: [string, Objeto][] = [
 ];
 
 export default function Servico() {
-  const rota = normalizePath(useLocation().pathname).replace(/^\/novo/, '');
+  const rota = normalizePath(useLocation().pathname);
   const seo = routeFor(rota);
   const c = serviceContentFor(rota);
   if (!seo || !c) return <NaoAchou />;
@@ -33,7 +33,7 @@ export default function Servico() {
   const mae = c.parent.split('/').length > 2 ? [{ para: `/${divisao}`, nome: `Tenka ${divisao[0].toUpperCase()}${divisao.slice(1)}` }] : [];
 
   return (
-    <Casca divisao={divisao} titulo={seo.h1} key={rota}>
+    <Casca divisao={divisao} key={rota}>
       <Topo
         trilha={[...mae, { para: c.parent, nome: c.parentLabel.replace('TENKA', 'Tenka') }]}
         titulo={seo.h1}

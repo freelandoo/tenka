@@ -10,8 +10,6 @@
  */
 export function particlesAllowed(pathname: string): boolean {
   if (pathname.startsWith('/painel')) return false;
-  // A nova experiência tem cena 3D própria.
-  if (pathname === '/novo' || pathname.startsWith('/novo/')) return false;
   if (pathname.startsWith('/autorizar-cobrancas')) return false;
   if (pathname === '/games' || pathname === '/games/') return false;
   return true;

@@ -1,9 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { X } from 'lucide-react';
 import { trackContactClick } from '../../lib/analytics';
 import { originFor, siteWhatsappUrl } from '../../config/waOrigin';
-import { useReducedMotion } from '../../hooks/useReducedMotion';
-import type { LogoHandle } from './whatsapp3d/scene';
 import './whatsapp-drawer.css';
 
 /**
@@ -38,82 +36,10 @@ function writeFlag(storage: 'local' | 'session', key: string): void {
   }
 }
 
-/** Plano B e primeiro desenho: o glifo em camadas CSS (enquanto o three não chega). */
-function CssGlyph() {
-  const gradId = useId();
-  return (
-    <span className="wa-glyph" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, i) => (
-        <svg key={i} viewBox="0 0 32 32" className="wa-glyph__layer" style={{ transform: `translateZ(${-(i + 1)}px)` }}>
-          <path d={WHATSAPP_GLYPH} fill={i === 5 ? '#03361a' : '#0a7a3a'} />
-        </svg>
-      ))}
-      <svg viewBox="0 0 32 32" className="wa-glyph__layer">
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#9dffbf" />
-            <stop offset="0.4" stopColor="#3df27f" />
-            <stop offset="1" stopColor="#14b357" />
-          </linearGradient>
-        </defs>
-        <path d={WHATSAPP_GLYPH} fill={`url(#${gradId})`} />
-      </svg>
-    </span>
-  );
-}
-
-/**
- * Logo em 3D (three.js, `whatsapp3d/scene.ts`). Só é importado quando a página
- * assenta (idle), para não disputar banda com o que a página precisa primeiro.
- */
-function WhatsAppLogo3D({ handleRef }: { handleRef: React.MutableRefObject<LogoHandle | null> }) {
-  const host = useRef<HTMLSpanElement>(null);
-  const [ready, setReady] = useState(false);
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    let alive = true;
-    const start = () =>
-      import('./whatsapp3d/scene')
-        .then(({ mountWhatsAppLogo }) => {
-          if (!alive) return;
-          handleRef.current = mountWhatsAppLogo(el, {
-            glyph: WHATSAPP_GLYPH,
-            reduced,
-            onFirstFrame: () => alive && setReady(true),
-          });
-        })
-        .catch(() => {
-          // sem WebGL (ou o chunk não veio): fica o glifo CSS
-        });
-    const idle = window.requestIdleCallback
-      ? window.requestIdleCallback(() => void start(), { timeout: 2500 })
-      : window.setTimeout(() => void start(), 1200);
-    return () => {
-      alive = false;
-      if (window.cancelIdleCallback) window.cancelIdleCallback(idle);
-      else window.clearTimeout(idle);
-      handleRef.current?.destroy();
-      handleRef.current = null;
-      setReady(false);
-    };
-  }, [reduced, handleRef]);
-
-  return (
-    <span className={`wa-logo${ready ? ' is-3d' : ''}`} aria-hidden="true">
-      <CssGlyph />
-      <span ref={host} className="wa-logo__gl" />
-    </span>
-  );
-}
-
 export default function WhatsAppDrawer({ source, path }: { source: string; path: string }) {
   const origin = originFor(path);
   const [open, setOpen] = useState(false);
   const drawerId = useId();
-  const logo = useRef<LogoHandle | null>(null);
 
   // abre sozinha no primeiro scroll, uma vez por sessão
   useEffect(() => {
@@ -158,9 +84,9 @@ export default function WhatsAppDrawer({ source, path }: { source: string; path:
             tabIndex={open ? 0 : -1}
             onClick={call}
           >
-            Chamar no WhatsApp ↗
+            Chamar no WhatsApp
           </a>
-          <p className="wa-drawer__fine">Sem formulário · sem compromisso</p>
+          <p className="wa-drawer__fine">Sem formulário e sem compromisso</p>
         </div>
       </div>
 
@@ -171,12 +97,11 @@ export default function WhatsAppDrawer({ source, path }: { source: string; path:
           writeFlag('session', SESSION_KEY);
           setOpen((was) => !was);
         }}
-        onPointerEnter={() => logo.current?.spin()}
         aria-expanded={open}
         aria-controls={drawerId}
         aria-label={open ? 'Fechar conversa do WhatsApp' : 'Conversar no WhatsApp'}
       >
-        <WhatsAppLogo3D handleRef={logo} />
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d={WHATSAPP_GLYPH} /></svg>
       </button>
     </div>
   );

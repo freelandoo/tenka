@@ -21,6 +21,7 @@ export default function CartDrawer() {
 
   useEffect(() => {
     if (!open) return;
+    setMethod(cartDrawer.metodo);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && cartDrawer.set(false);
     window.addEventListener('keydown', onKey);
     panel.current?.focus();
@@ -108,7 +109,7 @@ export default function CartDrawer() {
 
                 {hasSite && (
                   <fieldset className="lj-cart__subs">
-                    <legend className="tf-mono">Mensalidade do site</legend>
+                    <legend className="tf-mono">Hospedagem do site</legend>
                     <label>
                       <input
                         type="radio"
@@ -134,11 +135,11 @@ export default function CartDrawer() {
                   <fieldset className="lj-cart__subs">
                     <legend className="tf-mono">Como pagar</legend>
                     <label>
-                      <input type="radio" name="method" checked={method === 'pix'} onChange={() => setMethod('pix')} />
+                      <input type="radio" name="method" checked={method === 'pix'} onChange={() => setMethod((cartDrawer.metodo = 'pix'))} />
                       Pix — R$ {formatCents(base.oneTimeCents)} à vista
                     </label>
                     <label>
-                      <input type="radio" name="method" checked={method === 'card'} onChange={() => setMethod('card')} />
+                      <input type="radio" name="method" checked={method === 'card'} onChange={() => setMethod((cartDrawer.metodo = 'card'))} />
                       Cartão de crédito — R$ {formatCents(grossUp(base.oneTimeCents, cardFeeBps))} (+{fee}% de taxa), em até 6x
                     </label>
                   </fieldset>

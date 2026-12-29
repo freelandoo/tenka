@@ -10,7 +10,7 @@ export default function Contato() {
   const f = useContactForm();
   return (
     // A página veste a cor da divisão escolhida.
-    <Casca divisao={f.division as DivisaoFilha} titulo="Contato">
+    <Casca divisao={f.division as DivisaoFilha}>
       <Topo
         titulo="Conte o que você precisa."
         texto="Fazemos um diagnóstico sem compromisso, com o tempo necessário para entender o seu projeto."

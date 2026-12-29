@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { API_BASE_URL } from '../lib/api/client';
+import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { useNoindex } from '../seo/useSeo';
 import { formatCents } from '../store/catalog';
 import TabloidHeader from '../tabloid/TabloidHeader';
@@ -61,6 +62,7 @@ async function choosePayment(token: string, method: 'pix' | 'card', monthly: boo
 
 export default function FinancePaymentPage() {
   useNoindex();
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { token = '' } = useParams();
   const monthly = useLocation().pathname.startsWith('/mensalidade/');
   const [payment, setPayment] = useState<PaymentLink | null>(null);
@@ -101,9 +103,8 @@ export default function FinancePaymentPage() {
   };
 
   return <div className="tf-root pc lj" data-division="tech">
-    <TabloidHeader current="/loja" />
+    <TabloidHeader />
     <main className="lj-hero lj-order" style={{ maxWidth: 760, marginInline: 'auto' }}>
-      <span className="tf-ribbon">Pagamento TENKA</span>
       <h1 className="tf-display lj-order__title">{payment?.status === 'paid' ? 'Pagamento confirmado.'
         : payment?.status === 'authorized' ? 'Cartão autorizado.' : monthly ? 'Sua mensalidade' : 'Sua cobrança'}</h1>
       {loading && <p className="lj-hero__lead">Carregando a cobrança…</p>}

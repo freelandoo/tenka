@@ -24,7 +24,9 @@
       "source": "/tech/sites/quanto-custa",
       "destination": "/guias/sites/quanto-custa-um-site",
       "permanent": true
-    }
+    },
+    { "source": "/novo", "destination": "/", "permanent": false },
+    { "source": "/novo/:caminho*", "destination": "/:caminho*", "permanent": false }
   ],
   "headers": [
     {
@@ -35,10 +37,6 @@
           "value": "noindex, nofollow"
         }
       ]
-    },
-    {
-      "source": "/novo/:path*",
-      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {
       "source": "/autorizar-cobrancas/:path*",
@@ -468,14 +466,6 @@
     },
     {
       "source": "/autorizar-cobrancas/:token",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/novo",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/novo/:caminho*",
       "destination": "/index.html"
     }
   ]

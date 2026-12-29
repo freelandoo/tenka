@@ -21,7 +21,7 @@ import '../store/store.css';
  */
 export default function LojaClienteLinkPage() {
   useNoindex();
-  useGoogleFonts('family=Archivo:wdth,wght@62..125,400..900&family=Space+Mono:wght@400;700');
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { token = '' } = useParams();
   const [link, setLink] = useState<ClientLinkView | null | undefined>(undefined);
   const [error, setError] = useState(false);
@@ -51,12 +51,11 @@ export default function LojaClienteLinkPage() {
   return (
     <StoreStatusProvider>
       <div className="tf-root pc lj" data-division="tech">
-        <TabloidHeader current="/loja" />
+        <TabloidHeader />
         {ctx ? (
           <PagarInner link={ctx} />
         ) : (
           <section className="lj-hero lj-order">
-            <span className="tf-ribbon">Seu conjunto</span>
             {link === undefined && !error && <p className="lj-hero__lead">Abrindo o seu conjunto…</p>}
             {error && <p className="lj-hero__lead">Não conseguimos abrir agora. Atualize a página em instantes.</p>}
             {link === null && (

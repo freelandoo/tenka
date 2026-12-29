@@ -9,10 +9,10 @@ export interface Abertura {
 }
 
 export const ROTAS: Record<Divisao, string> = {
-  group: '/novo',
-  tech: '/novo/tech',
-  studios: '/novo/studios',
-  games: '/novo/games',
+  group: '/',
+  tech: '/tech',
+  studios: '/studios',
+  games: '/games',
 };
 
 export const ABERTURAS: Record<Divisao, Abertura> = {

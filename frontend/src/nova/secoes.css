@@ -63,14 +63,31 @@
 .nt-final .nv-link { text-decoration-color: currentColor; }
 .nt-final :focus-visible { outline-color: currentColor; }
 
-.nt-rodape { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px 48px; padding: 44px var(--nv-lado) max(44px, env(safe-area-inset-bottom)); background: #1b1613; }
+.nt-rodape {
+  --nv-logo: #fff6ec;
+  display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.4fr; gap: 44px clamp(28px, 4vw, 72px);
+  padding: clamp(52px, 6vw, 88px) var(--nv-lado) max(32px, env(safe-area-inset-bottom)); background: #1b1613;
+}
 [data-divisao='group'] .nt-rodape { border-top: 1px solid var(--nv-linha); }
 [data-divisao='studios'] .nt-rodape, [data-divisao='tech'] .nt-rodape, [data-divisao='group'] .nt-rodape { --nv-tinta: #fff6ec; }
-.nt-rodape address { display: grid; gap: 4px; font-style: normal; }
-.nt-rodape span { color: var(--nv-suave); }
-.nt-rodape nav { display: flex; flex-wrap: wrap; align-content: start; gap: 4px 28px; max-width: 620px; }
-.nt-rodape a { padding: 6px 0; font-weight: 600; }
-.nt-rodape a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.nt-rodape address, .nt-rodape nav { display: grid; align-content: start; justify-items: start; gap: 2px; font-style: normal; }
+.nt-rodape strong { margin-bottom: 8px; font-weight: 800; }
+.nt-rodape span { color: var(--nv-suave); line-height: 1.45; }
+.nt-rodape nav a, .nt-rodape address a, .nt-rodape p a { padding: 7px 0; color: var(--nv-suave); overflow-wrap: anywhere; }
+.nt-rodape nav a:hover, .nt-rodape address a:hover, .nt-rodape p a:hover { color: var(--nv-texto); text-decoration: underline; text-underline-offset: 5px; }
+.nt-assina svg { display: block; }
+.nt-assina > a svg { width: clamp(200px, 19vw, 290px); }
+.nt-redes { display: flex; gap: 10px; margin: 28px 0 0; padding: 0; list-style: none; }
+.nt-redes a { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--nv-superficie); transition: background-color .16s, color .16s; }
+.nt-redes a:hover { background: #fff6ec; color: #1b1613; }
+.nt-redes svg, .nv-casa svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nt-rodape p { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; margin: 0; padding-top: 20px; border-top: 1px solid var(--nv-linha); }
+.nv-casa { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; }
+@media (max-width: 860px) {
+  /* O botão do WhatsApp flutua no canto: o fim da página abre espaço para ele. */
+  .nt-rodape { grid-template-columns: 1fr 1fr; padding-bottom: 96px; }
+  .nt-assina, .nt-rodape address { grid-column: 1 / -1; }
+}
 
 /* Dúvidas também aparecem fora da faixa de preços. */
 .nt-duvidas details { border-top: 1px solid var(--nv-linha); }

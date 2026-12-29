@@ -5,14 +5,10 @@
 
 const isInternal = (p: string) => p.startsWith('/painel') || p.startsWith('/autorizar-cobrancas');
 
-/** Os hubs têm Lenis próprio, amarrado ao ScrollTrigger deles — dois Lenis brigam pela rolagem. */
-const HUBS = new Set(['/games', '/studios', '/tech']);
-
 const norm = (p: string) => p.replace(/\/+$/, '') || '/';
 
 export function smoothScrollAllowed(pathname: string): boolean {
-  const p = norm(pathname);
-  return !isInternal(p) && !HUBS.has(p);
+  return !isInternal(norm(pathname));
 }
 
 /**

@@ -98,10 +98,12 @@
         min-height: 100%;
         background-color: #08090b;
       }
+      html[data-novo] { color-scheme: light; }
+      html[data-novo='games'] { color-scheme: dark; }
       html[data-novo], html[data-novo] body, html[data-novo] #root { background-color: #f6ebde; }
       html[data-novo='games'], html[data-novo='games'] body, html[data-novo='games'] #root { background-color: #15100d; }
     </style>
-    <script>if (/^\/novo(\/|$)/.test(location.pathname)) document.documentElement.dataset.novo = location.pathname.split('/')[2] || '';</script>
+    <script>if (!/^\/(painel|admin)(\/|$)/.test(location.pathname)) document.documentElement.dataset.novo = /^\/games(\/|$)/.test(location.pathname) ? 'games' : '';</script>
   </head>
   <body>
     <div id="root"></div>

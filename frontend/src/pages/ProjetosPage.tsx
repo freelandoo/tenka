@@ -126,7 +126,7 @@ export default function ProjetosPage() {
   return (
     <>
       <div ref={root} className="tf-root pc pj" style={{ '--pj-acc': accent, '--tf-acc-rgb': hexToRgb(accent) } as CSSProperties}>
-        <TabloidHeader current="/projetos" brand="/images/brand/tenka-group.svg" />
+        <TabloidHeader />
 
         <section className="pj-hero">
           <p className="tf-display pj-ghost" aria-hidden="true">

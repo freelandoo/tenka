@@ -13,7 +13,7 @@ export default function Projetos() {
   const [filtro, setFiltro] = useState(0);
   const { id } = FILTROS[filtro];
   return (
-    <Casca divisao="group" titulo="Projetos">
+    <Casca divisao="group">
       <Topo titulo="Projetos que dá para abrir." texto="Sites, sistemas, embalagens e jogos feitos aqui. Escolha um para ver como foi construído." />
       <section className="nt-secao nt-colada">
         <Opcoes legenda="Mostrar" itens={FILTROS.map((f) => f.nome)} ativo={filtro} escolher={setFiltro} />

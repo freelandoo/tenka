@@ -7,7 +7,7 @@ import { Atalhos, Bloco, Itens, Topo } from './Interna';
 
 export default function Sobre() {
   return (
-    <Casca divisao="group" titulo="Sobre">
+    <Casca divisao="group">
       <Topo
         titulo="Uma equipe para o projeto inteiro."
         texto="A Tenka cria jogos, 3D, marcas, sites e sistemas. Trabalhamos de São Paulo para empresas de todo o Brasil."

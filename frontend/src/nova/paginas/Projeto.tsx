@@ -15,7 +15,7 @@ export default function Projeto() {
   const mesmos = CASE_STUDIES.filter((c) => c.division === p.division && c !== p);
 
   return (
-    <Casca divisao={p.division} titulo={p.name} key={p.slug}>
+    <Casca divisao={p.division} key={p.slug}>
       <Topo
         trilha={[{ para: '/projetos', nome: 'Projetos' }]}
         titulo={p.name}
