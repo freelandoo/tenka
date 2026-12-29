@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getPool, closeDb } from './pool';
 import { hasDatabase } from '../env';
+import type { PoolClient } from 'pg';
+import { safeError } from '../runtime/errors';
 
 // Lock consultivo: serializa migrations concorrentes (dois deploys ao mesmo
 // tempo não aplicam a mesma migration duas vezes). Ver skill deployment-procedures.
@@ -21,7 +23,7 @@ export interface MigrationResult {
  * Aplica em ordem os arquivos `migrations/*.sql` ainda não registrados em
  * `schema_migrations`. Cada arquivo roda em sua própria transação.
  */
-export async function runMigrations(): Promise<MigrationResult> {
+export async function runMigrations(acquiredClient?: PoolClient): Promise<MigrationResult> {
   if (!hasDatabase) {
     throw new Error('DATABASE_URL não configurada — migrations não podem rodar.');
   }
@@ -33,7 +35,7 @@ export async function runMigrations(): Promise<MigrationResult> {
         .sort()
     : [];
 
-  const client = await getPool().connect();
+  const client = acquiredClient ?? await getPool().connect();
   const applied: string[] = [];
   try {
     await client.query('select pg_advisory_lock($1)', [ADVISORY_LOCK_KEY]);
@@ -61,15 +63,15 @@ export async function runMigrations(): Promise<MigrationResult> {
         applied.push(file);
         console.log(`[migrate] aplicada: ${file}`);
       } catch (err) {
-        await client.query('rollback');
-        throw new Error(
-          `Falha na migration ${file}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        await client.query('rollback').catch(() => {});
+        // Preserve the original machine code for sanitized diagnosis. The boot
+        // boundary never logs SQL/error messages and never retries migrations.
+        throw err;
       }
     }
   } finally {
     await client.query('select pg_advisory_unlock($1)', [ADVISORY_LOCK_KEY]).catch(() => {});
-    client.release();
+    if (!acquiredClient) client.release();
   }
 
   const result: MigrationResult = { applied, skipped: files.length - applied.length };
@@ -85,7 +87,7 @@ if (require.main === module) {
     .then(() => closeDb())
     .then(() => process.exit(0))
     .catch(async (err) => {
-      console.error('[migrate] erro:', err instanceof Error ? err.message : err);
+      console.error({ event: 'db.migration.failed', ...safeError(err) });
       await closeDb().catch(() => {});
       process.exit(1);
     });

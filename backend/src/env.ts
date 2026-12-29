@@ -99,3 +99,15 @@ export function assertAuthEnv(): void {
     throw new Error('JWT_SECRET é obrigatório em produção.');
   }
 }
+
+/** Permanent startup configuration failures must never enter connection retry. */
+export function assertRuntimeEnv(): void {
+  const invalid = () => Object.assign(new Error('Configuração essencial inválida.'), { code: 'RUNTIME_CONFIG' });
+  if (!Number.isInteger(env.port) || env.port < 1 || env.port > 65_535) throw invalid();
+  try {
+    const url = new URL(env.databaseUrl);
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname.slice(1)) throw invalid();
+  } catch { throw invalid(); }
+  if (env.nodeEnv === 'production' && (!env.jwtSecret.trim() || env.jwtSecret === 'dev-insecure-jwt-secret-change-me')) throw invalid();
+  assertAuthEnv();
+}

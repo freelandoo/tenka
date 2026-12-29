@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { SubscriptionList } from './SubscriptionList';
 import {
@@ -145,6 +145,8 @@ function makeAuthorization(over: Partial<CardAuthorizationSummary> = {}): CardAu
   };
 }
 
+afterEach(() => vi.useRealTimers());
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedFetchPayments.mockResolvedValue([]);
@@ -271,6 +273,8 @@ describe('SubscriptionList', () => {
   });
 
   it('admin ativa uma mensalidade inativa somente após a confirmação', async () => {
+    // The fixture's December due date must remain in the future on any test day.
+    vi.setSystemTime(new Date('2026-12-01T15:00:00Z'));
     const project = makeProject({ id: 'b', subscription_active: false });
     const finance = makeFinance(project, 'inactive');
     finance.subscription!.next_due_date = '2026-12-10';
@@ -307,6 +311,7 @@ describe('SubscriptionList', () => {
   });
 
   it('envia para o backend o mês de início escolhido na ativação', async () => {
+    vi.setSystemTime(new Date('2026-12-01T15:00:00Z'));
     const project = makeProject({ id: 'b', subscription_active: false });
     const finance = makeFinance(project, 'inactive');
     finance.subscription!.next_due_date = '2026-10-10';

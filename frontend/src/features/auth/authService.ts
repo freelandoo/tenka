@@ -1,5 +1,6 @@
 import {
   apiRequest,
+  ApiError,
   clearTokens,
   loadTokens,
   saveTokens,
@@ -7,12 +8,16 @@ import {
   API_BASE_URL,
   type Tokens,
 } from '../../lib/api/client';
+import { fetchJson, withDeadline } from '../../lib/api/transport';
 import type { ProfileRow } from '../../lib/supabase/database.types';
 
 /** Sessão devolvida por /auth/login e /auth/refresh. */
 interface SessionResponse extends Tokens {
   profile: ProfileRow;
 }
+
+// Login/logout intent generation: a late login must not restore a signed-out session.
+let sessionIntent = 0;
 
 /**
  * Autentica e guarda o par de tokens (rota pública — sem bearer). Deixa o
@@ -24,19 +29,21 @@ export async function login(
   password: string,
   remember: boolean,
 ): Promise<ProfileRow> {
+  const intent = ++sessionIntent;
   setRememberSession(remember);
   const data = await apiRequest<SessionResponse>('/auth/login', {
     method: 'POST',
     auth: false,
     body: { email, password },
   });
+  if (intent !== sessionIntent) throw new ApiError(0, 'session-changed');
   saveTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
   return data.profile;
 }
 
 /** Perfil da sessão atual (renova o access de forma transparente se preciso). */
-export async function me(): Promise<ProfileRow> {
-  const data = await apiRequest<{ profile: ProfileRow }>('/auth/me');
+export async function me(signal?: AbortSignal): Promise<ProfileRow> {
+  const data = await apiRequest<{ profile: ProfileRow }>('/auth/me', { signal });
   return data.profile;
 }
 
@@ -45,20 +52,21 @@ export async function me(): Promise<ProfileRow> {
  * limpa os tokens locais de qualquer forma.
  */
 export async function logout(): Promise<void> {
+  ++sessionIntent;
   const tokens = loadTokens();
+  clearTokens();
   if (tokens) {
     try {
       // Chamada direta (sem apiRequest) para não disparar o fluxo de refresh.
-      await fetch(`${API_BASE_URL}/auth/logout`, {
+      await withDeadline(signal => fetchJson(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-      });
+      }, signal), 15_000);
     } catch {
       /* ignore — limpar local basta para deslogar o navegador */
     }
   }
-  clearTokens();
 }
 
 /** Troca a própria senha (autenticado). */

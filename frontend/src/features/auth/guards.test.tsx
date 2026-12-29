@@ -88,7 +88,7 @@ describe('RequireAuth', () => {
   });
 
   it('renderiza o conteúdo para usuário autenticado', () => {
-    mockedUseAuth.mockReturnValue(authValue({ status: 'signed-in' }));
+    mockedUseAuth.mockReturnValue(authValue(signedInAs('staff')));
     renderAt('/painel/qualquer', <RequireAuth><div>PROTEGIDO</div></RequireAuth>);
     expect(screen.getByText('PROTEGIDO')).toBeInTheDocument();
   });
@@ -158,5 +158,16 @@ describe('RedirectIfAuthed', () => {
     mockedUseAuth.mockReturnValue(authValue(signedInAs('client')));
     renderAt('/painel/entrar', <RedirectIfAuthed><div>FORM-LOGIN</div></RedirectIfAuthed>);
     expect(screen.getByText('TELA-CLIENTE')).toBeInTheDocument();
+  });
+});
+
+describe('bootstrap recovery in every guard', () => {
+  it.each([RequireAuth, RequireStaff, RequireAdmin, RequireClient, RedirectIfAuthed])('blocks unverified content and offers retry (guard %#)', (Guard) => {
+    const retrySession = vi.fn();
+    mockedUseAuth.mockReturnValue(authValue({ status: 'unavailable', retrySession }));
+    renderAt('/painel/recover', <Guard><div>UNVERIFIED-CONTENT</div></Guard>);
+    expect(screen.queryByText('UNVERIFIED-CONTENT')).not.toBeInTheDocument();
+    expect(screen.queryByText('TELA-LOGIN')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument();
   });
 });
