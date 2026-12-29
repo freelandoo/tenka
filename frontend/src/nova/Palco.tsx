@@ -64,7 +64,7 @@ export default function Palco({ divisao, controles, aoEvento, aoFicarPronta }: P
         mudar(true);
       } catch (erro) {
         // A imagem estática já está na tela e os links funcionam.
-        console.warn('Cena 3D indisponível', erro);
+        if (!cancelada) console.warn('Cena 3D indisponível', erro);
       }
     };
     // Safari não tem requestIdleCallback.

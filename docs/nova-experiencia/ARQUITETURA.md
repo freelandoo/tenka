@@ -26,6 +26,7 @@ Não há pessoas nas cenas: figura humana procedural fica com cara de boneco. Os
 | Desenho sob demanda | Cena parada não gasta GPU nem bateria |
 | Sem pós-processamento; sombra estática calculada uma vez | Maior custo por pixel em notebook simples |
 | Corte antes/depois por `scissor` | Cada metade só pinta seus pixels |
+| Cena num Web Worker com `OffscreenCanvas`; sem suporte, roda na página | Preparar texturas e luz travava a página de 0,6 a 0,85 s na primeira abertura; no worker, zero |
 | Imagem estática primeiro, 3D depois | Texto e LCP não esperam o three; é também o plano B sem WebGL |
 
 ## Orçamento (medido com `estatisticas()`)
@@ -60,6 +61,14 @@ Movimento reduzido: a cena muda de estado sem animar.
 3. Tudo que se faz arrastando também se faz por teclado.
 4. Sem rolagem horizontal em 390 px; sem erro no console.
 5. Trocar de página dez vezes não acumula geometria nem contexto.
+
+## Medição (29/12/2026, Chrome, Intel UHD, build de produção)
+- Primeira abertura com shaders inéditos: nenhuma tarefa longa na página; a cena fica pronta em 1,1 a 1,8 s. Ainda há um salto visual único de até 0,5 s, porque a GPU é compartilhada.
+- Jogo completo: 140 fps. Cena parada: 0 quadros novos.
+- 12 trocas de página: mesmas geometrias em cada volta, um único canvas vivo e 41 MB de memória.
+- Falta medir em celular físico e em computador antigo.
+
+Para refazer as imagens de `public/nova/`: capturar o canvas em 1100x800 (Group em 1400x560), WebP com transparência.
 
 ## Etapas seguintes
 1. Aberturas (esta). 2. Seções abaixo da abertura, com cases reais. 3. SEO e textos aprovados. 4. Troca das rotas oficiais.

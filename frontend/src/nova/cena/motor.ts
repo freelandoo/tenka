@@ -1,8 +1,22 @@
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { Cena, Controles, OpcoesCena } from '../contrato';
+import type { Cena, Controles, Estatisticas, OpcoesCena } from '../contrato';
 import { acabamentos, assar, type Materiais } from './acabamento';
 import { liberar, type XYZ } from './modelo';
+
+import type { CriarTextura, Medidas, Ponteiro, Superficie } from './protocolo';
+
+interface Destino {
+  canvas: Superficie;
+  medidas: Medidas;
+  criarTextura: CriarTextura;
+  sinal: AbortSignal;
+  aoQuadro: (dados: Estatisticas) => void;
+}
+export interface Motor extends Cena {
+  redimensionar(medidas: Medidas): void;
+  ponteiro(dados: Ponteiro): void;
+}
 
 const limites = {
   alto: { dpr: 1.75, textura: 1024, sombra: 2048 },
@@ -12,7 +26,7 @@ const limites = {
 
 export interface Contexto extends OpcoesCena {
   m: Materiais;
-  canvas: HTMLCanvasElement;
+  criarTextura: CriarTextura;
   camera: T.PerspectiveCamera;
   sinal: AbortSignal;
 }
@@ -20,6 +34,7 @@ export interface Obra {
   vistas: T.Scene[];
   enquadrar: (aspecto: number) => void;
   atualizar: (dt: number, agora?: number) => boolean;
+  ponteiro?: (dados: Ponteiro) => void;
   destruir?: () => void;
 }
 type Montagem = (ctx: Contexto) => Promise<Obra>;
@@ -78,33 +93,29 @@ export function aproximar(atual: number, destino: number, dt: number, reduzido: 
   return reduzido || Math.abs(v - destino) < .002 ? destino : v;
 }
 
-export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montagem): Promise<Cena> {
+export async function iniciar(destino: Destino, op: OpcoesCena, montar: Montagem): Promise<Motor> {
+  const { canvas, criarTextura, medidas } = destino;
   const { nivel, aoEvento } = op;
   const limite = limites[nivel];
   const controles: Controles = { ...op.controles, comando: { ...op.controles.comando } };
-  const renderer = new T.WebGLRenderer({ alpha: true, antialias: nivel !== 'baixo' });
-  const canvas = renderer.domElement;
-  canvas.style.cssText = 'display:block;width:100%;height:100%';
-  canvas.setAttribute('aria-hidden', 'true');
+  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: nivel !== 'baixo' });
   const camera = new T.PerspectiveCamera(35, 1, .05, 120);
   const ouvintes = new AbortController();
   const sinal = ouvintes.signal;
+  destino.sinal.addEventListener('abort', () => ouvintes.abort(), { signal: sinal });
   let obra: Obra | undefined, m: Materiais | undefined;
   let grao: T.WebGLRenderTarget | undefined, ambiente: T.WebGLRenderTarget | undefined;
   let madeira: T.WebGLRenderTarget | undefined, rocha: T.WebGLRenderTarget | undefined;
   let sombraAoParar = false;
-  let largura = 0, altura = 0, pedido = 0, ultimo = 0, quadros = 0, amostras = 0, tempo = 0;
-  let dpr = Math.min(window.devicePixelRatio || 1, limite.dpr);
+  let pedido = 0, ultimo = 0, quadros = 0, amostras = 0, tempo = 0;
+  let dpr = 0, densidade = 0, encerrada = false;
   let pausa = false, perdido = false;
   const sujas = new Set<T.Scene>();
-  const tamanho = new ResizeObserver(() => {
-    if (host.clientWidth !== largura || host.clientHeight !== altura) solicitar();
-  });
 
   function destruir() {
-    if (sinal.aborted) return;
+    if (encerrada) return;
+    encerrada = true;
     ouvintes.abort();
-    tamanho.disconnect();
     cancelAnimationFrame(pedido);
     obra?.destruir?.();
     obra?.vistas.forEach(liberar);
@@ -115,30 +126,33 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
     ambiente?.dispose();
     renderer.dispose();
     if (!perdido) renderer.forceContextLoss();
-    canvas.remove();
   }
   function falhar() {
     if (sinal.aborted) return;
     destruir();
     aoEvento({ tipo: 'perdida' });
   }
-  canvas.addEventListener('webglcontextlost', evento => {
+  canvas.addEventListener('webglcontextlost', (evento: Event) => {
     evento.preventDefault();
     perdido = true;
     falhar();
   }, { signal: sinal });
 
   function solicitar() {
-    if (!pedido && !pausa && !document.hidden && !sinal.aborted) pedido = requestAnimationFrame(quadro);
+    if (!pedido && !pausa && !sinal.aborted) pedido = requestAnimationFrame(quadro);
   }
   function visibilidade() {
     cancelAnimationFrame(pedido);
     pedido = ultimo = amostras = tempo = 0;
     solicitar();
   }
+  function estatisticas(): Estatisticas {
+    const { render, memory } = renderer.info;
+    return { quadros, dpr, chamadas: render.calls, triangulos: render.triangles, geometrias: memory.geometries, texturas: memory.textures };
+  }
   function quadro(agora: number) {
     pedido = 0;
-    if (!obra || sinal.aborted || pausa || (quadros && document.hidden)) return;
+    if (!obra || sinal.aborted || pausa) return;
     try {
       if (ultimo && agora - ultimo < 120) {
         amostras++;
@@ -149,9 +163,14 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
         }
       }
       const dt = ultimo && agora - ultimo < 120 ? T.MathUtils.clamp((agora - ultimo) / 1000, 0, .05) : 1 / 60;
-      largura = Math.max(1, host.clientWidth);
-      altura = Math.max(1, host.clientHeight);
-      if (canvas.width !== Math.floor(largura * dpr) || canvas.height !== Math.floor(altura * dpr) || !quadros) {
+      // O buffer só muda imediatamente antes de desenhar com a nova projeção.
+      const { largura, altura } = medidas;
+      const mudouDpr = densidade !== medidas.dpr;
+      if (mudouDpr) {
+        densidade = medidas.dpr;
+        dpr = Math.min(densidade, limite.dpr);
+      }
+      if (mudouDpr || canvas.width !== Math.floor(largura * dpr) || canvas.height !== Math.floor(altura * dpr) || !quadros) {
         renderer.setDrawingBufferSize(largura, altura, dpr);
       }
       const continua = obra.atualizar(dt, agora);
@@ -176,6 +195,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
       });
       renderer.setScissorTest(false);
       quadros++;
+      if (quadros > 1) destino.aoQuadro(estatisticas());
       ultimo = agora;
       if (continua) solicitar();
     } catch (erro) {
@@ -209,7 +229,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
     await intervalo();
     sinal.throwIfAborted();
     m = acabamentos(grao.texture, madeira?.texture, rocha.texture);
-    obra = await montar({ ...op, controles, m, canvas, camera, sinal });
+    obra = await montar({ ...op, controles, m, criarTextura, camera, sinal });
     sinal.throwIfAborted();
     for (const vista of obra.vistas) {
       vista.environment = ambiente.texture;
@@ -221,10 +241,13 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
       sinal.throwIfAborted();
     }
     quadro(performance.now());
-    host.appendChild(canvas);
-    tamanho.observe(host);
-    document.addEventListener('visibilitychange', visibilidade, { signal: sinal });
+    sinal.throwIfAborted();
     return {
+      redimensionar(novas) {
+        Object.assign(medidas, novas);
+        solicitar();
+      },
+      ponteiro(dados) { obra?.ponteiro?.(dados); },
       definir(parcial) {
         if (sinal.aborted) return;
         const antes = controles.comando;
@@ -244,10 +267,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
         pausa = pausada;
         visibilidade();
       },
-      estatisticas() {
-        const { render, memory } = renderer.info;
-        return { quadros, dpr, chamadas: render.calls, triangulos: render.triangles, geometrias: memory.geometries, texturas: memory.textures };
-      },
+      estatisticas,
       destruir,
     };
   } catch (erro) { destruir(); throw erro; }

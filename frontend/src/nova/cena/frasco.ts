@@ -1,3 +1,4 @@
+import type { CriarTextura } from './protocolo';
 import * as T from 'three';
 import { CORES } from '../contrato';
 import { sorteio } from './sorteio';
@@ -33,9 +34,8 @@ export function desenho(semente: number) {
 }
 type Design = ReturnType<typeof desenho>;
 
-export function imprimir(d: Design, lado: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = lado;
+export function imprimir(d: Design, lado: number, criarTextura: CriarTextura) {
+  const canvas = criarTextura(lado);
   const ctx = canvas.getContext('2d')!;
   ctx.scale(lado, lado);
   const [papel, vinho, terracota] = d.cores;

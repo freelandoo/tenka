@@ -160,10 +160,10 @@ function realidade(g: T.Group, m: Materiais, cor: string) {
   m.apoiar(g, [1.03, .043, .65], 1.9, 1.24);
 }
 
-export async function montar({ m, nivel, canvas, sinal, camera, controles, aoEvento, reduzirMovimento }: Contexto): Promise<Obra> {
+export async function montar({ m, nivel, criarTextura, sinal, camera, controles, aoEvento, reduzirMovimento }: Contexto): Promise<Obra> {
   const cena = iluminar('#ffc28a', 7);
   const divisoes: DivisaoFilha[] = ['tech', 'studios', 'games'];
-  const arte = imprimir(desenho(4), { baixo: 256, medio: 512, alto: 1024 }[nivel]);
+  const arte = imprimir(desenho(4), { baixo: 256, medio: 512, alto: 1024 }[nivel], criarTextura);
   const rotulo = m.tinta.clone();
   rotulo.map = arte;
   const modulos: T.Group[] = [];
@@ -187,9 +187,8 @@ export async function montar({ m, nivel, canvas, sinal, camera, controles, aoEve
   const raio = new T.Raycaster(), ponteiro = new T.Vector2();
   const limites = modulos.map(() => new T.Box3());
   const ponto = new T.Vector3();
-  function alvo(e: MouseEvent) {
-    const r = canvas.getBoundingClientRect();
-    ponteiro.set((e.clientX - r.left) * 2 / r.width - 1, 1 - (e.clientY - r.top) * 2 / r.height);
+  function alvo({ x, y }: { x: number; y: number }) {
+    ponteiro.set(x, y);
     raio.setFromCamera(ponteiro, camera);
     let menor = Infinity, divisao: DivisaoFilha | null = null;
     limites.forEach((b, i) => {
@@ -203,19 +202,15 @@ export async function montar({ m, nivel, canvas, sinal, camera, controles, aoEve
   function apontar(divisao: DivisaoFilha | null) {
     if (sobre === divisao) return;
     sobre = divisao;
-    canvas.style.cursor = divisao ? 'pointer' : '';
     aoEvento({ tipo: 'foco', divisao });
   }
-  const opts = { signal: sinal };
-  canvas.addEventListener('pointermove', e => apontar(alvo(e)), opts);
-  canvas.addEventListener('pointerleave', () => apontar(null), opts);
-  canvas.addEventListener('pointercancel', () => apontar(null), opts);
-  canvas.addEventListener('click', e => {
-    const divisao = alvo(e);
-    if (divisao) aoEvento({ tipo: 'escolha', divisao });
-  }, opts);
   return {
     vistas: [cena],
+    ponteiro({ posicao, clique }) {
+      apontar(posicao ? alvo(posicao) : null);
+      const divisao = clique && alvo(clique);
+      if (divisao) aoEvento({ tipo: 'escolha', divisao });
+    },
     destruir() { rotulo.dispose(); arte.dispose(); },
     enquadrar: a => enquadrar(camera, a, [-.095, 1.708, .422], [12.52, 4.61, 3.57], [.36, a < 1.6 ? 5.3 : 3.2, 20]),
     atualizar(dt) {

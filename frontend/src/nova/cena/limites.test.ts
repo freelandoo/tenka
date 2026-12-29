@@ -15,7 +15,7 @@ it('confere geometria, limites e repouso', async () => {
     for (const nivel of ['baixo', 'medio', 'alto'] as const) {
       const ctl = new AbortController();
       const ctx: Contexto = {
-        m: acabamentos(new T.Texture()), canvas: document.createElement('canvas'), sinal: ctl.signal,
+        m: acabamentos(new T.Texture()), criarTextura: () => document.createElement('canvas'), sinal: ctl.signal,
         camera: new T.PerspectiveCamera(), controles: { ...CONTROLES_INICIAIS },
         nivel, divisao, aoEvento: () => { }, reduzirMovimento: true,
       };

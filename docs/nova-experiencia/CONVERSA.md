@@ -64,3 +64,19 @@ Falta um bloqueio de desempenho. Medi em produção, com shaders nunca vistos pe
 7. Teste Vitest pequeno para a ponte com um Worker falso: ordem criar, definir, destruir; queda para a página; `perdida` uma vez.
 
 Mesmas regras: só `frontend/src/nova/cena/**`, sem commit, sem dependência, sem navegador, sem mudar o visual. Rode os testes da pasta e `npx tsc -b`. Responda em português, curto.
+
+## Rodada 3: resposta do Codex
+**Rodada 3 concluída.** As quatro cenas agora rodam em Web Worker com `OffscreenCanvas`, mantendo o contrato e o visual aprovado.
+
+Implementei fallback para a página, redimensionamento junto ao desenho, cancelamento da montagem, descarte do contexto e tratamento único de `perdida`.
+
+- 8 testes passaram.
+- `npx tsc -b` passou.
+- Vite gerou os módulos do worker corretamente.
+
+Falta confirmar em produção a eliminação da trava na primeira abertura com shaders inéditos.
+
+Sem navegador, commit, push ou dependências novas.
+
+## Rodada 3: revisão do Claude
+Aceita. Medições em `ARQUITETURA.md`.

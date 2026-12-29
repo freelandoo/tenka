@@ -15,7 +15,7 @@ function construir(ctx: Contexto, cena: T.Scene) {
   const { perfil, h, tampa, bocal, raio, caixaH, caixaW, cores } = d;
   const x = -1.02, z = .42, cx = 1.02, cz = -.55, prof = caixaW * .79;
   const raiz = grupo(cena);
-  const arte = imprimir(d, { baixo: 256, medio: 512, alto: 1024 }[nivel]);
+  const arte = imprimir(d, { baixo: 256, medio: 512, alto: 1024 }[nivel], ctx.criarTextura);
   const impresso = new T.MeshPhysicalMaterial({
     vertexColors: true, map: arte, roughness: .6, roughnessMap: m.pedra.roughnessMap,
     bumpMap: m.pedra.map, bumpScale: .006, clearcoat: .25, clearcoatRoughness: .34,
