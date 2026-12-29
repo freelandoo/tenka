@@ -1,3 +1,4 @@
+import { HOSTING } from '../pricing/plans';
 import { formatCents, grossUp } from '../store/catalog';
 
 /**
@@ -10,5 +11,15 @@ const TAXA_BPS = 498;
 
 export function parcelar(precoReais: number) {
   const total = grossUp(precoReais * 100, TAXA_BPS);
-  return { parcela: formatCents(Math.ceil(total / VEZES)), total: formatCents(total) };
+  const parcela = Math.ceil(total / VEZES);
+  const hospedagem = HOSTING.monthly * 100;
+  return {
+    parcela: formatCents(parcela),
+    total: formatCents(total),
+    /** Parcela do site e hospedagem somadas: o que sai por mês até o site estar pago. */
+    mensal: formatCents(parcela + hospedagem),
+    /** Primeiros 12 meses. No pagamento único a hospedagem começa no 2º mês. */
+    anoMensal: formatCents(total + 12 * hospedagem),
+    anoUnico: formatCents(precoReais * 100 + 11 * hospedagem),
+  };
 }

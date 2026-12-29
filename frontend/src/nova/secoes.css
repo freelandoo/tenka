@@ -163,10 +163,10 @@
 .nt-planos > li[data-destaque='true'] { --nv-texto: #fff6ec; --nv-suave: #c9bdb3; --nv-tinta: #00d9e0; --nv-linha: rgb(255 246 236 / .2); background: #1b1613; color: var(--nv-texto); }
 .nt-planos h2 { font-size: 1.7rem; }
 .nt-planos p { margin-top: 8px; }
-.nt-planos strong { margin: 28px 0 18px; font-size: clamp(2.6rem, 4.6vw, 4.4rem); font-weight: 800; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+.nt-planos strong { margin: 28px 0 18px; font-size: clamp(2.5rem, 4.1vw, 4rem); font-weight: 800; letter-spacing: -.05em; white-space: nowrap; line-height: 1; font-variant-numeric: tabular-nums; }
 .nt-planos strong + .nt-parcela { margin: -6px 0 0; color: var(--nv-texto); font-size: 1.15rem; }
-.nt-parcela span { display: block; color: var(--nv-suave); font-size: 1rem; }
-.nt-secao .nt-hospedagem { margin: 14px 0 20px; padding-top: 14px; border-top: 1px solid var(--nv-linha); color: var(--nv-texto); font-weight: 600; }
+.nt-secao .nt-depois { margin: 18px 0 0; padding: 12px 16px; border-radius: 10px; background: color-mix(in srgb, var(--nv-cor) 20%, transparent); color: var(--nv-texto); font-size: 1.1rem; line-height: 1.35; }
+.nt-secao .nt-conta { min-height: 4.4em; margin: 12px 0 14px; font-size: 1rem; line-height: 1.45; }
 .nt-precos dd span { display: block; color: var(--nv-suave); font-size: 1rem; font-weight: 400; }
 .nt-planos small { font-size: .42em; letter-spacing: 0; }
 .nt-planos .nv-botao { margin-top: auto; }

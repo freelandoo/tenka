@@ -91,7 +91,7 @@ export default function TechSecoes({ ramo, escolherRamo }: { ramo: Ramo; escolhe
             {PLANS.map((p) => (
               <div key={p.id}>
                 <dt>Site {p.name}<span>{p.tagline}</span></dt>
-                <dd>R$ {formatBRL(p.price)}<span>ou {VEZES}x de R$ {parcelar(p.price).parcela}</span></dd>
+                <dd>R$ {parcelar(p.price).mensal}/mês<span>por {VEZES} meses, depois R$ {HOSTING.monthly}</span></dd>
               </div>
             ))}
             <div>
@@ -99,7 +99,7 @@ export default function TechSecoes({ ramo, escolherRamo }: { ramo: Ramo; escolhe
               <dd>Sob orçamento</dd>
             </div>
           </dl>
-          <p>Parcelas no cartão, já com a taxa. Sites têm mais R$ {HOSTING.monthly} por mês de hospedagem. O domínio é à parte.</p>
+          <p>A mensalidade já soma o site, em {VEZES}x no cartão, e a hospedagem. Também dá para pagar de uma vez, a partir de R$ {formatBRL(PLANS[0].price)}. O domínio é à parte.</p>
           <Elo para="/precos" className="nv-link">Comparar os planos</Elo>
         </div>
         <div>
