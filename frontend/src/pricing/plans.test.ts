@@ -3,7 +3,7 @@ import { HOSTING, PLANS, PORTFOLIO, formatBRL } from './plans';
 
 describe('planos de site', () => {
   it('sobe de preço do Essencial ao Experiência', () => {
-    expect(PLANS.map((plan) => plan.price)).toEqual([300, 650, 1000]);
+    expect(PLANS.map((plan) => plan.price)).toEqual([400, 650, 1000]);
   });
 
   it('destaca exatamente um plano', () => {

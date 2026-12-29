@@ -1,3 +1,4 @@
+import { MENOR_MENSAL, MENSALIDADES, VEZES, parcelar } from '../nova/parcelas';
 import { HOSTING, PLANS, formatBRL } from '../pricing/plans';
 import type { Guide } from './types';
 
@@ -6,7 +7,7 @@ import type { Guide } from './types';
  * - resposta direta no `lead`; texto próprio por página (nada copiado entre guias);
  * - nenhuma promessa que a TENKA não controla: posição no Google, prazo fixo,
  *   porcentagem de resultado, "o melhor", "o mais barato";
- * - preço só os públicos: sites 300 / 650 / 1.000, hospedagem 60/mês,
+ * - preço só os públicos: os sites (vêm de `nova/parcelas.ts`), hospedagem 60/mês,
  *   Google Meu Negócio 39,90/mês (99,90/mês junto com a hospedagem do site).
  *   Exceção: o guia de preço cita a faixa do mercado, com a data da consulta.
  */
@@ -57,7 +58,7 @@ export const GUIDES: Guide[] = [
     title: 'Quanto custa um site em 2026: tabela de preços | TENKA',
     description: 'Quanto custa fazer um site em 2026: página única, site com várias páginas ou assinatura mensal. Veja a tabela, a conta de 12 e 24 meses e os custos esquecidos.',
     h1: 'Quanto custa um site em 2026',
-    lead: 'Nas agências que consultamos, um site de uma página custa de R$ 497 a R$ 970, e um site com várias páginas começa em R$ 1.669. Na TENKA, os planos custam R$ 300, R$ 650 ou R$ 1.000, mais R$ 60 por mês de hospedagem. O domínio é pago à parte.',
+    lead: `Nas agências que consultamos, um site de uma página custa de R$ 497 a R$ 970, e um site com várias páginas começa em R$ 1.669. Na TENKA, os planos custam ${MENSALIDADES}. O domínio é pago à parte.`,
     blocks: [
       {
         h2: 'Tabela de preços de site',
@@ -65,7 +66,7 @@ export const GUIDES: Guide[] = [
           head: ['Tipo de site', 'Preço encontrado', 'Para quem serve'],
           rows: [
             ['Site de uma página, pagamento único', 'R$ 497 a R$ 970', 'Quem vende um serviço principal'],
-            ['Site de uma página na TENKA', 'R$ 300 a R$ 1.000 + R$ 60 por mês', 'Quem quer preço fechado e design próprio'],
+            ['Site de uma página na TENKA', `A partir de ${MENOR_MENSAL} por mês, com hospedagem`, 'Quem quer preço fechado e design próprio'],
             ['Site institucional, com várias páginas', 'R$ 1.669 a R$ 5.999', 'Quem quer uma página para cada serviço'],
             ['Site por assinatura', 'R$ 29,90 a R$ 247 por mês', 'Quem prefere não pagar a criação de uma vez'],
           ],
@@ -79,9 +80,9 @@ export const GUIDES: Guide[] = [
           head: ['Opção', '12 meses', '24 meses'],
           rows: [
             ...PLANS.map((plan) => [
-              `TENKA ${plan.name}: R$ ${formatBRL(plan.price)} + R$ ${HOSTING.monthly} por mês`,
-              `R$ ${formatBRL(plan.price + HOSTING.monthly * 12)}`,
-              `R$ ${formatBRL(plan.price + HOSTING.monthly * 24)}`,
+              `TENKA ${plan.name}: R$ ${parcelar(plan.price).mensal} por mês em ${VEZES} meses, depois R$ ${HOSTING.monthly}`,
+              `R$ ${parcelar(plan.price).anoMensal}`,
+              `R$ ${parcelar(plan.price).doisAnos}`,
             ]),
             ['Exemplo de assinatura de R$ 89 por mês', 'R$ 1.068', 'R$ 2.136'],
           ],
@@ -91,8 +92,8 @@ export const GUIDES: Guide[] = [
       {
         h2: 'Quanto custa um site por mês',
         p: [
-          'Existem dois tipos de mensalidade. Na assinatura, você não paga a criação, mas o site costuma depender do plano continuar ativo. Na hospedagem, você já pagou a criação e a mensalidade mantém o site no ar.',
-          'Na TENKA é o segundo caso: R$ 60 por mês de hospedagem, ou R$ 99,90 com o cuidado mensal do Google Meu Negócio.',
+          'Existem dois tipos de mensalidade. Na assinatura, você não paga a criação, mas o site costuma depender do plano continuar ativo. No outro, as parcelas pagam a criação: quando terminam, o site é seu e fica só a hospedagem.',
+          `Na TENKA é o segundo caso: ${VEZES} meses de site com hospedagem e, depois, R$ ${HOSTING.monthly} por mês, ou R$ 99,90 com o cuidado mensal do Google Meu Negócio.`,
         ],
       },
       { h2: 'O que faz o preço subir', list: ['Uma página para cada serviço, em vez de uma página só', 'Textos e fotos produzidos para o projeto', 'Animação, interação ou modelo 3D próprio', 'Integrações: pagamento, agenda, área do cliente', 'Painel para a sua equipe editar o conteúdo'] },
@@ -111,7 +112,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     faqs: [
-      { q: 'Quanto custa um site simples?', a: 'Na TENKA, o plano mais simples custa R$ 300: uma página com design personalizado e botão de WhatsApp. A hospedagem é R$ 60 por mês e o domínio é à parte.' },
+      { q: 'Quanto custa um site simples?', a: `Na TENKA, o plano mais simples custa ${MENOR_MENSAL} por mês nos ${VEZES} primeiros meses, já com a hospedagem, e depois R$ ${HOSTING.monthly} por mês. É uma página com design personalizado e botão de WhatsApp. Pagando de uma vez, o site sai por R$ ${formatBRL(PLANS[0].price)}. O domínio é à parte.` },
       { q: 'Quanto custa um site com várias páginas?', a: 'Depende de quantos serviços precisam de página própria, de quem escreve os textos e das integrações. Na TENKA esse projeto é orçado depois de uma conversa.' },
       { q: 'É preciso pagar para manter um site?', a: 'Sim. O domínio é renovado de tempos em tempos e a hospedagem mantém o site no ar. Pergunte quanto custam os dois depois do primeiro ano, porque é aí que algumas propostas mudam de preço.' },
       { q: 'Dá para começar pequeno e crescer?', a: 'Dá, e o endereço continua o mesmo. Novas páginas são orçadas como uma nova etapa do projeto.' },

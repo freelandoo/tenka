@@ -1,4 +1,5 @@
 import type { SeoRoute } from './routes';
+import { A_VISTA, MENOR_MENSAL, MENSALIDADES } from '../nova/parcelas';
 import { PRICING_CONTENT, PRICING_ROUTES } from './pricing';
 
 /**
@@ -666,12 +667,12 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
     path: '/tech/sites',
     title: 'Criação de sites profissionais para empresas | TENKA Tech',
     description:
-      'Criação de sites para pequenas empresas e prestadores de serviço: página por serviço, WhatsApp e base para o Google. Planos a partir de R$ 300 e sites no ar.',
+      `Criação de sites para pequenas empresas e prestadores de serviço: página por serviço, WhatsApp e base para o Google. A partir de ${MENOR_MENSAL} por mês.`,
     h1: 'Criação de sites para empresas e prestadores de serviço',
     intro:
       'Seu cliente procura o serviço no Google, compara algumas empresas e chama uma. Fazemos o site que explica o que você faz, mostra seus trabalhos e leva essa pessoa até o seu WhatsApp.',
     highlights: [
-      'Três planos de preço fechado — de R$ 300 a R$ 1.000',
+      `Três planos de preço fechado, ${MENSALIDADES}`,
       'Projeto sob orçamento — com uma página para cada serviço que o seu cliente procura',
       'Contato por WhatsApp — a conversa já chega dizendo qual serviço interessou',
       'Base para o Google — título, descrição, mapa do site e dados da empresa',
@@ -682,7 +683,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa criar um site para a minha empresa?',
         answer:
-          'Os planos de preço fechado custam R$ 300, R$ 650 ou R$ 1.000, conforme o nível de animação e 3D, mais R$ 60 por mês de hospedagem. O domínio é à parte. Projeto maior, loja ou integração é orçado depois de uma conversa.',
+          `Os planos de preço fechado custam ${MENSALIDADES}. O valor muda conforme o nível de animação e 3D. Também dá para pagar o site de uma vez: ${A_VISTA}. O domínio é à parte. Projeto maior, loja ou integração é orçado depois de uma conversa.`,
       },
       {
         question: 'Já tenho Google Meu Negócio. Preciso de site?',
@@ -733,7 +734,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa um site para empresa de ar-condicionado?',
         answer:
-          'Os planos de preço fechado vão de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem. Um site com página própria para instalação, limpeza, manutenção e contratos é feito sob orçamento, conforme os serviços e o material que você já tem.',
+          `Os planos de preço fechado vão ${MENSALIDADES}. Um site com página própria para instalação, limpeza, manutenção e contratos é feito sob orçamento, conforme os serviços e o material que você já tem.`,
       },
       {
         question: 'Vocês já atendem outras empresas do ramo. O site vai ficar igual?',
@@ -774,7 +775,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa um site para desentupidora?',
         answer:
-          'Há planos de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem, com domínio à parte. Um site com uma página por serviço e por dúvida, como o da Hidrovap, é orçado depois de listar os serviços que você quer vender.',
+          `Há planos ${MENSALIDADES}, com domínio à parte. Um site com uma página por serviço e por dúvida, como o da Hidrovap, é orçado depois de listar os serviços que você quer vender.`,
       },
       {
         question: 'O site funciona junto com anúncio no Google?',
@@ -807,7 +808,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       'Áreas de atuação separadas — cada assunto explicado para quem não é da área',
       'Apresentação completa — nome, número da OAB, sociedade e formação que você possa comprovar',
       'Tom informativo — sem promessa de resultado, sem tabela de honorários',
-      'Planos de R$ 300 a R$ 1.000 — ou orçamento, para uma página por área de atuação',
+      `Planos ${MENSALIDADES}. Para uma página por área de atuação, orçamento`,
     ],
     ogImage: '/images/og/tenka-tech.jpg',
     faq: [
@@ -839,7 +840,7 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
       {
         question: 'Quanto custa um site para advogado?',
         answer:
-          'Os planos de preço fechado custam R$ 300, R$ 650 ou R$ 1.000, mais R$ 60 por mês de hospedagem, com domínio à parte. Site com uma página para cada área de atuação é feito sob orçamento.',
+          `Os planos de preço fechado custam ${MENSALIDADES}, com domínio à parte. Site com uma página para cada área de atuação é feito sob orçamento.`,
       },
     ],
     priority: 0.8,
@@ -849,13 +850,13 @@ const BASE_SERVICE_ROUTES: SeoRoute[] = [
     path: '/tech/sites/abc',
     title: 'Criação de sites em Santo André e no ABC | TENKA Tech',
     description:
-      'Criação de sites em Santo André e no ABC para pequenas empresas e prestadores de serviço, com conversa online ou na sua empresa. Planos a partir de R$ 300.',
+      `Criação de sites em Santo André e no ABC para pequenas empresas, com conversa online ou na sua empresa. Planos a partir de ${MENOR_MENSAL} por mês.`,
     h1: 'Criação de sites em Santo André e no ABC Paulista',
     intro:
       'Atendemos empresas de Santo André, São Bernardo, São Caetano e das outras cidades do ABC. A conversa pode ser por WhatsApp, por vídeo ou na sua empresa, e o site é feito para quem procura o seu serviço na região.',
     highlights: [
       'Atendimento no ABC — conversa online ou presencial, na sua empresa',
-      'Planos de preço fechado — de R$ 300 a R$ 1.000, mais R$ 60 por mês de hospedagem',
+      `Planos de preço fechado, ${MENSALIDADES}`,
       'Projeto sob orçamento — para quem precisa de uma página por serviço',
       'Área atendida bem explicada — em quais cidades você vai e em quais não vai',
     ],
@@ -2030,7 +2031,7 @@ const BASE_SERVICE_CONTENT: ServiceContent[] = [
     sections: [
       {
         title: 'Plano pronto ou projeto sob orçamento?',
-        body: 'Se você vende um serviço principal e recebe gente por indicação ou anúncio, um dos planos de preço fechado resolve: R$ 300, R$ 650 ou R$ 1.000. Se as pessoas procuram você por serviços diferentes, vale ter uma página para cada um: esse projeto é orçado conforme a quantidade de serviços e o material que você já tem.',
+        body: `Se você vende um serviço principal e recebe gente por indicação ou anúncio, um dos planos de preço fechado resolve, ${MENSALIDADES}. Se as pessoas procuram você por serviços diferentes, vale ter uma página para cada um: esse projeto é orçado conforme a quantidade de serviços e o material que você já tem.`,
       },
       {
         title: 'O que combinar antes de fechar',

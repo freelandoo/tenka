@@ -23,7 +23,7 @@ export const PLANS: Plan[] = [
   {
     id: 'essencial',
     name: 'Essencial',
-    price: 300,
+    price: 400,
     tagline: 'Presença profissional, no ar rápido.',
     features: ['Site de uma página', 'Design personalizado', 'Contato por WhatsApp'],
   },

@@ -17,6 +17,12 @@ import { LEGAL_ROUTES } from './legal';
 import { SERVICE_ROUTES } from './services';
 import { CASE_STUDIES, casePath } from '../cases';
 import { GUIDE_ROUTES } from '../guides';
+import { MENOR_MENSAL, VEZES, parcelar } from '../nova/parcelas';
+import { HOSTING, PLANS } from '../pricing/plans';
+
+/** Uma linha por plano de site, para as respostas de preço. */
+const linhas = (texto: (p: (typeof PLANS)[number]) => string) => PLANS.map((p) => `${p.name}: ${texto(p)}`).join('\n');
+const porMes = (i: number) => `R$ ${parcelar(PLANS[i]!.price).mensal} por mês em ${VEZES} meses, depois R$ ${HOSTING.monthly} por mês`;
 
 export const SITE_URL = 'https://www.tenkagroup.com.br';
 
@@ -228,27 +234,41 @@ const CORE_ROUTES: SeoRoute[] = [
     path: '/precos',
     title: 'Criação de sites profissionais: planos e preços | TENKA',
     description:
-      'Planos de site por R$ 300, R$ 650 ou R$ 1.000, com hospedagem de R$ 60 por mês. Projeto maior é orçado. Veja o que entra em cada plano e os sites no ar.',
+      `Site profissional a partir de ${MENOR_MENSAL} por mês, com hospedagem. Depois de ${VEZES} meses, só R$ ${HOSTING.monthly}. Veja o que entra em cada plano.`,
     h1: 'Um site à altura do seu negócio',
     intro:
-      'Três planos de preço fechado e hospedagem mensal. Seu projeto é maior? Conte o que você precisa e montamos o orçamento.',
+      `Por ${VEZES} meses, a mensalidade cobre a criação e a hospedagem. Do ${VEZES + 1}º mês em diante, o site está pago e fica só a hospedagem.`,
     highlights: [
-      'Essencial — R$ 300: site de uma página, design personalizado e contato por WhatsApp',
-      'Premium — R$ 650: tudo do Essencial, com animações suaves, interações na página e experiência personalizada',
-      'Experiência — R$ 1.000: tudo do Premium, com elemento 3D, movimento em 3D e conceito visual exclusivo',
+      `Essencial, ${porMes(0)}: site de uma página, design personalizado e contato por WhatsApp`,
+      `Premium, ${porMes(1)}: tudo do Essencial, com animações suaves, interações na página e experiência personalizada`,
+      `Experiência, ${porMes(2)}: tudo do Premium, com elemento 3D, movimento em 3D e conceito visual exclusivo`,
       'Hospedagem e estrutura para o Google — R$ 60 por mês',
-      'Total do primeiro ano, sem o domínio — R$ 1.020, R$ 1.370 ou R$ 1.720',
+      `Na mensalidade, site e hospedagem saem juntos por ${VEZES} meses; do ${VEZES + 1}º mês em diante fica só a hospedagem`,
     ],
     faq: [
       {
-        question: 'O que a hospedagem de R$ 60 por mês inclui?',
-        answer:
-          'O site disponível 24 horas por dia e a estrutura que o Google precisa para ler a página: título, descrição e organização do conteúdo. Não é compra de visitas nem promessa de posição.',
+        question: `O que é a hospedagem de R$ ${HOSTING.monthly} por mês?`,
+        answer: `Pense numa loja. O site é a loja, e a hospedagem é o aluguel do ponto onde ela fica.
+
+O seu site precisa ficar guardado num computador ligado dia e noite, para abrir na hora em que alguém clicar. Os R$ ${HOSTING.monthly} pagam isso.
+
+Por que importa: sem hospedagem, o site sai do ar. Quem clicar no seu link vê uma página de erro e pode ir para o concorrente.
+
+Também deixamos a página organizada para o Google entender o que a sua empresa faz. Isso ajuda, mas não garante o primeiro lugar.
+
+Você pode hospedar com a gente ou com outra empresa. O site continua sendo seu.`,
       },
       {
         question: 'Quanto vou gastar no primeiro ano?',
-        answer:
-          'Somando a criação e 12 meses de hospedagem: R$ 1.020 no Essencial, R$ 1.370 no Premium e R$ 1.720 no Experiência. O domínio é registrado à parte.',
+        answer: `Na mensalidade, você paga ${VEZES} meses de site com hospedagem e, nos outros ${12 - VEZES} meses, só R$ ${HOSTING.monthly}. Somando o ano inteiro:
+${linhas((p) => `R$ ${parcelar(p.price).anoMensal}`)}
+
+Pagando o site de uma vez no Pix, você paga o site no começo e R$ ${HOSTING.monthly} por mês a partir do 2º mês. Somando o ano inteiro:
+${linhas((p) => `R$ ${parcelar(p.price).anoUnico}`)}
+
+Do segundo ano em diante, o site já está pago. Fica só a hospedagem: R$\u00a0${HOSTING.monthly * 12} por ano.
+
+O endereço do site, como suaempresa.com.br, é pago à parte.`,
       },
       {
         question: 'E se eu precisar de uma página para cada serviço?',
@@ -269,14 +289,14 @@ const CORE_ROUTES: SeoRoute[] = [
     path: '/loja',
     title: 'Loja TENKA — sites, Google Meu Negócio e projetos sob medida',
     description:
-      'Site com preço fechado a partir de R$ 300, hospedagem por R$ 60/mês e Google Meu Negócio por R$ 39,90/mês. Games, sistemas, AR e VR por briefing.',
+      `Site a partir de ${MENOR_MENSAL} por mês, já com hospedagem, e Google Meu Negócio por R$ 39,90 por mês. Games, sistemas, AR e VR por briefing.`,
     h1: 'Loja TENKA: sites, Google Meu Negócio e projetos sob medida',
     intro:
       'Sites com preço fechado, o perfil no Google Meu Negócio cuidado todo mês e o primeiro passo dos projetos sob medida — games, sistemas, realidade aumentada e realidade virtual.',
     highlights: [
-      'Site Essencial — R$ 300',
-      'Site Premium — R$ 650',
-      'Site Experiência — R$ 1.000',
+      `Site Essencial: ${porMes(0)}`,
+      `Site Premium: ${porMes(1)}`,
+      `Site Experiência: ${porMes(2)}`,
       'Hospedagem — R$ 60 por mês; com Google Meu Negócio — R$ 99,90 por mês',
       'Google Meu Negócio avulso — R$ 39,90 por mês: relatório mensal no portal, posts e fotos, resposta às avaliações',
       'Games, sistemas sob medida, realidade aumentada e realidade virtual — sinal de briefing e orçamento',

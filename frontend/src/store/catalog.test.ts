@@ -9,8 +9,11 @@ import { GMN, STORE_PRODUCTS, formatCents, isPurchasable } from './catalog';
  * teste lê o seed do back e trava a divergência.
  */
 const SQL = readFileSync(resolve(__dirname, '../../../backend/migrations/0045_products.sql'), 'utf8');
+const ESSENCIAL = readFileSync(resolve(__dirname, '../../../backend/migrations/0095_site_essencial_400.sql'), 'utf8');
 
 function seededPrice(slug: string): string | undefined {
+  // Preço trocado depois do seed.
+  if (ESSENCIAL.includes(`'${slug}'`)) return ESSENCIAL.match(/set price_cents = (\d+)/)?.[1];
   const m = SQL.match(new RegExp(`\\('${slug}',[\\s\\S]*?\\n\\s*(null|\\d+),`));
   return m?.[1];
 }

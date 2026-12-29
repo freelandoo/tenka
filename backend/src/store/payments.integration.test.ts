@@ -18,7 +18,7 @@ import { checkout } from './checkout';
 import { getOrder, getOrderCharges, type OrderRow, type Queryable } from './orders';
 import { processNotification, reconcile, type PaymentDeps } from './payments';
 
-const MIGRATIONS = ['0045_products.sql', '0046_store_orders.sql', '0050_store_charges_multi_subscription.sql'];
+const MIGRATIONS = ['0045_products.sql', '0046_store_orders.sql', '0050_store_charges_multi_subscription.sql', '0095_site_essencial_400.sql'];
 let pg: PGlite;
 let db: Queryable;
 
@@ -183,7 +183,7 @@ describe('webhook de pagamento avulso', () => {
     const order = await buy(['site-essencial', 'hospedagem']);
     const ref = `tenka:${order.orderId}:payment`;
     mp.payments.set('stage3-method', { id: 'stage3-method', status: 'approved',
-      external_reference: ref, transaction_amount: 300,
+      external_reference: ref, transaction_amount: 400,
       payment_type_id: 'credit_card', date_approved: '2026-11-19T14:00:00Z' });
     await notify({ id: 'stage3-one', type: 'payment', dataId: 'stage3-method' });
     await notify({ id: 'stage3-two', type: 'payment', dataId: 'stage3-method' });
@@ -198,7 +198,7 @@ describe('webhook de pagamento avulso', () => {
   it('aprovado → pago e entregue UMA vez, mesmo com aviso repetido e aviso irmão', async () => {
     const r = await buy(['site-essencial', 'hospedagem']);
     const ref = `tenka:${r.orderId}:payment`;
-    pay('9001', ref, 'approved', 300);
+    pay('9001', ref, 'approved', 400);
 
     expect(await notify({ id: 'n1', type: 'payment', action: 'payment.created', dataId: '9001' })).toMatchObject({ ok: true });
     // mesmo aviso de novo (MP é at-least-once)
@@ -229,8 +229,8 @@ describe('webhook de pagamento avulso', () => {
   it('cancelled atrasado não enterra cobrança que tem pagamento aprovado', async () => {
     const s = await buy(['site-essencial', 'hospedagem']);
     const ref = `tenka:${s.orderId}:payment`;
-    pay('9200', ref, 'approved', 300);
-    pay('9201', ref, 'cancelled', 300); // outra tentativa, abandonada
+    pay('9200', ref, 'approved', 400);
+    pay('9201', ref, 'cancelled', 400); // outra tentativa, abandonada
     await notify({ id: 'c1', type: 'payment', dataId: '9200' });
     await notify({ id: 'c2', type: 'payment', dataId: '9201' });
     expect((await getOrderCharges(db, s.orderId)).find((c) => c.kind === 'payment')!.status).toBe('paid');
@@ -239,10 +239,10 @@ describe('webhook de pagamento avulso', () => {
   it('recusado não expira: a pessoa tenta outro cartão e paga', async () => {
     const s = await buy(['site-essencial', 'hospedagem']);
     const ref = `tenka:${s.orderId}:payment`;
-    pay('9300', ref, 'rejected', 300);
+    pay('9300', ref, 'rejected', 400);
     expect(await notify({ id: 'r1', type: 'payment', dataId: '9300' })).toEqual({ ignored: true, reason: 'status-rejected' });
     expect((await getOrderCharges(db, s.orderId)).find((c) => c.kind === 'payment')!.status).toBe('pending');
-    pay('9301', ref, 'approved', 300);
+    pay('9301', ref, 'approved', 400);
     await notify({ id: 'r2', type: 'payment', dataId: '9301' });
     expect((await getOrderCharges(db, s.orderId)).find((c) => c.kind === 'payment')!.status).toBe('paid');
   });
@@ -261,7 +261,7 @@ describe('webhook de pagamento avulso', () => {
 
   it('erro ao ler o MP marca o aviso como falho e a re-entrega processa', async () => {
     const s = await buy(['site-essencial', 'hospedagem']);
-    pay('9600', `tenka:${s.orderId}:payment`, 'approved', 300);
+    pay('9600', `tenka:${s.orderId}:payment`, 'approved', 400);
     mp.failPaymentRead = true;
     await expect(notify({ id: 'e1', type: 'payment', dataId: '9600' })).rejects.toThrow('rede caiu');
     mp.failPaymentRead = false;
@@ -275,7 +275,7 @@ describe('assinatura (preapproval)', () => {
     const charges = await getOrderCharges(db, s.orderId);
     const preId = charges.find((c) => c.kind === 'subscription')!.provider_ref!;
 
-    pay('9700', `tenka:${s.orderId}:payment`, 'approved', 300);
+    pay('9700', `tenka:${s.orderId}:payment`, 'approved', 400);
     await notify({ id: 's1', type: 'payment', dataId: '9700' });
     expect((await getOrder(db, s.orderId))!.status).toBe('pending');
 
@@ -326,7 +326,7 @@ describe('estorno e conciliação', () => {
     expect((await getOrder(db, s.orderId))!.status).toBe('paid');
 
     const site = await buy(['site-essencial', 'hospedagem']);
-    pay('9800', `tenka:${site.orderId}:payment`, 'approved', 300);
+    pay('9800', `tenka:${site.orderId}:payment`, 'approved', 400);
     await notify({ id: 'h1', type: 'payment', dataId: '9800' });
     pay('9800', `tenka:${site.orderId}:payment`, 'refunded', 300);
     await notify({ id: 'h2', type: 'payment', dataId: '9800' });
@@ -338,7 +338,7 @@ describe('estorno e conciliação', () => {
     const stale = await buy(['site-premium', 'hospedagem']);
     await db.query(`update store_charges set created_at = now() - interval '5 minutes' where order_id = $1`, [lost.orderId]);
     await db.query(`update store_charges set created_at = now() - interval '4 days' where order_id = $1`, [stale.orderId]);
-    pay('9900', `tenka:${lost.orderId}:payment`, 'approved', 300);
+    pay('9900', `tenka:${lost.orderId}:payment`, 'approved', 400);
 
     await reconcile(deps);
 
