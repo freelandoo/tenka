@@ -10,7 +10,7 @@ const filtersSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
   client: z.string().trim().max(80).optional(),
   origin: z.enum(['project', 'subscription', 'store', 'consolidated', 'asaas_direct']).optional(),
-  status: z.enum(['paid', 'pending', 'overdue', 'refunded', 'unreconciled', 'other']).optional(),
+  status: z.enum(['paid', 'pending', 'overdue', 'refunded', 'unreconciled', 'other', 'receivable']).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
 
@@ -152,7 +152,8 @@ export async function financeLedgerRoutes(app: FastifyInstance): Promise<void> {
         < ${NEXT_MONTH}
       and ($2::text is null or f.client_name ilike '%' || $2 || '%')
       and ($3::text is null or f.origin = $3)
-      and ($4::text is null or f.status = $4)`;
+      and ($4::text is null or f.status = $4
+           or ($4 = 'receivable' and f.status in ('pending', 'overdue')))`;
     const end = new Date(`${selectedMonth}-01T12:00:00Z`);
     end.setUTCMonth(end.getUTCMonth() + 1);
     const [count, rows, totals, costs, receipts] = await Promise.all([

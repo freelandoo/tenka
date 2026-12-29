@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { gestaoV2 } from '../panel/gestao';
+import { NewDaily } from '../dailies/components/NewDaily';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -90,7 +92,7 @@ export function AtendimentoInbox({ configured }: { configured: boolean }) {
     if (!selected && visible.length > 0) setSelected(visible[0]!.id);
   }, [selected, visible, wanted]);
 
-  if (!configured) {
+  if (!configured && (!gestaoV2 || !conversations?.length)) {
     return (
       <div className="inbox-empty">
         <AlertTriangle size={20} aria-hidden="true" />
@@ -171,7 +173,7 @@ export function AtendimentoInbox({ configured }: { configured: boolean }) {
         )}
       </aside>
 
-      <ConversationPanel conversationId={selected} />
+      <ConversationPanel conversationId={selected} readOnly={!configured} />
     </div>
   );
 }
@@ -210,9 +212,10 @@ function TabButton({
 }
 
 /** Histórico + composer. O envio é sempre manual: nada responde sozinho. */
-function ConversationPanel({ conversationId }: { conversationId: string | null }) {
-  const { conversation, messages, reload } = useThread(conversationId);
+function ConversationPanel({ conversationId, readOnly }: { conversationId: string | null; readOnly: boolean }) {
+  const { conversation, messages, reload } = useThread(conversationId, readOnly);
   const { toast } = useToast();
+  const [dailyOpen, setDailyOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -224,9 +227,9 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
     if (list) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
-  useEffect(() => { setDraft(''); setInfoOpen(false); }, [conversationId]);
+  useEffect(() => { setDraft(''); setInfoOpen(false); setDailyOpen(false); }, [conversationId]);
 
-  if (!conversationId || !conversation) {
+  if (!conversationId || conversation?.id !== conversationId) {
     return (
       <section className="inbox__thread inbox__thread--empty">
         <p>Escolha uma conversa à esquerda.</p>
@@ -236,7 +239,7 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
 
   const send = async () => {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!text || sending || readOnly) return;
     setSending(true);
     try {
       await service.sendMessage(conversation.id, text);
@@ -264,7 +267,10 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
             {conversation.is_internal ? ' · Comunicação interna' : ''}
           </span>
         </button>
+        {gestaoV2 && <button type="button" className="panel-btn panel-btn--sm"
+          onClick={() => setDailyOpen(true)}>Criar diária</button>}
       </header>
+      {dailyOpen && <NewDaily projectId={conversation.project_id} close={() => setDailyOpen(false)} />}
       {infoOpen && (
         <ConversationDrawer conversation={conversation} title={title(conversation)}
           onClose={() => setInfoOpen(false)} />
@@ -282,6 +288,7 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
         )}
       </div>
 
+      {readOnly ? <footer className="inbox__composer">WhatsApp desconectado. Histórico disponível para consulta.</footer> :
       <footer className="inbox__composer">
         <textarea
           className="panel-textarea"
@@ -314,7 +321,7 @@ function ConversationPanel({ conversationId }: { conversationId: string | null }
           )}
           Enviar
         </button>
-      </footer>
+      </footer>}
     </section>
   );
 }

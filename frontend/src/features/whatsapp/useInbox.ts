@@ -46,7 +46,7 @@ export function useInbox() {
  * Thread aberta. Recarrega quando chega evento **daquela** conversa — o payload
  * do SSE traz o id (`c`), então mensagem de outro cliente não força fetch aqui.
  */
-export function useThread(conversationId: string | null) {
+export function useThread(conversationId: string | null, readOnly = false) {
   const [messages, setMessages] = useState<WaMessageRow[] | null>(null);
   const [conversation, setConversation] = useState<WaConversationRow | null>(null);
   const currentId = useRef(conversationId);
@@ -73,8 +73,8 @@ export function useThread(conversationId: string | null) {
   useEffect(() => {
     setMessages(null);
     void load();
-    if (conversationId) void service.markRead(conversationId).catch(() => {});
-  }, [conversationId, load]);
+    if (conversationId && !readOnly) void service.markRead(conversationId).catch(() => {});
+  }, [conversationId, load, readOnly]);
 
   useEffect(() => {
     if (!conversationId) return;

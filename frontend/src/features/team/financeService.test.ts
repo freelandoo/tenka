@@ -432,3 +432,18 @@ describe('faixas de saúde', () => {
     expect(saudeConcentracao(null)).toBe('neutro');
   });
 });
+
+it('respeita o primeiro vencimento e separa entrega de recorrência', () => {
+  const base = { costs: [], headcount: 1, year: 2026, month: 7, today: '2026-07-10' };
+  const projects = [{
+    ...project({ monthly_fee_cents: 42000, subscription_active: true, status: 'finalizado' }),
+    subscription_first_due_date: '2026-08-05',
+  }];
+  expect(summarize({ ...base, projects }).mrr).toBe(0);
+  expect(summarizeByClient({ ...base, projects })).toEqual([]);
+  expect(summarizeByClient({ ...base, projects, month: 8 })[0].receitaRecorrenteCents).toBe(42000);
+  const august = summarize({ ...base, projects, month: 8 });
+  expect(august.carteira.projetos).toBe(0);
+  expect(august.mrr).toBe(42000);
+  expect(august.receitaTotalAnterior).toBe(0);
+});

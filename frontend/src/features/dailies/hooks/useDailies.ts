@@ -101,6 +101,7 @@ export function useDailies(
       timer = window.setTimeout(() => void refresh(), REALTIME_DEBOUNCE_MS);
     };
     const unsubscribe = subscribeRealtime(['daily_tasks'], onChange);
+    window.addEventListener('tenka:daily-created', onChange);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
@@ -110,6 +111,7 @@ export function useDailies(
       refreshVersion.current += 1;
       window.clearTimeout(timer);
       unsubscribe();
+      window.removeEventListener('tenka:daily-created', onChange);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [enabled, startDay, endDay, refresh]);

@@ -42,6 +42,7 @@ interface DailyFormModalProps {
   rowKey: DailyRowKey;
   /** Projetos do Kanban oferecidos no vínculo opcional. */
   projects: BoardProject[];
+  initialProjectId?: string;
   /** Perfis ativos oferecidos como responsável. */
   profiles: ProfileRow[];
   /** Id do usuário logado — vira o responsável sugerido num post-it novo. */
@@ -56,6 +57,7 @@ export function DailyFormModal({
   day,
   rowKey,
   projects,
+  initialProjectId,
   profiles,
   currentUserId,
   onClose,
@@ -98,7 +100,7 @@ export function DailyFormModal({
             title: '',
             description: '',
             colorKey: 'amarelo',
-            projectId: '',
+            projectId: initialProjectId ?? '',
             // Colar um post-it para si mesmo é o caso comum; trocar é um clique.
             assigneeId: currentUserId ?? '',
             startTime: '',

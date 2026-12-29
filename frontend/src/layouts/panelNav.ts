@@ -1,4 +1,5 @@
 import {
+  CalendarDays, Sun, UsersRound,
   Building2,
   FolderKanban,
   LayoutDashboard,
@@ -13,6 +14,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { gestaoV2 } from '../features/panel/gestao';
 import type { PanelRole } from '../lib/supabase/database.types';
 
 export interface PanelNavItem {
@@ -56,6 +58,11 @@ export function panelNavFor(role: PanelRole | null): PanelNavGroup[] {
   const operacao: PanelNavGroup = {
     label: null,
     items: [
+      ...(gestaoV2 ? [
+        { to: '/painel/hoje', label: 'Hoje', icon: Sun },
+        { to: '/painel/diarias', label: 'Diárias', icon: CalendarDays },
+        { to: '/painel/equipe', label: 'Equipe', icon: UsersRound },
+      ] : []),
       { to: '/painel/projetos', label: 'Projetos', icon: FolderKanban },
       ...(role === 'admin'
         ? [{ to: '/painel/atendimento', label: 'Atendimento', icon: MessageSquare }]

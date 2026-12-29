@@ -27,7 +27,10 @@ import AdminSitePage from './admin/AdminSitePage';
 import AdminStorePage from './admin/AdminStorePage';
 import AdminSettingsPage from './admin/AdminSettingsPage';
 import AdminAuditPage from './admin/AdminAuditPage';
+import { gestaoV2 } from '../../features/panel/gestao';
+import TodayPage from './TodayPage';
 import '../../styles/panel.css';
+import '../../styles/gestao.css';
 
 /** Manda cada papel para a sua porta de entrada (cliente ≠ equipe). */
 function PanelHome() {
@@ -113,6 +116,11 @@ export default function PanelRoutes() {
             />
 
             {/* ---- Operação da equipe -------------------------------- */}
+            {gestaoV2 && <>
+              <Route path="hoje" element={<RequireStaff><TodayPage /></RequireStaff>} />
+              <Route path="diarias" element={<RequireStaff><ProjectsPage section="diarias" /></RequireStaff>} />
+              <Route path="equipe" element={<RequireStaff><ProjectsPage section="equipe" /></RequireStaff>} />
+            </>}
             <Route
               path="projetos"
               element={

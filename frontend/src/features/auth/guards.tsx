@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { gestaoV2 } from '../panel/gestao';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { PanelRole } from '../../lib/supabase/database.types';
 import { useAuth } from './AuthContext';
@@ -27,6 +28,7 @@ function SessionLoading() {
  * fechada). Cliente NUNCA cai em /painel/projetos: aquela rota é da operação.
  */
 export function panelHomeFor(role: PanelRole | null): string {
+  if (gestaoV2 && (role === 'admin' || role === 'staff')) return '/painel/hoje';
   return role === 'client' ? '/painel/visao-geral' : '/painel/projetos';
 }
 

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock } from 'lucide-react';
+import { inProduction } from '../../../features/panel/gestao';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { usePortalData } from '../../../features/portal/usePortalData';
 import {
@@ -22,7 +23,7 @@ export default function PortalOverviewPage() {
   if (status === 'loading') return <PortalLoading />;
   if (status === 'error' || !client) return <PortalError onRetry={() => void refresh()} />;
 
-  const emAndamento = projects.filter((p) => !p.finalized_at);
+  const emAndamento = projects.filter(inProduction);
   const primeiroNome = (profile?.name ?? client.name).split(/\s+/)[0];
 
   return (

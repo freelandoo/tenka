@@ -21,9 +21,16 @@ export type { ClientServiceLite } from '../finance/financeService';
 /** Semáforo de leitura do indicador — `neutro` = sem faixa saudável definida. */
 export type Saude = 'bom' | 'atencao' | 'critico' | 'neutro';
 
+type FinanceProject = ProjectRow & { subscription_first_due_date?: string | null };
+
+function hasStarted(project: FinanceProject, month: string) {
+  const first = project.subscription_first_due_date?.slice(0, 7);
+  return !first || first <= month;
+}
+
 export interface FinanceInput {
   /** Board + histórico (não arquivados) — a mesma lista da Carteira. */
-  projects: ProjectRow[];
+  projects: FinanceProject[];
   /** Custos visíveis ao usuário: empresa (`project_id` null) e de projeto. */
   costs: CostRow[];
   /** Serviços adicionais e a primeira competência em que cada um vence. */
@@ -193,6 +200,7 @@ export function summarize(input: FinanceInput): FinanceSummary {
   let receitaAnterior = 0;
   let entregas = 0;
   let mrr = 0;
+  let previousMrr = 0;
   let mensalidadesAtivas = 0;
   let contratos = 0;
   let paradaCents = 0;
@@ -216,15 +224,18 @@ export function summarize(input: FinanceInput): FinanceSummary {
     if (cents(project.monthly_fee_cents) > 0) {
       contratos += 1;
       if (project.subscription_active) {
-        mrr += cents(project.monthly_fee_cents);
-        mensalidadesAtivas += 1;
+        if (hasStarted(project, mesAnt)) previousMrr += cents(project.monthly_fee_cents);
+        if (hasStarted(project, mesAtual)) {
+          mrr += cents(project.monthly_fee_cents);
+          mensalidadesAtivas += 1;
+        }
       } else {
         paradaCents += cents(project.monthly_fee_cents);
       }
     }
 
     // Carteira contratada: o que já foi vendido e ainda não saiu do board.
-    if (!project.finalized_at) {
+    if (!project.finalized_at && project.status !== 'finalizado') {
       carteira.projetos += 1;
       carteira.valorCents += cents(project.value_cents);
       if (project.due_date.slice(0, 10) < today) {
@@ -258,7 +269,7 @@ export function summarize(input: FinanceInput): FinanceSummary {
     receitaProjetos,
     mrr,
     receitaTotal,
-    receitaTotalAnterior: receitaAnterior + mrr - monthlyServiceRevenue + previousServiceRevenue,
+    receitaTotalAnterior: receitaAnterior + previousMrr + previousServiceRevenue,
     entregas,
     custoFixo,
     custoVariavel,
@@ -310,7 +321,7 @@ export interface ClienteFinanceiro {
 }
 
 export function summarizeByClient(input: {
-  projects: ProjectRow[];
+  projects: FinanceProject[];
   costs: CostRow[];
   services?: ClientServiceLite[];
   year: number;
@@ -341,7 +352,7 @@ export function summarizeByClient(input: {
     row.projetos += 1;
     if (cents(project.monthly_fee_cents) > 0) {
       row.projetosComMensalidade += 1;
-      if (project.subscription_active) row.receitaRecorrenteCents += cents(project.monthly_fee_cents);
+      if (project.subscription_active && hasStarted(project, mesAtual)) row.receitaRecorrenteCents += cents(project.monthly_fee_cents);
     }
   }
 

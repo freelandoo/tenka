@@ -7,7 +7,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ db: null as unknown as PGlite }));
 vi.mock('../db/pool', () => ({ getPool: () => state.db,
   withActor: async (_actor: unknown, fn: (db: PGlite) => Promise<unknown>) => fn(state.db) }));
-vi.mock('../auth/middleware', () => ({ adminOnly: {} }));
+vi.mock('../auth/middleware', () => ({
+  adminOnly: {},
+  clientOnly: { preHandler: async (req: { profile?: unknown }) => {
+    req.profile = { client_id: '3a8c701f-73f4-448c-87aa-981007a35f51' };
+  } },
+}));
+import { portalRoutes } from './portal';
 import { financeLedgerRoutes } from './financeLedger';
 import { storeAdminRoutes } from './storeAdmin';
 
@@ -24,6 +30,7 @@ beforeAll(async () => {
   }
   app = Fastify();
   await app.register(financeLedgerRoutes);
+  await app.register(portalRoutes);
   await app.register(storeAdminRoutes);
 }, 60_000);
 afterAll(async () => { await app.close(); await state.db.close(); });
@@ -139,4 +146,28 @@ describe('vínculo operacional da Loja', () => {
     expect(duplicate.statusCode).toBe(409);
     expect(duplicate.json().error).toBe('produto-ja-vinculado-ao-projeto');
   });
+});
+
+it('separa pendências do histórico confirmado e da contagem de projetos em produção', async () => {
+  const clientId = '3a8c701f-73f4-448c-87aa-981007a35f51';
+  await state.db.query("insert into clients(id,name) values ($1,'Portal QA')", [clientId]);
+  const project = await state.db.query<{ id: string }>(
+    "insert into projects(name,due_date,status,client_id) values ('Marca',current_date,'finalizado',$1) returning id",
+    [clientId]);
+  await state.db.query(
+    `insert into subscription_payments(project_id,competence,amount_cents,status,source,due_date,paid_at)
+     select $1, month_start, 10000, status, 'manual', month_start,
+            case when status = 'received' then month_start end
+     from (values (0,'pending'),(1,'received'),(2,'overdue'),(3,'refunded')) as v(n,status),
+     lateral (select (date_trunc('month',now() at time zone 'America/Sao_Paulo') - n*interval '1 month')::date month_start) d`,
+    [project.rows[0]!.id]);
+  const client = await app.inject({ url: '/me/client' });
+  expect(client.json().client).toMatchObject({ active_projects: 0, finished_projects: 1 });
+  const payments = await app.inject({ url: '/me/payments' });
+  expect(payments.json().payments).toEqual([expect.objectContaining({
+    project_id: project.rows[0]!.id, paid_at: expect.any(String),
+  })]);
+  const ledger = await app.inject({ url: '/admin/finance/ledger?status=receivable&client=Portal%20QA' });
+  expect(ledger.statusCode, ledger.body).toBe(200);
+  expect(ledger.json().rows).toEqual([expect.objectContaining({ status: 'pending', amount_cents: 10000 })]);
 });

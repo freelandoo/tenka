@@ -9,6 +9,8 @@ import { initials } from '../features/panel/format';
 import { fetchClientAttention } from '../features/clients/clientsService';
 import { subscribeRealtime } from '../lib/api/events';
 import { PANEL_ROLE_LABELS } from '../lib/supabase/database.types';
+import { gestaoV2 } from '../features/panel/gestao';
+import { PanelActions } from './PanelActions';
 import { panelNavFor } from './panelNav';
 
 function AccountMenu() {
@@ -121,6 +123,7 @@ export default function PanelLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [clientsMissingDocument, setClientsMissingDocument] = useState(0);
   const location = useLocation();
+  const modern = gestaoV2 && isStaff;
   const groups = panelNavFor(role);
 
   const loadClientAttention = useCallback(async () => {
@@ -156,7 +159,7 @@ export default function PanelLayout() {
 
   return (
     <NotificationsProvider>
-      <div className="tenka-panel panel-shell">
+      <div className={modern ? 'tenka-panel panel-shell gestao-v2' : 'tenka-panel panel-shell'}>
         <header className="panel-header">
           <button
             type="button"
@@ -178,14 +181,15 @@ export default function PanelLayout() {
           {/* O logo SAI do painel para a home do site (o showroom dos três
               cards) — a navegação interna vive na barra lateral. */}
           <Link to="/" className="panel-header__brand" title="Ir para a home do site TENKA">
-            <strong>TENKA</strong>
-            <span>Painel</span>
+            {modern ? <img src="/images/brand/tenka-group.svg" alt="Tenka" width="96" />
+              : <><strong>TENKA</strong><span>Painel</span></>}
           </Link>
 
           <div className="panel-header__spacer" />
 
           {/* O sino é da operação: as notificações nascem de atribuição de
               projeto, que não existe para conta de cliente. */}
+          {modern && <PanelActions />}
           {isStaff && <NotificationBell />}
           <AccountMenu />
         </header>

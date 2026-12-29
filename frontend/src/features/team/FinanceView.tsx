@@ -1,3 +1,4 @@
+import { useAuth } from '../auth/AuthContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
@@ -62,15 +63,15 @@ export function FinanceView({ projects, profiles, year, month }: FinanceViewProp
   const [services, setServices] = useState<finance.ClientServiceLite[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const today = useMemo(() => todayISO(), []);
+  const { isAdmin } = useAuth();
   const competence = `${year}-${String(month).padStart(2, '0')}`;
 
   const load = useCallback(async () => {
     setStatus('loading');
     try {
-      // Serviços são admin-only; para staff sem acesso a chamada falha e segue sem eles.
       const [fetchedCosts, fetchedServices] = await Promise.all([
         clientsService.fetchCosts({ competence }),
-        fetchActiveClientServices().catch(() => [] as finance.ClientServiceLite[]),
+        isAdmin ? fetchActiveClientServices() : [],
       ]);
       setCosts(fetchedCosts);
       setServices(fetchedServices);
@@ -78,7 +79,7 @@ export function FinanceView({ projects, profiles, year, month }: FinanceViewProp
     } catch {
       setStatus('error');
     }
-  }, [competence]);
+  }, [competence, isAdmin]);
 
   useEffect(() => {
     void load();
@@ -125,7 +126,7 @@ export function FinanceView({ projects, profiles, year, month }: FinanceViewProp
     return (
       <div className="diarias__status" style={{ display: 'grid', gap: 12, justifyItems: 'center' }}>
         <p style={{ color: 'var(--panel-text-dim)', fontSize: 14.5 }}>
-          Não foi possível carregar os custos — sem eles o resultado do mês ficaria falso.
+          Não foi possível carregar os custos ou serviços deste mês.
         </p>
         <button type="button" className="panel-btn" onClick={() => void load()}>
           <RefreshCw size={15} aria-hidden="true" />
@@ -157,7 +158,7 @@ export function FinanceView({ projects, profiles, year, month }: FinanceViewProp
       <div className="fin-result">
         <Card
           icon={<TrendingUp size={13} aria-hidden="true" />}
-          label="Receita do mês"
+          label="Receita prevista"
           value={money(s.receitaTotal)}
           accent
           sub={`${periodo} · ${s.entregas} entrega${s.entregas === 1 ? '' : 's'} + recorrência`}
@@ -171,14 +172,14 @@ export function FinanceView({ projects, profiles, year, month }: FinanceViewProp
         />
         <Card
           icon={<PiggyBank size={13} aria-hidden="true" />}
-          label="Resultado do mês"
+          label="Resultado projetado"
           value={money(s.resultado)}
           tone={s.resultado >= 0 ? 'bom' : 'critico'}
           sub={`Ponto de equilíbrio: ${money(s.custoTotal)} de receita`}
         />
         <Card
           icon={<Percent size={13} aria-hidden="true" />}
-          label="Margem operacional"
+          label="Margem projetada"
           value={pct(s.margemPct)}
           tone={finance.saudeMargem(s.margemPct)}
           sub="Saudável a partir de 20%"

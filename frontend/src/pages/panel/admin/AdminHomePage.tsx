@@ -1,3 +1,4 @@
+import { inProduction } from '../../../features/panel/gestao';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -92,7 +93,7 @@ export default function AdminHomePage() {
   }, []);
 
   const receita = useMemo(() => {
-    const ativos = projects.filter((p) => !p.finalized_at);
+    const ativos = projects.filter(inProduction);
     const mensal = projects
       .filter((p) => p.subscription_active)
       .reduce((total, p) => total + cents(p.monthly_fee_cents), 0);
@@ -136,16 +137,16 @@ export default function AdminHomePage() {
           </p>
         </div>
         <div className="panel-stat">
-          <p className="panel-stat__label">Projetos ativos</p>
+          <p className="panel-stat__label">Em produção</p>
           <p className="panel-stat__value">{status === 'ready' ? receita.ativos : '—'}</p>
-          <p className="panel-stat__hint">Fora do histórico</p>
+          <p className="panel-stat__hint">Sem projetos concluídos</p>
         </div>
         <div className="panel-stat">
           <p className="panel-stat__label">Mensalidades ativas</p>
           <p className="panel-stat__value">
             {status === 'ready' ? formatCurrencyFromCents(receita.mensal) : '—'}
           </p>
-          <p className="panel-stat__hint">Receita recorrente do mês</p>
+          <p className="panel-stat__hint">Total contratado em mensalidades</p>
         </div>
       </div>
 

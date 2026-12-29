@@ -146,7 +146,7 @@ async function main(): Promise<void> {
     startBackgroundJobs();
   }
 
-  await app.listen({ host: '0.0.0.0', port: env.port });
+  await app.listen({ host: process.env.TENKA_LOCAL_ONLY === 'true' ? '127.0.0.1' : '0.0.0.0', port: env.port });
   app.log.info({ node: process.version }, 'versão do Node');
 
   // Realtime (SSE): conexão dedicada em LISTEN. Independe das migrations —

@@ -15,6 +15,7 @@ vi.mock('./AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
+const home = import.meta.env.VITE_GESTAO_V2 === 'true' ? 'TELA-HOJE' : 'TELA-PROJETOS';
 const mockedUseAuth = vi.mocked(useAuth);
 
 type AuthValue = ReturnType<typeof useAuth>;
@@ -67,6 +68,7 @@ function renderAt(path: string, element: React.ReactNode) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/painel/login" element={<div>TELA-LOGIN</div>} />
+        <Route path="/painel/hoje" element={<div>TELA-HOJE</div>} />
         <Route path="/painel/projetos" element={<div>TELA-PROJETOS</div>} />
         <Route path="/painel/visao-geral" element={<div>TELA-CLIENTE</div>} />
         <Route path={path} element={element} />
@@ -110,10 +112,10 @@ describe('RequireStaff', () => {
 });
 
 describe('RequireAdmin', () => {
-  it('equipe é redirecionada para /painel/projetos', () => {
+  it('equipe é redirecionada para a tela inicial da operação', () => {
     mockedUseAuth.mockReturnValue(authValue(signedInAs('staff')));
     renderAt('/painel/admin', <RequireAdmin><div>ADMIN-AREA</div></RequireAdmin>);
-    expect(screen.getByText('TELA-PROJETOS')).toBeInTheDocument();
+    expect(screen.getByText(home)).toBeInTheDocument();
     expect(screen.queryByText('ADMIN-AREA')).not.toBeInTheDocument();
   });
 
@@ -135,7 +137,7 @@ describe('RequireClient', () => {
   it('conta da equipe não abre o portal do cliente', () => {
     mockedUseAuth.mockReturnValue(authValue(signedInAs('admin')));
     renderAt('/painel/meus-projetos', <RequireClient><div>PORTAL</div></RequireClient>);
-    expect(screen.getByText('TELA-PROJETOS')).toBeInTheDocument();
+    expect(screen.getByText(home)).toBeInTheDocument();
     expect(screen.queryByText('PORTAL')).not.toBeInTheDocument();
   });
 
@@ -150,7 +152,7 @@ describe('RedirectIfAuthed', () => {
   it('usuário autenticado não volta para a tela de login', () => {
     mockedUseAuth.mockReturnValue(authValue(signedInAs('staff')));
     renderAt('/painel/entrar', <RedirectIfAuthed><div>FORM-LOGIN</div></RedirectIfAuthed>);
-    expect(screen.getByText('TELA-PROJETOS')).toBeInTheDocument();
+    expect(screen.getByText(home)).toBeInTheDocument();
     expect(screen.queryByText('FORM-LOGIN')).not.toBeInTheDocument();
   });
 

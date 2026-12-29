@@ -26,6 +26,7 @@ import {
 import { useAuth } from '../../features/auth/AuthContext';
 import { useToast } from '../../features/panel/ToastContext';
 import { TeamView } from '../../features/team/TeamView';
+import { gestaoV2 } from '../../features/panel/gestao';
 import { isApiConfigured } from '../../lib/api/client';
 
 type FormState = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
@@ -39,7 +40,7 @@ const ABA_TITULOS: Record<Aba, { eyebrow: string; titulo: string }> = {
   equipe: { eyebrow: 'Carga e indicadores', titulo: 'Equipe' },
 };
 
-export default function ProjectsPage() {
+export default function ProjectsPage({ section }: { section?: 'diarias' | 'equipe' }) {
   const { isAdmin, profile } = useAuth();
   const { toast } = useToast();
   const location = useLocation();
@@ -51,8 +52,18 @@ export default function ProjectsPage() {
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [notesId, setNotesId] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>(() =>
+  const [tab, setAba] = useState<Aba>(() =>
     new URLSearchParams(location.search).get('aba') === 'diarias' ? 'diarias' : 'kanban');
+  const aba = section ?? tab;
+  useEffect(() => {
+    if (!gestaoV2 || section) return;
+    if (new URLSearchParams(location.search).get('aba') === 'diarias') {
+      navigate('/painel/diarias', { replace: true });
+    } else if (isAdmin && location.state?.createProject) {
+      setForm({ mode: 'create' });
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [isAdmin, section, location, navigate]);
   // O Acompanhamento mudou para o Atendimento; links antigos dos relatórios
   // (`?aba=acompanhamento`) continuam chegando lá.
   useEffect(() => {
@@ -205,7 +216,7 @@ export default function ProjectsPage() {
           <h1 style={{ fontSize: 23, fontWeight: 700 }}>{ABA_TITULOS[aba].titulo}</h1>
         </div>
 
-        <div
+        {!section && <div
           className="view-tabs view-tabs--page"
           role="tablist"
           aria-label="Alternar entre Kanban, Diárias, Carteira, Leads e Equipe"
@@ -225,7 +236,7 @@ export default function ProjectsPage() {
             role="tab"
             aria-selected={aba === 'diarias'}
             className="view-tab"
-            onClick={() => setAba('diarias')}
+            onClick={() => gestaoV2 ? navigate('/painel/diarias') : setAba('diarias')}
           >
             <CalendarDays size={16} aria-hidden="true" />
             Diárias
@@ -255,17 +266,17 @@ export default function ProjectsPage() {
             role="tab"
             aria-selected={aba === 'equipe'}
             className="view-tab"
-            onClick={() => setAba('equipe')}
+            onClick={() => gestaoV2 ? navigate('/painel/equipe') : setAba('equipe')}
           >
             <GaugeCircle size={16} aria-hidden="true" />
             Equipe
           </button>
-        </div>
+        </div>}
 
         <div style={{ flex: 1 }} />
         {/* Nas Diárias o post-it nasce dentro da célula (dia + linha), então o
             botão global não se aplica. */}
-        {isAdmin && aba !== 'carteira' && aba !== 'diarias' && (
+        {isAdmin && !section && aba !== 'carteira' && aba !== 'diarias' && (
           <button
             type="button"
             className="panel-btn panel-btn--primary"
@@ -362,7 +373,7 @@ export default function ProjectsPage() {
       )}
 
       {status === 'ready' && aba === 'equipe' && (
-        <TeamView projects={allProjects} profiles={profiles} />
+        <TeamView projects={allProjects} profiles={profiles} showFinance={!gestaoV2 || isAdmin} />
       )}
 
       {form.mode !== 'closed' && (

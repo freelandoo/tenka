@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useToday } from '../dailies/hooks/useToday';
 import { formatCurrencyFromCents, formatDate } from '../panel/format';
 import { subscribeRealtime } from '../../lib/api/events';
 import { fetchFinanceLedger, type FinanceLedger } from './financeService';
@@ -19,7 +20,11 @@ export function FinanceLedgerView() {
   const [month, setMonth] = useState(initialMonth);
   const [client, setClient] = useState('');
   const [origin, setOrigin] = useState('');
-  const [status, setStatus] = useState('');
+  const today = useToday();
+  const [status, setStatus] = useState(() => {
+    const filter = new URLSearchParams(window.location.search).get('status');
+    return filter === 'receivable' || filter === 'paid' ? filter : '';
+  });
   const [page, setPage] = useState(1);
   const [ledger, setLedger] = useState<FinanceLedger | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,6 +73,7 @@ export function FinanceLedgerView() {
       </select></label>
       <label>Status <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
         <option value="">Todos</option><option value="paid">Pago</option>
+        <option value="receivable">A receber</option>
         <option value="pending">Pendente</option><option value="overdue">Em atraso</option>
         <option value="refunded">Estornado</option><option value="unreconciled">A conciliar</option>
       </select></label>
@@ -99,7 +105,9 @@ export function FinanceLedgerView() {
             <small>Líquido: {formatCurrencyFromCents(row.net_cents)}</small>}</td>
         <td>{row.method ? methodNames[row.method] : 'Não identificado'}
           <small>{row.provider === 'asaas' ? 'Asaas' : row.provider === 'mercadopago' ? 'Mercado Pago' : 'Origem não identificada'}</small></td>
-        <td><span className={`finance-badge finance-badge--${row.status}`}>{statusNames[row.status]}</span></td>
+        <td><span className={`finance-badge finance-badge--${row.status}`}>{statusNames[row.status]}</span>
+          {row.status === 'pending' && row.due_date && row.due_date < today &&
+            <small>Prazo vencido. Confirme o pagamento antes de cobrar.</small>}</td>
       </tr>)}{!loading && !ledger?.rows.length && <tr><td colSpan={7}>Nenhum registro neste mês para os filtros.</td></tr>}</tbody>
     </table></div>
     <div className="finance-filters">

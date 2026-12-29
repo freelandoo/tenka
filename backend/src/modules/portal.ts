@@ -27,8 +27,8 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
     const clientId = req.profile!.client_id!;
     const { rows } = await getPool().query(
       `select c.id, c.name, c.email, c.phone, c.created_at,
-              count(p.id) filter (where p.finalized_at is null)::int as active_projects,
-              count(p.id) filter (where p.finalized_at is not null)::int as finished_projects,
+              count(p.id) filter (where p.finalized_at is null and p.status <> 'finalizado')::int as active_projects,
+              count(p.id) filter (where p.finalized_at is not null or p.status = 'finalizado')::int as finished_projects,
               coalesce(sum(p.monthly_fee_cents)
                        filter (where p.subscription_active), 0)::bigint as monthly_fee_cents
          from public.clients c
@@ -63,11 +63,17 @@ export async function portalRoutes(app: FastifyInstance): Promise<void> {
   app.get('/me/payments', clientOnly, async (req, reply) => {
     const clientId = req.profile!.client_id!;
     const { rows } = await getPool().query(
-      `select sp.project_id, to_char(sp.competence, 'YYYY-MM') as competence, sp.paid_at
+      `select sp.project_id, to_char(sp.competence, 'YYYY-MM') as competence, max(sp.paid_at) as paid_at
          from public.subscription_payments sp
          join public.projects p on p.id = sp.project_id
         where p.client_id = $1
-          and sp.competence >= date_trunc('month', now()) - interval '11 months'
+          and p.archived_at is null and sp.client_service_id is null
+          and sp.status not in ('cancelled', 'failed')
+          and sp.competence between date_trunc('month', now() at time zone 'America/Sao_Paulo') - interval '11 months'
+                                and date_trunc('month', now() at time zone 'America/Sao_Paulo')
+        group by sp.project_id, sp.competence
+       having bool_and(sp.status in ('confirmed', 'received', 'legacy_paid')
+                       and coalesce(sp.refunded_amount_cents, 0) = 0)
         order by sp.competence desc`,
       [clientId],
     );

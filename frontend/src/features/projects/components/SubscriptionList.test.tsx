@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { SubscriptionList } from './SubscriptionList';
 import {
@@ -145,6 +145,13 @@ function makeAuthorization(over: Partial<CardAuthorizationSummary> = {}): CardAu
   };
 }
 
+// Setembro já venceu e outubro e dezembro ainda são opções de reativação.
+function useActivationDate() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-20T12:00:00-03:00'));
+  onTestFinished(() => { vi.useRealTimers(); });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockedFetchPayments.mockResolvedValue([]);
@@ -271,6 +278,7 @@ describe('SubscriptionList', () => {
   });
 
   it('admin ativa uma mensalidade inativa somente após a confirmação', async () => {
+    useActivationDate();
     const project = makeProject({ id: 'b', subscription_active: false });
     const finance = makeFinance(project, 'inactive');
     finance.subscription!.next_due_date = '2026-12-10';
@@ -307,6 +315,7 @@ describe('SubscriptionList', () => {
   });
 
   it('envia para o backend o mês de início escolhido na ativação', async () => {
+    useActivationDate();
     const project = makeProject({ id: 'b', subscription_active: false });
     const finance = makeFinance(project, 'inactive');
     finance.subscription!.next_due_date = '2026-10-10';
@@ -329,6 +338,7 @@ describe('SubscriptionList', () => {
   });
 
   it('avisa quando o mês escolhido já passou e oferece o próximo ciclo', async () => {
+    useActivationDate();
     const project = makeProject({ id: 'b', subscription_active: false });
     const finance = makeFinance(project, 'inactive');
     finance.subscription!.next_due_date = '2026-09-10';

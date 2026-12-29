@@ -9,6 +9,7 @@ import type { MonthStats, Tally } from './teamService';
 import { TEAM_ASSIGNEE } from '../dailies/schemas';
 
 interface TeamViewProps {
+  showFinance?: boolean;
   projects: BoardProject[];
   profiles: ProfileRow[];
 }
@@ -27,7 +28,7 @@ interface StatLine {
   backlog?: number;
 }
 
-export function TeamView({ projects, profiles }: TeamViewProps) {
+export function TeamView({ projects, profiles, showFinance = true }: TeamViewProps) {
   const today = useMemo(() => todayISO(), []);
   const initial = useMemo(
     () => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }),
@@ -103,7 +104,7 @@ export function TeamView({ projects, profiles }: TeamViewProps) {
             </h2>
           </div>
 
-          <div
+          {showFinance && <div
             className="view-tabs view-tabs--sub"
             role="tablist"
             aria-label="Alternar entre carga de trabalho e indicadores financeiros"
@@ -128,7 +129,7 @@ export function TeamView({ projects, profiles }: TeamViewProps) {
               <LineChart size={15} aria-hidden="true" />
               Indicadores financeiros
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="diarias__controls" style={{ margin: 0 }}>
@@ -169,7 +170,7 @@ export function TeamView({ projects, profiles }: TeamViewProps) {
         </div>
       </header>
 
-      {subAba === 'financeiro' && (
+      {showFinance && subAba === 'financeiro' && (
         <FinanceView projects={projects} profiles={profiles} year={year} month={month} />
       )}
 
