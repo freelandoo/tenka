@@ -2,16 +2,17 @@ import * as T from 'three';
 import { peca, giro, type XYZ } from './modelo';
 
 // Grão e poros em frequências diferentes, assados em um único passe.
-export function assar(renderer: T.WebGLRenderer, lado: number, madeira = false) {
+export function assar(renderer: T.WebGLRenderer, lado: number, tipo: 'grao' | 'madeira' | 'rocha' = 'grao') {
   const alvo = new T.WebGLRenderTarget(lado, lado, {
     depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
     wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping,
   });
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-    uniforms: { madeira: { value: madeira }, lado: { value: lado } },
+    uniforms: { madeira: { value: tipo === 'madeira' }, rocha: { value: tipo === 'rocha' }, lado: { value: lado } },
     vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `
       uniform bool madeira;
+      uniform bool rocha;
       uniform float lado;
       float hash(vec2 p){
         vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -34,6 +35,14 @@ export function assar(renderer: T.WebGLRenderer, lado: number, madeira = false) 
           g-=.13*pow(abs(sin(veio*3.14159)),9.);
           g-=.18*noise(vec2(veio*8.,q.y*4.));
         }
+        if(rocha){
+          vec2 q=p/lado;
+          float massa=noise(q*5.)*.28+noise(q*17.)*.24+noise(q*43.)*.14;
+          float poro=smoothstep(.74,.97,noise(q*119.));
+          float areia=hash(p);
+          g=.19+massa+.24*areia+.14*noise(q*201.);
+          g*=1.-.9*poro-.45*step(.96,areia);
+        }
         gl_FragColor=vec4(vec3(g),1.);
       }`,
   }));
@@ -54,12 +63,13 @@ function oclusao() {
   return tex;
 }
 
-export function acabamentos(grao: T.Texture, madeira = grao) {
+export function acabamentos(grao: T.Texture, madeira = grao, rocha = grao) {
   const fosco = (roughness: number, metalness = 0) => new T.MeshStandardMaterial({
     vertexColors: true, map: grao, roughnessMap: grao, roughness, metalness,
   });
   const sombra = oclusao();
   const materiais = {
+    rocha: Object.assign(fosco(1), { map: rocha, bumpMap: rocha, bumpScale: .034 }),
     pedra: Object.assign(fosco(1), { bumpMap: grao, bumpScale: .018 }),
     madeira: Object.assign(fosco(.77), { map: madeira, roughnessMap: madeira, bumpMap: madeira, bumpScale: .009 }),
     tinta: fosco(.63),

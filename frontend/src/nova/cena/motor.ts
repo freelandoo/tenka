@@ -19,17 +19,19 @@ export interface Contexto extends OpcoesCena {
 export interface Obra {
   vistas: T.Scene[];
   enquadrar: (aspecto: number) => void;
-  atualizar: (dt: number) => boolean;
+  atualizar: (dt: number, agora?: number) => boolean;
   destruir?: () => void;
 }
 type Montagem = (ctx: Contexto) => Promise<Obra>;
 export const intervalo = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-export function iluminar(cor: string, escala: number, frio = false) {
+export function iluminar(cor: string, escala: number, clima: 'frio' | 'quente' | 'galpao' | 'estudio' = 'quente') {
   const cena = new T.Scene();
-  cena.environmentIntensity = frio ? .22 : .45;
-  const sol = new T.DirectionalLight(frio ? '#c4ddff' : '#ffdebb', frio ? 1.55 : 2.45);
-  sol.position.set(-.65, 1.05, 1.35).multiplyScalar(escala);
+  const frio = clima === 'frio', estudio = clima === 'estudio';
+  cena.environmentIntensity = { frio: .105, quente: .175, galpao: .14, estudio: .29 }[clima];
+  const sol = new T.DirectionalLight(frio ? '#a2cfff' : '#ffdfbc',
+    { frio: 1.02, quente: 1.42, galpao: 1.18, estudio: 2.05 }[clima]);
+  sol.position.set(estudio ? -1.45 : -.92, 1.1, .94).multiplyScalar(escala);
   sol.castShadow = true;
   const s = sol.shadow;
   Object.assign(s.camera, { left: -escala, right: escala, top: escala, bottom: -escala, near: .1, far: escala * 4 });
@@ -37,27 +39,36 @@ export function iluminar(cor: string, escala: number, frio = false) {
   s.normalBias = .003 * escala;
   s.bias = -.00025;
   s.radius = 2;
-  const recorte = new T.DirectionalLight(cor, frio ? .45 : 1.65);
+  const recorte = new T.DirectionalLight(cor, frio ? .32 : 1.12);
   recorte.position.set(3, 3, -4);
-  cena.add(sol, recorte, new T.HemisphereLight('#ffefde', '#9c6847', frio ? .42 : .72));
+  cena.add(sol, recorte, new T.HemisphereLight(frio ? '#9bbad9' : '#ffefde', '#775444', frio ? .19 : .28));
   return cena;
 }
 
 // Ajusta a lente pela projeção dos oito cantos, inclusive durante a troca de câmera.
-export function enquadrar(cam: T.PerspectiveCamera, aspecto: number, centro: XYZ, dimensoes: XYZ, olho: XYZ) {
+export function enquadrar(cam: T.PerspectiveCamera, aspecto: number, centro: XYZ, dimensoes: XYZ, olho: XYZ,
+  volumes: [XYZ, XYZ][] = [[centro, dimensoes]], seguir?: T.Vector3, peso = 1) {
   const alvo = new T.Vector3(...centro);
   cam.position.set(...olho).add(alvo);
   cam.lookAt(alvo);
   cam.updateMatrixWorld();
   const janela = new T.Box2();
-  const [w, h, d] = dimensoes;
-  for (const x of [-w / 2, w / 2]) for (const y of [-h / 2, h / 2]) for (const z of [-d / 2, d / 2]) {
-    const p = new T.Vector3(x, y, z).add(alvo).applyMatrix4(cam.matrixWorldInverse);
-    janela.expandByPoint(new T.Vector2(-p.x / p.z, -p.y / p.z));
+  for (const [pos, [w, h, d]] of volumes) {
+    const origem = new T.Vector3(...pos);
+    for (const x of [-w / 2, w / 2]) for (const y of [-h / 2, h / 2]) for (const z of [-d / 2, d / 2]) {
+      const p = new T.Vector3(x, y, z).add(origem).applyMatrix4(cam.matrixWorldInverse);
+      janela.expandByPoint(new T.Vector2(-p.x / p.z, -p.y / p.z));
+    }
   }
   const tamanho = janela.getSize(new T.Vector2());
   const meio = janela.getCenter(new T.Vector2());
   const altura = Math.max(tamanho.x / aspecto, tamanho.y) * 1.035;
+  if (seguir) {
+    const f = seguir.clone().applyMatrix4(cam.matrixWorldInverse);
+    const folgaX = (altura * aspecto - tamanho.x) * .46, folgaY = (altura - tamanho.y) * .46;
+    meio.x += T.MathUtils.clamp((-f.x / f.z - meio.x) * .42, -folgaX, folgaX) * peso;
+    meio.y += T.MathUtils.clamp((-f.y / f.z - meio.y) * .42, -folgaY, folgaY) * peso;
+  }
   cam.fov = T.MathUtils.radToDeg(2 * Math.atan(altura / 2));
   cam.setViewOffset(aspecto, 1, meio.x / altura, -meio.y / altura, aspecto, 1);
 }
@@ -80,7 +91,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
   const sinal = ouvintes.signal;
   let obra: Obra | undefined, m: Materiais | undefined;
   let grao: T.WebGLRenderTarget | undefined, ambiente: T.WebGLRenderTarget | undefined;
-  let madeira: T.WebGLRenderTarget | undefined;
+  let madeira: T.WebGLRenderTarget | undefined, rocha: T.WebGLRenderTarget | undefined;
   let sombraAoParar = false;
   let largura = 0, altura = 0, pedido = 0, ultimo = 0, quadros = 0, amostras = 0, tempo = 0;
   let dpr = Math.min(window.devicePixelRatio || 1, limite.dpr);
@@ -100,6 +111,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
     m?.destruir();
     grao?.dispose();
     madeira?.dispose();
+    rocha?.dispose();
     ambiente?.dispose();
     renderer.dispose();
     if (!perdido) renderer.forceContextLoss();
@@ -142,7 +154,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
       if (canvas.width !== Math.floor(largura * dpr) || canvas.height !== Math.floor(altura * dpr) || !quadros) {
         renderer.setDrawingBufferSize(largura, altura, dpr);
       }
-      const continua = obra.atualizar(dt);
+      const continua = obra.atualizar(dt, agora);
       if (sinal.aborted) return;
       if (sombraAoParar && !continua) {
         obra.vistas.forEach(v => sujas.add(v));
@@ -175,6 +187,8 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
 
   try {
     renderer.info.autoReset = false;
+    // Conferir erro de shader obriga a esperar a GPU e trava a página na primeira abertura.
+    renderer.debug.checkShaderErrors = false;
     renderer.localClippingEnabled = op.divisao === 'studios';
     renderer.shadowMap.enabled = !!limite.sombra;
     renderer.shadowMap.autoUpdate = false;
@@ -184,7 +198,8 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
     await intervalo();
     sinal.throwIfAborted();
     grao = assar(renderer, limite.textura);
-    if (op.divisao === 'tech' || op.divisao === 'group') madeira = assar(renderer, limite.textura, true);
+    rocha = assar(renderer, limite.textura, 'rocha');
+    if (op.divisao === 'tech' || op.divisao === 'group') madeira = assar(renderer, limite.textura, 'madeira');
     await intervalo();
     sinal.throwIfAborted();
     const sala = new RoomEnvironment(), pmrem = new T.PMREMGenerator(renderer);
@@ -193,7 +208,7 @@ export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montage
     } finally { sala.dispose(); pmrem.dispose(); }
     await intervalo();
     sinal.throwIfAborted();
-    m = acabamentos(grao.texture, madeira?.texture);
+    m = acabamentos(grao.texture, madeira?.texture, rocha.texture);
     obra = await montar({ ...op, controles, m, canvas, camera, sinal });
     sinal.throwIfAborted();
     for (const vista of obra.vistas) {

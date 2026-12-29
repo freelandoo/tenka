@@ -6,4 +6,6 @@ import { innovationWeekDevPlugin } from './scripts/innovation-week-dev';
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), seoPlugin(), innovationWeekDevPlugin()],
+  // O worker da nova experiência importa cada cena sob demanda; isso exige módulos ES.
+  worker: { format: 'es' },
 });

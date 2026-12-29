@@ -4,6 +4,7 @@ import type { Materiais } from './acabamento';
 import { galpao, partida, type Planta } from './galpao';
 import { aproximar, enquadrar, iluminar, intervalo, type Contexto, type Obra } from './motor';
 import { caixa, disco, ferro, giro, grupo, liberar, marfim, serie, unir, type XYZ } from './modelo';
+import { superficie } from './superficies';
 import { sorteio } from './sorteio';
 
 const laranja = CORES.games.cor;
@@ -11,7 +12,19 @@ const aco = '#53616a', ouro = '#ffc066', borracha = '#1b1a1a';
 
 function estrutura(g: T.Group, m: Materiais) {
   caixa(g, m.metal, '#363233', [0, -.27, 0], [10.32, .51, 7.52], .118);
-  caixa(g, m.pedra, '#817b75', [0, -.071, 0], [10.25, .14, 7.45], .046);
+  caixa(g, m.rocha, '#504c4a', [0, -.076, 0], [10.25, .14, 7.45], .046);
+  const piso = new T.Color('#48494b'), lampada = new T.Color('#f5ad69');
+  const pisoGeo = superficie(g, m.rocha, [0, -.003, 0], 10.18, 7.38, true, 64, 44, (x, z) => {
+    let intensidade = 0;
+    for (const centro of [-3, 0, 3]) {
+      const dx = (x - centro) ** 2;
+      intensidade += Math.exp(-dx * .85 - (z + 2.81) ** 2 * .71) * .94;
+      intensidade += Math.exp(-dx * .91 - (z - 2.23) ** 2 * 1.04) * .63;
+    }
+    return lampada.clone().multiplyScalar(intensidade).add(piso);
+  });
+  const uv = pisoGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++)uv.setXY(i, uv.getX(i) * 3, uv.getY(i) * 2);
   caixa(g, m.luz, laranja, [0, -.15, 3.761], [9.74, .031, .025]);
   m.apoiar(g, [0, -.537, 0], 14.4, 10.1);
   const juntas: XYZ[] = [], marcas: XYZ[] = [];
@@ -43,7 +56,7 @@ function estrutura(g: T.Group, m: Materiais) {
   }
   for (const y of [2.36, 2.52]) disco(parede, m.metal, '#ad7351', [0, y, .158], .06, 9.962, [0, 0, giro]);
   for (const x of [-3, 0, 3]) {
-    const luz = new T.PointLight('#ff9641', 4.5, 4.7);
+    const luz = new T.PointLight('#ff9d53', 3.1, 3.95);
     luz.position.set(x, 1.94, -3.12);
     g.add(luz);
   }
@@ -159,11 +172,22 @@ function rodada(cena: T.Scene, m: Materiais, semente: number) {
     entregues.forEach((c, i) => c.visible = jogo.entregas.has(i));
   }
   posicionar();
-  return { jogo, posicionar, raiz };
+  // A carga pode ir para qualquer doca. Fixar a mais próxima na coleta evita
+  // que o alvo mude a cada curva da empilhadeira.
+  function proximaZona() {
+    const { pos, entregas } = jogo;
+    let menor = Infinity, alvo = pos;
+    planta.zonas.forEach((zona, i) => {
+      const distancia = Math.hypot(pos.x - zona.x, pos.z - zona.z);
+      if (!entregas.has(i) && distancia < menor) { menor = distancia; alvo = zona; }
+    });
+    return alvo;
+  }
+  return { jogo, posicionar, raiz, proximaZona };
 }
 
 export async function montar({ m, camera, controles, reduzirMovimento, aoEvento }: Contexto): Promise<Obra> {
-  const cena = iluminar(laranja, 7.8);
+  const cena = iluminar(laranja, 7.8, 'galpao');
   const base = grupo(cena);
   estrutura(base, m);
   unir(base);
@@ -171,16 +195,20 @@ export async function montar({ m, camera, controles, reduzirMovimento, aoEvento 
   let seed = controles.semente;
   let atual = rodada(cena, m, seed);
   let jogando = controles.jogando, t = Number(jogando);
+  const foco = new T.Vector3(0, .55, 0);
+  let alvo = atual.proximaZona();
   return {
     vistas: [cena],
     enquadrar(a) {
-      enquadrar(camera, a, [0, 1.094, 0], [10.37, 3.32, 7.61], [6.7 * (1 - t), 8.8 + 9 * t, 13.5 - 9.6 * t]);
+      const olho: XYZ = [6.7 - 2.95 * t + foco.x * .54 * t, 8.8 + 3.45 * t, 13.5 + foco.z * .53 * t];
+      enquadrar(camera, a, [0, 1.094, 0], [10.37, 3.32, 7.61], olho, undefined, foco, t);
     },
     atualizar(dt) {
       if (controles.semente !== seed || (controles.jogando && !jogando && atual.jogo.entregas.size === 3)) {
         liberar(atual.raiz);
         seed = controles.semente;
         atual = rodada(cena, m, seed);
+        alvo = atual.proximaZona();
         aoEvento({ tipo: 'placar', entregues: 0, total: 3 });
       }
       jogando = controles.jogando;
@@ -188,10 +216,17 @@ export async function montar({ m, camera, controles, reduzirMovimento, aoEvento 
       const { x, y } = controles.comando;
       const { jogo, posicionar } = atual;
       const antes = jogo.entregas.size;
+      const carga = jogo.carga;
       const moveu = jogando && jogo.mover(x, y, dt);
       if (moveu) posicionar();
       if (jogo.entregas.size !== antes) aoEvento({ tipo: 'placar', entregues: jogo.entregas.size, total: 3 });
-      return t !== Number(jogando) || moveu;
+      if (carga !== jogo.carga) alvo = atual.proximaZona();
+      const peso = jogo.carga < 0 ? 0 : .35;
+      const xAlvo = jogando ? T.MathUtils.lerp(jogo.pos.x, alvo.x, peso) : 0;
+      const zAlvo = jogando ? T.MathUtils.lerp(jogo.pos.z, alvo.z, peso) : 0;
+      foco.x = aproximar(foco.x, xAlvo, dt * .47, reduzirMovimento);
+      foco.z = aproximar(foco.z, zAlvo, dt * .47, reduzirMovimento);
+      return t !== Number(jogando) || moveu || foco.x !== xAlvo || foco.z !== zAlvo;
     },
   };
 }

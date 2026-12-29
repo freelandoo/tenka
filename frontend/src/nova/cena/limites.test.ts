@@ -14,7 +14,11 @@ it('confere geometria, limites e repouso', async () => {
   for (const divisao of ['group', 'tech', 'studios', 'games'] as const) {
     for (const nivel of ['baixo', 'medio', 'alto'] as const) {
       const ctl = new AbortController();
-      const ctx: Contexto = { m: acabamentos(new T.Texture()), canvas: document.createElement('canvas'), sinal: ctl.signal, camera: new T.PerspectiveCamera(), controles: { ...CONTROLES_INICIAIS }, nivel, divisao, aoEvento: () => { }, reduzirMovimento: true };
+      const ctx: Contexto = {
+        m: acabamentos(new T.Texture()), canvas: document.createElement('canvas'), sinal: ctl.signal,
+        camera: new T.PerspectiveCamera(), controles: { ...CONTROLES_INICIAIS },
+        nivel, divisao, aoEvento: () => { }, reduzirMovimento: true,
+      };
       const obra = await ({ group, tech, studios, games }[divisao]).montar(ctx);
       let chamadas = 0, triangulos = 0, maxX = 0, maxY = 0;
       for (let i = 0; i < 3; i++) {
@@ -50,6 +54,36 @@ it('confere geometria, limites e repouso', async () => {
           chamadas = Math.max(calls, chamadas);
           triangulos = Math.max(triangulos, tris);
         }
+      }
+      if (divisao === 'tech') {
+        // O nicho deve preencher a faixa de 1,5:1 sem deformar o tablet ou as ferramentas.
+        obra.enquadrar(1.5);
+        const frente = new T.Vector3(3.05, 1.32, 1.1).project(ctx.camera);
+        const esquerda = new T.Vector3(-3.05, 1.32, 1.1).project(ctx.camera);
+        expect((frente.x - esquerda.x) / 2).toBeGreaterThan(.9);
+      }
+      if (divisao === 'studios') {
+        ctx.reduzirMovimento = false;
+        // Exercita o relógio real com quadros esparsos. O dt físico é limitado pelo motor.
+        const animada = await studios.montar(ctx);
+        ctx.controles.etapa = 0;
+        expect(animada.atualizar(.016, 1000)).toBe(true);
+        expect(animada.atualizar(.016, 1390)).toBe(true);
+        expect(animada.atualizar(.016, 1750)).toBe(false);
+        ctx.controles.etapa = 2;
+        expect(animada.atualizar(.016, 2000)).toBe(true);
+        expect(animada.atualizar(.016, 2750)).toBe(false);
+        animada.destruir?.();
+      }
+      if (divisao === 'games') {
+        const inicial = ctx.camera.position.clone();
+        ctx.controles.comando = { x: 1, y: 0 };
+        for (let j = 0; j < 42; j++) obra.atualizar(1 / 60);
+        ctx.controles.comando = { x: 0, y: 0 };
+        expect(obra.atualizar(1 / 60)).toBe(false);
+        obra.enquadrar(1100 / 800);
+        expect(ctx.camera.position.distanceTo(inicial)).toBeGreaterThan(.3);
+        expect(ctx.camera.getWorldDirection(new T.Vector3()).y).toBeGreaterThan(-.8);
       }
       console.log(divisao, nivel, chamadas, triangulos, maxX.toFixed(3), maxY.toFixed(3));
       expect.soft(chamadas).toBeLessThanOrEqual({ baixo: 60, medio: 90, alto: 120 }[nivel]);

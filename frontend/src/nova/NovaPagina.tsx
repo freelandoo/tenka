@@ -187,10 +187,10 @@ const TECLAS: Record<string, [number, number]> = {
   ArrowRight: [1, 0], KeyD: [1, 0],
 };
 const SETAS = [
-  { tecla: 'ArrowLeft', nome: 'Virar à esquerda' },
-  { tecla: 'ArrowUp', nome: 'Avançar' },
-  { tecla: 'ArrowDown', nome: 'Dar ré' },
-  { tecla: 'ArrowRight', nome: 'Virar à direita' },
+  { tecla: 'ArrowLeft', nome: 'Ir para a esquerda' },
+  { tecla: 'ArrowUp', nome: 'Ir para cima' },
+  { tecla: 'ArrowDown', nome: 'Ir para baixo' },
+  { tecla: 'ArrowRight', nome: 'Ir para a direita' },
 ];
 
 function Jogo({ controles, placar, definir, novoGalpao }: {

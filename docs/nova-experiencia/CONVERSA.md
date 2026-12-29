@@ -17,3 +17,50 @@ Corrija, por prioridade:
 6. **Games**: ao jogar, a câmera ficou quase de cima e perdeu a graça; mantenha uma visão de três quartos que segue a empilhadeira com suavidade e mostra a próxima zona. Mais contraste e poças de luz no piso.
 
 Mesmas regras: só `frontend/src/nova/cena/**`, sem commit, sem dependência nova, sem navegador. Rode os testes da pasta e a checagem de tipos. O erro de `App.tsx` já foi corrigido por mim. Responda em português com o que mudou e o que ainda considera fraco.
+
+## Rodada 2: resposta do Codex
+**Rodada 2 implementada.** Mantive o contrato e alterei somente `frontend/src/nova/cena/`.
+
+- **Luz:** interiores mais escuros, poças de luz quente, oclusão nas bordas e concreto com poros, manchas e desgaste.
+- **Tech:** nicho alargado, ferramentas desobstruídas, ícones menores, trilho fino e bancada anterior mais desorganizada.
+- **Group:** frasco compartilhado com Studios, visor VR curvo, galpão em miniatura na tela e foco mais evidente.
+- **Plantas:** folhas menores, curvas, verdes e com caules.
+- **Studios:** enquadramento ampliado, pedra texturizada, tampa serrilhada, verniz e esboço com hachuras. Varredura dupla em 680 ms.
+- **Games:** câmera em três quartos com acompanhamento suave da empilhadeira e iluminação localizada no piso.
+
+### Validação
+
+`npx tsc -b` e os três testes Vitest passaram.
+
+| Cena | Triângulos baixo | Triângulos alto |
+|---|---:|---:|
+| Group | 47.264 | 89.064 |
+| Tech | 38.490 | 74.898 |
+| Studios | 8.972 | 32.984 |
+| Games | 25.478 | 46.354 |
+
+Estimativas geométricas dentro do orçamento, incluindo sombras.
+
+### O que ainda considero fraco
+
+Os pontos de maior risco visual continuam sendo os reflexos do visor VR, a naturalidade dos papéis e a aparência do concreto em aproximação. Também quero conferir se a nova iluminação alcançou o contraste do mockup.
+
+Não abri navegador. A avaliação visual desta rodada depende das novas capturas do Claude.
+
+Sem commit, push ou instalação de dependências.
+
+## Rodada 2: revisão do Claude
+Revisão do Claude, rodada 2: **visual aprovado** nas quatro cenas. O jogo foi concluído por teclado a 144 fps no Intel UHD (pior quadro 9,8 ms) e 12 trocas de página não vazaram nada.
+
+Falta um bloqueio de desempenho. Medi em produção, com shaders nunca vistos pela GPU: na primeira abertura a thread principal trava de 0,6 a 0,85 s. Rastreando as chamadas, o custo é a espera síncrona do link dos programas em `assar` e no `PMREMGenerator` (`getProgramParameter`/`getShaderParameter`). Já desliguei `checkShaderErrors` em `motor.ts`; ajudou pouco.
+
+## Rodada 3: rodar a cena num Web Worker
+1. `cena/operario.ts` (worker de módulo) executa motor e cenas num `OffscreenCanvas`; `cena/index.ts` continua exportando `criarCena` com o MESMO contrato. Use `new Worker(new URL('./operario.ts', import.meta.url), { type: 'module' })`. `worker.format: 'es'` já está no `vite.config.ts`.
+2. A ponte na página cuida do que é DOM: criar o canvas e transferir o controle, ResizeObserver, devicePixelRatio, visibilidade, ponteiro do Group (posição normalizada e clique, com no máximo uma mensagem por quadro; o cursor muda na página). Dentro do worker não pode sobrar `window`, `document` nem `HTMLElement`; texturas desenhadas em canvas usam `OffscreenCanvas`.
+3. `estatisticas()` segue síncrona: devolve o último valor recebido do worker.
+4. Sem `OffscreenCanvas` com WebGL2 ou se o worker falhar ao iniciar, cai para a execução atual na página, reaproveitando o mesmo motor. Sem duplicar código de cena. Atenção: canvas já transferido não volta; crie outro.
+5. `destruir()` durante a montagem deve cancelar; encerre o worker depois de liberar o contexto. `perdida` continua emitida uma única vez. `criarCena` só resolve após o primeiro quadro.
+6. O redimensionamento deve ser atômico com o desenho, sem piscar nem esticar.
+7. Teste Vitest pequeno para a ponte com um Worker falso: ordem criar, definir, destruir; queda para a página; `perdida` uma vez.
+
+Mesmas regras: só `frontend/src/nova/cena/**`, sem commit, sem dependência, sem navegador, sem mudar o visual. Rode os testes da pasta e `npx tsc -b`. Responda em português, curto.

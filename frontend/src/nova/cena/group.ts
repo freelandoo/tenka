@@ -3,6 +3,8 @@ import { CORES, type DivisaoFilha } from '../contrato';
 import { aproximar, enquadrar, iluminar, intervalo, type Contexto, type Obra } from './motor';
 import { caixa, disco, ferro, fio, giro, grupo, marfim, peca, serie, torno, unir, type XYZ } from './modelo';
 import { nicho, painel, planta } from './nicho';
+import { desenho, imprimir } from './frasco';
+import { galpao } from './galpao';
 import type { Materiais } from './acabamento';
 
 function notebook(g: T.Group, m: Materiais, cor: string) {
@@ -35,43 +37,46 @@ function estante(g: T.Group, m: Materiais) {
   planta(g, m, [1.25, 1.28, -.88], .68);
 }
 
-function embalagem(g: T.Group, m: Materiais, cor: string) {
+function embalagem(g: T.Group, m: Materiais, cor: string, rotulo: T.Material) {
   const base = grupo(g, [0, .04, .14]);
   disco(base, m.metal, '#ae8057', [0, .11, 0], 1.01, .21, [0, 0, 0], 36);
   disco(base, m.luz, cor, [0, .13, 0], 1.019, .022, [0, 0, 0], 36);
   m.apoiar(g, [0, .043, .14], 3.5, 2.55);
-  const perfil = [[.71, 0], [.77, .06], [.74, .26], [.699, .66], [.668, 1.16], [.707, 1.38], [.725, 1.43], [.71, 1.49], [.725, 1.56], [.715, 1.65], [0, 1.65]];
-  for (const lado of [-1, 1]) {
-    const geo = torno(perfil, 16, lado < 0 ? -Math.PI : 0, Math.PI);
-    const p = geo.attributes.position;
-    const cores: number[] = [];
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i);
-      p.setZ(i, p.getZ(i) * (.54 - .46 * (y / 1.65) ** 4));
-      const tinta = new T.Color(y < .18 + x * .83 ? cor : y < .32 + x * .86 ? '#8d1e36' : '#efbe8b');
-      cores.push(tinta.r, tinta.g, tinta.b);
-    }
-    geo.computeVertexNormals();
-    if (lado > 0) {
-      peca(base, m.pedra, marfim, geo, [0, .224, 0]).geometry.setAttribute('color', new T.Float32BufferAttribute(cores, 3));
-    } else {
-      const linhas: number[] = [];
-      for (let i = 0; i < p.count; i++) {
-        for (const j of [i + 1, i + perfil.length]) {
-          if (j >= p.count || (j === i + 1 && j % perfil.length === 0)) continue;
-          linhas.push(p.getX(i), p.getY(i), p.getZ(i), p.getX(j), p.getY(j), p.getZ(j));
-        }
-      }
-      const rede = new T.BufferGeometry();
-      rede.setAttribute('position', new T.Float32BufferAttribute(linhas, 3));
-      rede.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(linhas.length).fill(.91), 3));
-      const malha = new T.LineSegments(rede, m.luz);
-      malha.position.y = .224;
-      base.add(malha);
-      geo.dispose();
+  const d = desenho(4);
+  const escala = 1.92 / (d.h + d.tampa);
+  const produto = grupo(base, [0, .221, 0]);
+  produto.scale.setScalar(escala);
+  const corpo = torno(d.perfil, 28, 0, Math.PI);
+  const { position, uv } = corpo.attributes;
+  for (let i = 0; i < position.count; i++)uv.setXY(i, .5 + .5 * uv.getX(i), position.getY(i) / d.h);
+  peca(produto, rotulo, '#ffffff', corpo, [0, 0, 0]);
+  const b = d.bocal * 1.105;
+  const tampa = [[0, d.h], [b * .96, d.h], [b, d.h + .035], [b, d.h + d.tampa - .036], [b * .95, d.h + d.tampa], [0, d.h + d.tampa]];
+  peca(produto, m.tinta, cor, torno(tampa, 28, 0, Math.PI), [0, 0, 0]);
+  const linhas: number[] = [];
+  const contorno = [...d.perfil.slice(1, -1), ...tampa.slice(1, -1)];
+  function ponto(r: number, y: number, ang: number): XYZ {
+    return [r * Math.sin(ang), y, r * Math.cos(ang)];
+  }
+  for (let j = 0; j <= 14; j++) {
+    const ang = -Math.PI * j / 14;
+    for (let i = 1; i < contorno.length; i++) {
+      const [ra, ya] = contorno[i - 1], [rb, yb] = contorno[i];
+      linhas.push(...ponto(ra, ya, ang), ...ponto(rb, yb, ang));
     }
   }
-  fio(base, m.luz, '#ff9087', [[0, .23, .404], [0, 1, .373], [0, 1.6, .236], [0, 1.87, .065]], .014);
+  const aneis = contorno.filter((_, i) => i % 2 === 0);
+  for (let i = 1; i <= 9; i++) {
+    const t = i / 10;
+    aneis.push([T.MathUtils.lerp(d.perfil[4][0], d.perfil[5][0], t), T.MathUtils.lerp(.19, d.perfil[5][1], t)]);
+  }
+  for (const [r, y] of aneis) for (let j = 0; j < 24; j++)
+    linhas.push(...ponto(r, y, -j * Math.PI / 24), ...ponto(r, y, -(j + 1) * Math.PI / 24));
+  const rede = new T.BufferGeometry();
+  rede.setAttribute('position', new T.Float32BufferAttribute(linhas, 3));
+  rede.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(linhas.length).fill(.79), 3));
+  produto.add(new T.LineSegments(rede, m.luz));
+  fio(produto, m.luz, '#ff7664', contorno.map(([r, y]) => [0, y, r + .01]), .018, 34);
   for (const s of [-1, 1]) for (let j = 0; j < 3; j++)
     caixa(g, m.pedra, ['#f2d3a7', cor, '#51162a'][j], [1.31 * s, .62 + j * .49, -.98], [.48, .41, .08], .039);
   const leque = grupo(g, [1.22, .064, .81]);
@@ -82,32 +87,68 @@ function embalagem(g: T.Group, m: Materiais, cor: string) {
 }
 
 function realidade(g: T.Group, m: Materiais, cor: string) {
-  const monitor = grupo(g, [0, 1.39, -.7]);
-  caixa(monitor, m.metal, ferro, [0, 0, 0], [3.08, 1.65, .15], .07);
-  caixa(monitor, m.tinta, '#23313a', [0, 0, .081], [2.94, 1.51, .024]);
-  for (let i = 0; i < 6; i++) {
-    const h = .13 + ((i * 7) % 5) * .092;
-    caixa(monitor, m.pedra, '#875839', [-1.22 + .477 * i, .71 - h / 2, .111], [.42, h, .045]);
+  const monitor = grupo(g, [0, 1.396, -.76]);
+  caixa(monitor, m.metal, ferro, [0, 0, 0], [3.18, 1.722, .15], .061);
+  caixa(monitor, m.tinta, '#212730', [0, 0, .081], [3.05, 1.6, .024]);
+  // Diorama em relevo dentro da tela, com as rotas e as estantes da planta jogável.
+  const mapa = grupo(monitor, [0, -.041, .122], [1.545, 0, 0]);
+  mapa.scale.set(.29, .162, .195);
+  const planta = galpao(7);
+  caixa(mapa, m.tinta, '#655d54', [0, -.05, 0], [10, .09, 7.2]);
+  for (const x of [-3, 0, 3]) {
+    for (const s of [-1, 1]) caixa(mapa, m.luz, '#bba785', [x + s * .84, .018, 0], [.038, .025, 7]);
+    caixa(mapa, m.metal, '#545967', [x, .56, -3.36], [2.7, 1.12, .22]);
+    caixa(mapa, m.luz, cor, [x, 1.16, -3.23], [2.59, .067, .093]);
   }
-  for (const s of [-1, 1])
-    fio(monitor, m.luz, cor, [[s * .98, -.733, .14], [s * .52, -.44, .14], [.5 + s * .35, -.06, .14], [.44 + s * .14, .26, .14]], .019);
-  caixa(monitor, m.tinta, '#ffa339', [-.17, -.31, .19], [.43, .36, .125]);
-  caixa(monitor, m.tinta, ferro, [-.17, -.1, .19], [.34, .21, .12]);
-  for (const x of [-.36, .023]) disco(monitor, m.metal, ferro, [x, -.51, .24], .107, .07, [giro, 0, 0]);
-  const vr = grupo(g, [-.68, .48, .45], [0, .18, 0]);
-  fio(vr, m.tinta, '#25211f', [[-.71, 0, 0], [-.64, .22, -.69], [0, .33, -.91], [.64, .22, -.69], [.71, 0, 0]], .109);
-  fio(vr, m.tinta, ferro, [[0, .24, .13], [0, .62, -.37], [0, .32, -.88]], .081);
-  // Visor convexo, com rebaixo para o nariz.
-  const forma = new T.Shape();
-  forma.moveTo(-.71, .1);
-  forma.bezierCurveTo(-.7, .44, .69, .44, .71, .1);
-  forma.bezierCurveTo(.76, -.55, .32, -.38, .12, -.26);
-  forma.quadraticCurveTo(0, -.18, -.12, -.26);
-  forma.bezierCurveTo(-.32, -.38, -.76, -.55, -.71, .1);
-  for (const [i, mat] of [m.tinta, m.luz, m.metal].entries()) {
-    const geo = new T.ExtrudeGeometry(forma, { depth: i === 0 ? .32 : .04, bevelThickness: .04, bevelSize: .032, bevelSegments: 2, curveSegments: 6 });
-    peca(vr, mat, [marfim, cor, '#242226'][i], geo, [0, 0, [-.19, .145, .194][i]]).scale.setScalar(1 - .045 * i);
+  for (const o of planta.obstaculos) {
+    if (o.estante) {
+      for (let i = 0; i < 3; i++) {
+        caixa(mapa, m.pedra, '#a27649', [o.x, .5, o.z + i - .99], [.74, .956, .82]);
+      }
+      for (const lado of [-1, 1]) caixa(mapa, m.luz, cor, [o.x + lado * .387, 1, o.z], [.06, .086, 2.89]);
+    } else caixa(mapa, m.pedra, '#b58966', [o.x, .39, o.z], [o.w, .78, o.d]);
   }
+  for (const { x, z } of planta.zonas) for (const lado of [-1, 1]) {
+    caixa(mapa, m.luz, '#ff8929', [x + .65 * lado, .061, z], [.086, .054, 1.38]);
+    caixa(mapa, m.luz, '#ff8929', [x, .061, z + .65 * lado], [1.38, .054, .086]);
+  }
+  for (const { x, z } of planta.caixas) caixa(mapa, m.pedra, '#f2b066', [x, .39, z], [.72, .78, .72]);
+  const carro = grupo(mapa, [.24, .048, .03], [0, -.46, 0]);
+  caixa(carro, m.luz, '#fc9a17', [0, .39, 0], [1.05, .554, 1.44]);
+  for (const s of [-1, 1]) {
+    for (const z of [-.43, .43]) disco(carro, m.tinta, ferro, [s * .517, .224, z], .226, .209, [0, 0, giro]);
+    caixa(carro, m.tinta, ferro, [s * .341, .91, .621], [.088, 1.57, .105]);
+    caixa(carro, m.metal, '#9fa7a8', [s * .274, .093, 1], [.092, .069, .755]);
+  }
+  caixa(carro, m.tinta, '#252429', [0, 1.181, -.147], [.979, .163, .841]);
+
+  const vr = grupo(g, [-.679, .48, .593], [-.1, -.29, -.052]);
+  // Coques superelípticas contínuas, com concavidade nasal e bordas voltadas para trás.
+  function casco(mat: T.Material, cor: string, offset: number, w: number, h: number, d: number) {
+    const geo = new T.SphereGeometry(1, 32, 18);
+    const p = geo.attributes.position;
+    const suave = (v: number, pot: number) => Math.sign(v) * Math.abs(v) ** pot;
+    for (let i = 0; i < p.count; i++) {
+      const x = suave(p.getX(i), .68), y = suave(p.getY(i), .69);
+      const nariz = .14 * Math.exp(-x * x * 19) * Math.max(-y, 0) ** 3;
+      p.setXYZ(i, w * x, h * y + nariz, d * suave(p.getZ(i), .6) - .184 * x * x);
+    }
+    geo.computeVertexNormals();
+    peca(vr, mat, cor, geo, [0, 0, offset]);
+  }
+  casco(m.pedra, '#352e2b', -.13, .751, .379, .229);
+  casco(m.tinta, '#e3d8c5', .024, .812, .436, .254);
+  casco(m.luz, cor, .15, .787, .412, .172);
+  casco(m.metal, '#474147', .188, .779, .403, .185);
+  for (const lado of [-1, 1]) {
+    caixa(vr, m.tinta, '#d6c8b6', [lado * .759, .039, -.27], [.126, .181, .493], .054, [.19, 0, 0]);
+    disco(vr, m.metal, '#83756b', [lado * .827, .039, -.189], .087, .032, [0, 0, giro]);
+  }
+  const alca = torno([[.695, -.095], [.74, -.086], [.747, .085], [.695, .095], [.695, -.095]], 34, giro, Math.PI);
+  alca.scale(1, 1, .94);
+  peca(vr, m.pedra, '#342e29', alca, [0, .098, -.39], [.365, 0, 0]);
+  const arco = torno([[.476, -.094], [.511, -.09], [.518, .09], [.476, .094], [.476, -.094]], 30, -Math.PI, Math.PI);
+  peca(vr, m.pedra, ferro, arco, [0, .225, -.504], [0, 0, -giro]);
   const pad = grupo(g, [1.04, .342, .65], [.59, -.16, 0]);
   caixa(pad, m.tinta, ferro, [0, 0, 0], [.96, .36, .3], .14);
   for (const s of [-1, 1]) {
@@ -119,9 +160,12 @@ function realidade(g: T.Group, m: Materiais, cor: string) {
   m.apoiar(g, [1.03, .043, .65], 1.9, 1.24);
 }
 
-export async function montar({ m, canvas, sinal, camera, controles, aoEvento, reduzirMovimento }: Contexto): Promise<Obra> {
+export async function montar({ m, nivel, canvas, sinal, camera, controles, aoEvento, reduzirMovimento }: Contexto): Promise<Obra> {
   const cena = iluminar('#ffc28a', 7);
   const divisoes: DivisaoFilha[] = ['tech', 'studios', 'games'];
+  const arte = imprimir(desenho(4), { baixo: 256, medio: 512, alto: 1024 }[nivel]);
+  const rotulo = m.tinta.clone();
+  rotulo.map = arte;
   const modulos: T.Group[] = [];
   const luzes: T.PointLight[] = [];
   for (const [i, div] of divisoes.entries()) {
@@ -131,10 +175,10 @@ export async function montar({ m, canvas, sinal, camera, controles, aoEvento, re
     if (i === 0) planta(g, m, [-1.57, 3.18, .674], .88);
     await intervalo();
     sinal.throwIfAborted();
-    [notebook, embalagem, realidade][i](g, m, cor);
+    [notebook, embalagem, realidade][i](g, m, cor, rotulo);
     unir(g);
     const luz = new T.PointLight(cor, 1.1, 3.7);
-    luz.position.set(1.26, 1.68, -.49);
+    luz.position.set(.76, 1.74, -.45);
     g.add(luz);
     modulos.push(g);
     luzes.push(luz);
@@ -172,14 +216,17 @@ export async function montar({ m, canvas, sinal, camera, controles, aoEvento, re
   }, opts);
   return {
     vistas: [cena],
-    enquadrar: a => enquadrar(camera, a, [-.095, 1.65, .28], [12.49, 4.45, 3.07], [.36, a < 1.6 ? 5.3 : 3.2, 20]),
+    destruir() { rotulo.dispose(); arte.dispose(); },
+    enquadrar: a => enquadrar(camera, a, [-.095, 1.708, .422], [12.52, 4.61, 3.57], [.36, a < 1.6 ? 5.3 : 3.2, 20]),
     atualizar(dt) {
       let continua = false;
       modulos.forEach((g, i) => {
         const alvo = controles.foco === divisoes[i] ? 1 : 0;
-        const t = aproximar(g.position.z / .58, alvo, dt, reduzirMovimento);
-        g.position.z = .58 * t;
-        luzes[i].intensity = 1.12 + 5 * t;
+        const t = aproximar(g.position.z / .92, alvo, dt, reduzirMovimento);
+        g.position.z = .92 * t;
+        g.position.y = .071 * t;
+        g.scale.setScalar(1 + .025 * t);
+        luzes[i].intensity = (controles.foco ? .12 : .63) + 7.85 * t;
         limites[i].setFromCenterAndSize(new T.Vector3(g.position.x, 1.34, g.position.z), new T.Vector3(3.98, 3.72, 2.42));
         if (t !== alvo) continua = true;
       });
