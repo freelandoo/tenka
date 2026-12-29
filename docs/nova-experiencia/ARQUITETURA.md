@@ -1,7 +1,16 @@
 # Nova experiência 3D da Tenka — arquitetura
 
-Branch `feat/nova-experiencia-3d`. Prévia em `/novo`, `/novo/tech`, `/novo/studios`, `/novo/games`.
-As páginas atuais não mudam até a aprovação; a troca de rota é a última etapa.
+É o visual oficial de tudo que o cliente vê desde 29/12/2026. Os endereços `/novo/*` da prévia redirecionam para os oficiais.
+Para trabalhar nele, use a skill `tenka-frontend`.
+
+## Como voltar ao visual antigo
+O visual e o preço estão em commits separados, então dá para voltar um sem o outro.
+
+1. **Na hora:** Vercel, projeto do site, Deployments, versão anterior, *Instant Rollback*. Volta o site inteiro; a loja continua cobrando R$ 400, porque o preço está no banco.
+2. **De vez:** `git revert 3d83670` em `master` e push. O visual antigo volta e o Essencial continua R$ 400. Ensaiado em 29/12/2026: build e 120 testes passaram.
+3. **Preço também:** `git revert 2b80259` e uma migração nova voltando `price_cents` para 30000. Não apague a 0095, que já rodou.
+
+A tag `site-antigo` marca a última versão publicada antes da troca.
 
 ## Direção
 Mockups do Codex de 10/12/2026 (`~/.codex/visualizations/2026/12/10/01a26207…/tenka-reposicionamento`), aprovados em 28/12/2026,
@@ -77,18 +86,18 @@ Para refazer as imagens de `public/nova/`: capturar o canvas em 1100x800 (Group 
 - O envio do formulário de contato não foi testado, porque grava no sistema real. A lógica foi movida sem alteração para `hooks/useContactForm.ts`.
 
 ## Etapas
-1. Aberturas (feita). 2. Páginas públicas em `/novo` (feita em 29/12/2026). 3. Ajuste dos objetos com o operador, revisão dos textos e SEO. 4. Troca das rotas oficiais.
+1. Aberturas (feita). 2. Páginas públicas em `/novo` (feita em 29/12/2026). 3. Ajuste dos objetos com o operador, revisão dos textos e SEO. 4. Troca das rotas oficiais (feita em 29/12/2026, com loja, pagamento e privacidade).
 
-Fora desta etapa, ainda com o visual atual: loja, privacidade, Innovation Week e painel. Os estudos de caso novos não têm os hologramas.
+Continuam com visual próprio: Innovation Week e painel. O editor do hero (`/painel/admin/site`) só afetava a home antiga e não muda a nova.
 
 ## Páginas
-- `NovaRotas.tsx`: todas as rotas de `/novo/*`. `Casca.tsx`: cabeçalho, menu, cores e rodapé.
-- `Elo.tsx`: recebe sempre o endereço oficial e leva para a versão nova. Na troca das rotas, só ele e `NovaRotas` mudam.
+- `NovaRotas.tsx`: todas as rotas públicas. `Casca.tsx`: cabeçalho, menu, cores e rodapé.
+- `Elo.tsx`: link interno ou externo.
 - Divisões: `TechSecoes`, `StudiosSecoes`, `GamesSecoes`, `GroupSecoes`. Internas: `paginas/`, uma por tipo.
 - O conteúdo vem das fontes do site atual (`seo/`, `cases/`, `guides/`, `works/`, `pricing/`, `data/positioning`). Nada foi copiado.
 - `ObjetoVivo.tsx`: objeto 3D que gira e tem uma ação. O modelo fica em `cena/objetos/`; nome, ação e pose inicial, em `OBJETOS`.
 - `Logo.tsx`: traçado original de `public/images/brand/`. Não usar `components/TenkaSymbol.tsx`, que é um redesenho diferente da marca.
-- `Entrada.tsx`: tela de carregamento de `/novo/*`. O símbolo se monta uma vez (0,95 s) enquanto a página e o 3D chegam por baixo.
+- `Entrada.tsx`: tela de carregamento. O símbolo se monta uma vez (0,95 s) enquanto a página e o 3D chegam por baixo.
 - `parcelas.ts`: 6x no cartão com a conta do link de pagamento (taxa de 4,98% repassada). Os juros do Mercado Pago não entram, porque só aparecem no pagamento. A página de preços abre em Mensalidade (parcela + hospedagem por 6 meses, depois só a hospedagem) e tem o modo Pagamento único (hospedagem a partir do 2º mês).
 - Os exemplos por ramo da Tech são ilustrativos, não relatos de clientes.
 
