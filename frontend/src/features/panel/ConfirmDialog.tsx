@@ -25,6 +25,7 @@ interface ConfirmDialogProps {
   dateField?: { label: string; value: string; max?: string };
   textField?: { label: string; value?: string; placeholder?: string; minLength?: number };
   confirmLabel: string;
+  cancelLabel?: string;
   tone?: 'primary' | 'danger';
   /** Aviso destacado para o que não tem volta. */
   warning?: string;
@@ -34,7 +35,7 @@ interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
-  title, description, details = [], dateField, textField, confirmLabel,
+  title, description, details = [], dateField, textField, confirmLabel, cancelLabel = 'Cancelar',
   tone = 'primary', warning, busy = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
   const [date, setDate] = useState(dateField?.value ?? '');
@@ -43,7 +44,7 @@ export function ConfirmDialog({
     && (!textField || text.trim().length >= (textField.minLength ?? 1));
 
   return (
-    <PanelOverlay variant="modal" labelledBy="confirm-dialog-title" onClose={onCancel}>
+    <PanelOverlay variant="modal" labelledBy="confirm-dialog-title" onClose={() => !busy && onCancel()}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <h2 id="confirm-dialog-title" style={{ fontSize: 18, fontWeight: 700 }}>{title}</h2>
 
@@ -90,7 +91,7 @@ export function ConfirmDialog({
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 2 }}>
           <button type="button" className="panel-btn panel-btn--ghost"
             disabled={busy} onClick={onCancel}>
-            Cancelar
+            {cancelLabel}
           </button>
           <button
             type="button"

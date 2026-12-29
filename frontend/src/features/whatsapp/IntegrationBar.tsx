@@ -1,3 +1,4 @@
+import { PanelOverlay } from '../panel/PanelOverlay';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarCheck, LoaderCircle, Link2, QrCode, Unplug } from 'lucide-react';
 import { useToast } from '../panel/ToastContext';
@@ -370,16 +371,16 @@ function PairingModal({ onClose, onConnected }: { onClose(): void; onConnected()
   }, [refresh]);
 
   return (
-    <div className="panel-overlay" role="dialog" aria-modal="true" aria-label="Conectar WhatsApp">
-      <div className="panel-modal" style={{ maxWidth: 420, textAlign: 'center' }}>
-        <h2 style={{ fontSize: 17, marginBottom: 6 }}>Conectar WhatsApp</h2>
+    <PanelOverlay variant="modal" labelledBy="qr-connect-title" onClose={onClose}>
+      <div style={{ textAlign: 'center' }}>
+        <h2 id="qr-connect-title" style={{ fontSize: 17, marginBottom: 6 }}>Conectar WhatsApp</h2>
         <p style={{ fontSize: 13, color: 'var(--panel-text-dim)', marginBottom: 16 }}>
           No celular: WhatsApp → Aparelhos conectados → Conectar aparelho.
         </p>
 
         {error ? (
           <>
-            <p style={{ color: '#ff8a87', fontSize: 13, marginBottom: 12 }}>{error}</p>
+            <p style={{ color: 'var(--panel-danger)', fontSize: 13, marginBottom: 12 }}>{error}</p>
             <button type="button" className="panel-btn panel-btn--sm" onClick={() => void refresh()}>
               Tentar de novo
             </button>
@@ -416,6 +417,6 @@ function PairingModal({ onClose, onConnected }: { onClose(): void; onConnected()
           </button>
         </div>
       </div>
-    </div>
+    </PanelOverlay>
   );
 }

@@ -1,3 +1,4 @@
+import { gestaoV2 } from '../../../features/panel/gestao';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ExternalLink, ImageOff, Link2, Pencil, Plus, UserRound } from 'lucide-react';
@@ -70,15 +71,18 @@ function StoreContractLinks() {
 function CardFeeSetting() {
   const [value, setValue] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [attempt, retry] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     getStoreSettings()
       .then((s) => setValue((s.cardFeeBps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })))
-      .catch(() => setValue(''));
-  }, []);
-  if (value === null) return null;
+      .catch(() => setFailed(true));
+  }, [attempt]);
+  if (failed) return <PortalError onRetry={() => { setFailed(false); retry(n => n + 1); }} />;
+  if (value === null) return <PortalLoading />;
   async function save() {
     const n = Number(String(value).replace(',', '.'));
-    if (!Number.isFinite(n) || n < 0 || n >= 30) return setState('error');
+    if (!value?.trim() || !Number.isFinite(n) || n < 0 || Math.round(n * 100) >= 3000) return setState('error');
     setState('saving');
     try {
       await saveStoreSettings(Math.round(n * 100));
@@ -303,6 +307,7 @@ function BundleBar({ selected, products, onClear }: { selected: Set<string>; pro
  * e não aparecem aqui.
  */
 export default function AdminStorePage() {
+  const [section, setSection] = useState('Catálogo');
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [error, setError] = useState(false);
   const [editing, setEditing] = useState<AdminProduct | null | 'new'>(null);
@@ -329,16 +334,24 @@ export default function AdminStorePage() {
     void load();
   }, [load]);
 
-  if (error) return <PortalError onRetry={() => void load()} />;
-  if (!products) return <PortalLoading />;
+  const catalog = section === 'Catálogo';
 
   return (
     <>
       <PortalHeader
         eyebrow="Loja TENKA"
-        title="Produtos da vitrine"
-        description="Cadastre o que vende na /loja: nome, descrição, valor, thumbnail e se a cobrança é única ou recorrente (assinatura mensal ou anual no cartão pelo Mercado Pago)."
+        title={gestaoV2 ? 'Loja' : 'Produtos da vitrine'}
+        description="Gerencie a vitrine, vincule assinaturas aos projetos e confira a taxa do cartão."
       />
+      {gestaoV2 && <nav className="view-tabs store-sections" aria-label="Seções da loja">
+        {['Catálogo', 'Assinaturas', 'Taxas'].map(item =>
+          <button key={item} type="button" className="view-tab" aria-pressed={item === section}
+            onClick={() => setSection(item)}>{item}</button>)}
+      </nav>}
+
+      {(!gestaoV2 || section === 'Taxas') && <CardFeeSetting />}
+      {(!gestaoV2 || section === 'Assinaturas') && <StoreContractLinks />}
+      {catalog && (error ? <PortalError onRetry={() => void load()} /> : !products ? <PortalLoading /> : <>
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 20 }}>
         <button type="button" className="panel-btn panel-btn--primary" onClick={() => setEditing('new')}>
@@ -348,10 +361,6 @@ export default function AdminStorePage() {
           <ExternalLink size={15} aria-hidden="true" /> Ver a vitrine
         </Link>
       </div>
-
-      <CardFeeSetting />
-
-      <StoreContractLinks />
 
       <BundleBar selected={selected} products={products} onClear={() => setSelected(new Set())} />
 
@@ -422,8 +431,10 @@ export default function AdminStorePage() {
         </div>
       )}
 
+      </>)}
       {editing && (
         <ProductEditor
+          drawer={gestaoV2}
           product={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={() => {

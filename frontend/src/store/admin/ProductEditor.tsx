@@ -1,3 +1,6 @@
+import { PanelOverlay } from '../../features/panel/PanelOverlay';
+import { ConfirmDialog } from '../../features/panel/ConfirmDialog';
+import { useDraftClose } from '../../features/panel/useDraftClose';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ImagePlus, Trash2, X } from 'lucide-react';
 import { ApiError, API_BASE_URL } from '../../lib/api/client';
@@ -23,10 +26,12 @@ import './productEditor.css';
  */
 export default function ProductEditor({
   product,
+  drawer = false,
   onClose,
   onSaved,
 }: {
   /** Ausente = cadastro novo. */
+  drawer?: boolean;
   product?: AdminProduct | null;
   onClose: () => void;
   onSaved: () => void;
@@ -47,12 +52,19 @@ export default function ProductEditor({
   const dialog = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  const [deleting, setDeleting] = useState(false);
+  const dirty = name !== (product?.name ?? '') || description !== (product?.description ?? '')
+    || price !== (product ? centsToInput(product.priceCents) : '') || thumb !== undefined
+    || active !== (product?.active ?? true) || recurring !== (product?.recurring ?? false)
+    || intervalMonths !== (product?.intervalMonths === 12 ? 12 : 1);
+  const { requestClose, prompt } = useDraftClose(drawer && dirty, busy, onClose);
   useEffect(() => {
+    if (drawer) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
     window.addEventListener('keydown', onKey);
     dialog.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
     return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onClose]);
+  }, [busy, onClose, drawer]);
 
   async function pickFile(file: File | undefined) {
     if (!file) return;
@@ -68,6 +80,7 @@ export default function ProductEditor({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const priceCents = parsePriceToCents(price);
     if (name.trim().length < 2) return setError('Dê um nome ao produto.');
     if (priceCents == null) return setError('Informe o valor, a partir de R$ 1,00 (ex.: 149,90).');
@@ -93,7 +106,7 @@ export default function ProductEditor({
   }
 
   async function remove() {
-    if (!product || !window.confirm(`Apagar "${product.name}"? Isso não tem volta.`)) return;
+    if (!product || busy || (!drawer && !window.confirm(`Apagar "${product.name}"? Isso não tem volta.`))) return;
     setBusy(true);
     setError(null);
     try {
@@ -105,13 +118,11 @@ export default function ProductEditor({
     }
   }
 
-  return (
-    <div className="pe" role="dialog" aria-modal="true" aria-labelledby="pe-title">
-      <button type="button" className="pe__scrim" aria-label="Fechar" onClick={() => !busy && onClose()} />
+  const editor = (
       <div className="pe__panel" ref={dialog}>
         <header className="pe__head">
           <h2 id="pe-title">{editing ? 'Editar produto' : 'Adicionar produto'}</h2>
-          <button type="button" className="pe__close" onClick={onClose} disabled={busy} aria-label="Fechar">
+          <button type="button" className="pe__close" onClick={requestClose} disabled={busy} aria-label="Fechar">
             <X size={20} />
           </button>
         </header>
@@ -156,7 +167,7 @@ export default function ProductEditor({
 
           <label className="pe__field">
             <span>Nome</span>
-            <input name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
+            <input data-initial-focus name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
           </label>
 
           <label className="pe__field">
@@ -224,12 +235,12 @@ export default function ProductEditor({
 
           <div className="pe__actions">
             {editing && (
-              <button type="button" className="pe__danger" onClick={remove} disabled={busy}>
+              <button type="button" className="pe__danger" onClick={drawer ? () => setDeleting(true) : remove} disabled={busy}>
                 <Trash2 size={15} aria-hidden="true" /> Apagar
               </button>
             )}
             <span className="pe__spacer" />
-            <button type="button" className="pe__ghost" onClick={onClose} disabled={busy}>
+            <button type="button" className="pe__ghost" onClick={requestClose} disabled={busy}>
               Cancelar
             </button>
             <button type="submit" className="pe__primary" disabled={busy}>
@@ -238,6 +249,20 @@ export default function ProductEditor({
           </div>
         </form>
       </div>
+  );
+
+  if (drawer) return <>
+    <PanelOverlay variant="drawer" labelledBy="pe-title" onClose={requestClose}>{editor}</PanelOverlay>
+    {prompt}
+    {deleting && product && <ConfirmDialog title="Apagar produto?" tone="danger" confirmLabel="Apagar produto"
+      description={`“${product.name}” será removido da loja. Esta ação é permanente.`}
+      onCancel={() => setDeleting(false)} onConfirm={() => { setDeleting(false); void remove(); }} />}
+  </>;
+
+  return (
+    <div className="pe" role="dialog" aria-modal="true" aria-labelledby="pe-title">
+      <button type="button" className="pe__scrim" aria-label="Fechar" onClick={requestClose} />
+      {editor}
     </div>
   );
 }

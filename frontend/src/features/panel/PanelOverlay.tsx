@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { gestaoV2 } from './gestao';
 import gsap from 'gsap';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 
@@ -14,8 +16,23 @@ interface PanelOverlayProps {
   children: ReactNode;
 }
 
+const stack: { layer: HTMLDivElement; returnTo: HTMLElement | null }[] = [];
+let shell: HTMLElement | null = null;
+let originalOverflow = '';
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+
+function focusableIn(panel: HTMLElement) {
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => {
+    if (el.tabIndex < 0 || el.matches(':disabled, input[type=hidden]') || el.closest('[hidden],[inert]')) return false;
+    for (let node: HTMLElement | null = el; node && node !== panel; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+    return true;
+  });
+}
 
 /**
  * Overlay acessível do painel: focus trap, retorno de foco ao fechar,
@@ -27,46 +44,49 @@ export function PanelOverlay({ variant, labelledBy, suspended = false, size = 'd
   const panelRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
   const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useLayoutEffect(() => { closeRef.current = onClose; }, [onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const overlay = overlayRef.current;
     const panel = panelRef.current;
     if (!overlay || !panel || suspended) return;
 
-    // Bloqueia o scroll de fundo enquanto o overlay está aberto.
-    const prevOverflow = document.body.style.overflow;
+    if (!stack.length) {
+      originalOverflow = document.body.style.overflow;
+      shell = document.querySelector('.panel-shell.gestao-v2:not([inert])');
+      shell?.setAttribute('inert', '');
+    }
+    const parent = stack.at(-1)?.layer;
+    if (parent && !parent.contains(overlay)) parent.setAttribute('inert', '');
+    const entry = { layer: overlay, returnTo: previouslyFocused };
+    stack.push(entry);
     document.body.style.overflow = 'hidden';
 
-    const first = panel.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel).focus({ preventScroll: true });
+    const controls = focusableIn(panel);
+    (controls.find(el => el.hasAttribute('data-initial-focus')) ?? controls[0] ?? panel)
+      .focus({ preventScroll: true });
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (stack.at(-1) !== entry || event.isComposing) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
+        event.preventDefault();
         closeRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
-      const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null,
-      );
-      if (focusables.length === 0) return;
-      const firstEl = focusables[0];
-      const lastEl = focusables[focusables.length - 1];
-      if (event.shiftKey && document.activeElement === firstEl) {
+      const items = focusableIn(panel);
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      if (index < 0 || (event.shiftKey ? index === 0 : index === items.length - 1)) {
         event.preventDefault();
-        lastEl.focus();
-      } else if (!event.shiftKey && document.activeElement === lastEl) {
-        event.preventDefault();
-        firstEl.focus();
+        ((event.shiftKey ? items.at(-1) : items[0]) ?? panel).focus();
       }
     };
     document.addEventListener('keydown', onKeyDown, true);
 
     const ctx = gsap.context(() => {
-      if (reducedMotion) return;
+      if (gestaoV2 || reducedMotion) return;
       gsap.from(overlay, { opacity: 0, duration: 0.22, ease: 'power2.out' });
       if (variant === 'drawer') {
         gsap.from(panel, { xPercent: 24, opacity: 0, duration: 0.34, ease: 'power3.out' });
@@ -78,19 +98,35 @@ export function PanelOverlay({ variant, labelledBy, suspended = false, size = 'd
     return () => {
       ctx.revert();
       document.removeEventListener('keydown', onKeyDown, true);
-      document.body.style.overflow = prevOverflow;
-      previouslyFocused?.focus?.({ preventScroll: true });
+      const index = stack.indexOf(entry);
+      const child = stack[index + 1];
+      stack.splice(index, 1);
+      if (!stack.length) {
+        document.body.style.overflow = originalOverflow;
+        shell?.removeAttribute('inert');
+        shell = null;
+      }
+      if (child) {
+        // Pai e confirmação podem sair juntos após o descarte.
+        child.returnTo = entry.returnTo;
+      } else {
+        stack.at(-1)?.layer.removeAttribute('inert');
+        entry.returnTo?.focus?.({ preventScroll: true });
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [suspended]);
 
-  return (
+  const layer = (
     <div
       ref={overlayRef}
-      className={`panel-overlay${variant === 'drawer' ? ' panel-overlay--drawer' : ''}${suspended ? ' panel-overlay--suspended' : ''}`}
+      className={`panel-overlay${gestaoV2 ? ' gestao-layer' : ''}${variant === 'drawer' ? ' panel-overlay--drawer' : ''}${suspended ? ' panel-overlay--suspended' : ''}`}
       aria-hidden={suspended || undefined}
       onMouseDown={(event) => {
-        if (event.target === overlayRef.current) onClose();
+        if (event.target === overlayRef.current && stack.at(-1)?.layer === overlayRef.current) {
+          event.preventDefault();
+          onClose();
+        }
       }}
     >
       <div
@@ -105,4 +141,5 @@ export function PanelOverlay({ variant, labelledBy, suspended = false, size = 'd
       </div>
     </div>
   );
+  return gestaoV2 ? createPortal(layer, document.body) : layer;
 }

@@ -2,7 +2,7 @@
 
 ## Escopo
 
-Base afc7959. A primeira entrega cobre a entrada por perfil, o caminho do atendimento à diária e a conferência de valores até o histórico. O portal conserva sua entrada própria. A experiência V2 estende a identidade de Hoje a Comercial, Projetos, Diárias, Atendimento, Equipe, Financeiro, Clientes, Entregas e às principais telas do portal. Configurações, gestão da loja, algumas telas secundárias e diálogos legados conservam o tema anterior.
+Base afc7959. A primeira entrega cobre a entrada por perfil, o caminho do atendimento à diária e a conferência de valores até o histórico. O portal conserva sua entrada própria. A experiência V2 estende a identidade de Hoje a Comercial, Projetos, Diárias, Atendimento, Equipe, Financeiro, Clientes, Entregas e às principais telas do portal. A terceira entrega aplica a mesma identidade ao restante das rotas protegidas, à entrada e às superfícies de formulário e confirmação.
 
 ## Como ativar e voltar
 
@@ -32,3 +32,21 @@ Base afc7959. A primeira entrega cobre a entrada por perfil, o caminho do atendi
 - Demonstração local com conta Serra Estúdio e projeto Catálogo digital. A versão Estrutura do catálogo está disponível no portal. Aurora fica disponível para praticar a conversão. A aba de custos tem R$ 800 recorrentes e R$ 25 de lançamento único no mês do ensaio. São dados de exemplo.
 - Conferir Financeiro, Movimentações, A receber, detalhe e Voltar à lista. Mês, origem e situação ficam na URL. O nome do cliente não entra na URL. Custos compartilha o mês e permite consultar gastos gerais e por cliente.
 - Verificações adicionais em src/modules/management, src/modules/leads, src/pages/panel/ReviewsPage.test.tsx, testes de navegação com DOM simulado e chamadas autenticadas em PostgreSQL local. Antes de disponibilizar a outros usuários, revisar as telas de 390 e 1366 px, o acesso aos links dos materiais e os casos de transferência de conta.
+
+## Terceira entrega · configurações e formulários
+
+Base 40a940a. A mudança está concentrada no frontend. As permissões e as operações da API continuam as mesmas. A interface V2 usa a flag existente. O comportamento de foco, a correção de status das integrações e a preservação de dados ao atualizar clientes também beneficiam a interface anterior. Para desfazer todo este lote, reverta o commit da terceira entrega. Não há migração adicional.
+
+### Decisões e caminhos de conferência
+
+- Em /painel/admin/configuracoes, conferir cada integração independentemente. A existência da instância do WhatsApp não comprova conexão. Falha na consulta oferece nova tentativa só para aquele serviço. Lembretes da operação abre o Atendimento. Meu perfil leva a /painel/configuracoes. A equipe pode abrir /painel/configuracoes?aba=lembretes. O cliente só recebe os campos pessoais.
+- Em Usuários, filtrar pelo acesso e abrir o cadastro. Na auditoria, conferir os detalhes de um evento sem perder a consulta. A Loja separa Catálogo, Assinaturas e Taxas. O editor de produtos da vitrine pública conserva sua apresentação. O editor dos slides anteriores salva no navegador e não publica na página inicial.
+- A tela de origem permanece montada durante as edições. O [portal do React](https://react.dev/reference/react-dom/createPortal) evita recortes pelo contêiner de origem. O painel lateral serve para edição e o modal curto para confirmação. A base existente usa [inert](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/inert) nas camadas de fundo e segue o [padrão de teclado do W3C](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Conferir Tab nos dois sentidos, Escape, foco inicial e de retorno, bloqueio da rolagem e movimento reduzido.
+- Alterar uma diária, projeto, serviço, custo, cliente, usuário, produto, oportunidade ou entrega. Ao fechar, continuar a edição preserva os campos. O descarte exige uma escolha explícita. No Comercial, voltar da preparação retorna à oportunidade. O aviso cobre as ações de fechar dos formulários tratados, sem interceptar recarga ou fechamento do navegador.
+- Custos mantém o contexto para lançamentos consecutivos. Conferir o valor em centavos, a recorrência e o cliente quando a lista é recarregada. O teste de regressão usa um serviço simulado.
+
+### Evidências e pendências
+
+O build do frontend passou, com aviso de tamanho de pacotes. A execução completa em src passou nos 431 testes existentes naquele momento. O recorte posterior passou em 10 testes, incluindo o novo caso de custo. Outros 35 testes passaram com a flag desligada. Dez fluxos adicionais com DOM simulado, perfis sintéticos e API local passaram, incluindo filtro de acesso, detalhes da auditoria, rascunhos, revisão e login. Nenhum envio a clientes, cobrança ou pareamento externo foi feito.
+
+O navegador estava indisponível para captura. Conferir a renderização em 390 e 1366 px, o teclado virtual, contraste, rolagem e ações junto à área segura. Repetir no navegador real a troca entre confirmação e formulário antes de liberar a V2.

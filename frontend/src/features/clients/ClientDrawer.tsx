@@ -1,3 +1,4 @@
+import { useDraftClose } from '../panel/useDraftClose';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, FolderKanban, Mail, Phone, UserRound, X } from 'lucide-react';
 import type {
@@ -55,6 +56,8 @@ export function ClientDrawer({
   const missingDocument = isClientDocumentMissing(client.cpf_cnpj);
   const missingEmail = normalizeEmailInput(client.email) === '';
   const [tab, setTab] = useState<Tab>(missingDocument ? 'cadastro' : 'projetos');
+  const [draft, setDraft] = useState({ dirty: false, saving: false });
+  const { requestClose, prompt } = useDraftClose(draft.dirty, draft.saving, onClose);
   const [hideEmailWarning, setHideEmailWarning] = useState(false);
 
   const meus = useMemo(
@@ -66,7 +69,8 @@ export function ClientDrawer({
   );
 
   return (
-    <PanelOverlay variant="drawer" labelledBy="client-drawer-title" onClose={onClose}>
+    <>
+    <PanelOverlay variant="drawer" labelledBy="client-drawer-title" onClose={requestClose}>
       <header style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <p className="panel-eyebrow" style={{ marginBottom: 6 }}>
@@ -93,7 +97,7 @@ export function ClientDrawer({
             )}
           </div>
         </div>
-        <button type="button" className="panel-iconbtn" aria-label="Fechar cliente" onClick={onClose}>
+        <button type="button" className="panel-iconbtn" aria-label="Fechar cliente" onClick={requestClose}>
           <X size={19} aria-hidden="true" />
         </button>
       </header>
@@ -134,7 +138,7 @@ export function ClientDrawer({
         </button>
       </div>
 
-      {tab === 'projetos' ? (
+      {tab === 'projetos' && (
         meus.length === 0 ? (
           <p className="history__empty">Este cliente ainda não tem projetos ativos.</p>
         ) : (
@@ -148,13 +152,15 @@ export function ClientDrawer({
             ))}
           </div>
         )
-      ) : (
-        <>
-          <ClientForm client={client} isAdmin={isAdmin} onChanged={onChanged} />
-          {isAdmin && <RepresentativesSection clientId={client.id} />}
-        </>
       )}
+      {(tab === 'cadastro' || draft.dirty || draft.saving) &&
+        <div hidden={tab !== 'cadastro'}>
+          <ClientForm client={client} isAdmin={isAdmin} onChanged={onChanged} onDraft={setDraft} />
+        </div>}
+      {tab === 'cadastro' && isAdmin && <RepresentativesSection clientId={client.id} />}
     </PanelOverlay>
+    {prompt}
+    </>
   );
 }
 
@@ -265,6 +271,7 @@ function ProjectSection({
 
 /** Cadastro do cliente. Salvar aqui reescreve o contato em todos os projetos. */
 function ClientForm({
+  onDraft,
   client,
   isAdmin,
   onChanged,
@@ -272,6 +279,7 @@ function ClientForm({
   client: ClientWithTotals;
   isAdmin: boolean;
   onChanged(): void;
+  onDraft(state: { dirty: boolean; saving: boolean }): void;
 }) {
   const { toast } = useToast();
   const [name, setName] = useState(client.name);
@@ -291,6 +299,8 @@ function ClientForm({
     email !== originalEmail ||
     notes !== client.notes ||
     cpfCnpj !== originalCpfCnpj;
+
+  useEffect(() => { onDraft({ dirty, saving }); }, [dirty, saving, onDraft]);
 
   const save = async () => {
     if (!name.trim()) {

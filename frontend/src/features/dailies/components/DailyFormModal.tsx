@@ -1,3 +1,5 @@
+import { gestaoV2 } from '../../panel/gestao';
+import { useDraftClose } from '../../panel/useDraftClose';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -83,7 +85,7 @@ export function DailyFormModal({
     trigger,
     setValue,
     control,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<DailyScheduleFormValues>({
     resolver: zodResolver(dailyScheduleFormSchema),
     defaultValues: {
@@ -306,8 +308,10 @@ export function DailyFormModal({
     if (await trigger(fields, { shouldFocus: true })) setStep((current) => Math.min(current + 1, lastStep));
   }
 
+  const { requestClose, prompt } = useDraftClose(isDirty, busy, onClose);
   return (
-    <PanelOverlay variant="modal" labelledBy="daily-form-title" onClose={onClose}>
+    <>
+    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="daily-form-title" onClose={requestClose}>
       <form onSubmit={(event) => {
         if (step === lastStep) void onSubmit(event);
         else { event.preventDefault(); void nextStep(); }
@@ -316,7 +320,7 @@ export function DailyFormModal({
           <p className="panel-eyebrow" style={{ marginBottom: 8 }}>
             {DAILY_ROW_LABELS[rowKey]} · {formatDayShort(day)}
           </p>
-          <h2 id="daily-form-title">{isEdit ? 'Editar post-it' : 'Novo post-it do dia'}</h2>
+          <h2 id="daily-form-title">{gestaoV2 ? (isEdit ? 'Editar diária' : 'Nova diária') : isEdit ? 'Editar post-it' : 'Novo post-it do dia'}</h2>
         </div>
 
         <nav aria-label="Etapas do post-it">
@@ -514,6 +518,7 @@ export function DailyFormModal({
         )}
 
         <div
+          className="draft-actions"
           style={{ display: pending ? 'none' : 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}
         >
           {isEdit && (
@@ -537,7 +542,7 @@ export function DailyFormModal({
               Mover para data
             </button>
           )}
-          <button type="button" className="panel-btn" onClick={onClose} disabled={busy}>
+          <button type="button" className="panel-btn" onClick={requestClose} disabled={busy}>
             Cancelar
           </button>
           {step > 0 && (
@@ -547,7 +552,7 @@ export function DailyFormModal({
           )}
           <button type="submit" className="panel-btn panel-btn--primary" disabled={busy}>
             {submitting && <LoaderCircle size={15} aria-hidden="true" style={{ animation: 'panel-spin 900ms linear infinite' }} />}
-            {step < lastStep ? 'Próximo' : isEdit ? 'Salvar' : repeatMode !== 'none' ? 'Criar repetição' : 'Colar post-it'}
+            {gestaoV2 && submitting ? (isEdit ? 'Salvando…' : 'Criando…') : step < lastStep ? 'Próximo' : isEdit ? 'Salvar' : repeatMode !== 'none' ? 'Criar repetição' : gestaoV2 ? 'Criar diária' : 'Colar post-it'}
           </button>
         </div>
         {onMoveToDate && step === 0 && moveDay !== null && (
@@ -565,5 +570,7 @@ export function DailyFormModal({
         )}
       </form>
     </PanelOverlay>
+    {prompt}
+    </>
   );
 }

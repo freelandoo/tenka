@@ -1,3 +1,4 @@
+import { useDraftClose } from '../../features/panel/useDraftClose';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, RefreshCw, Search, X } from 'lucide-react';
@@ -86,11 +87,15 @@ function Opportunity({ lead, close, refresh }: { lead: SiteLead; close(): void; 
     } catch { toast('error', 'Atualize a oportunidade e tente novamente.'); }
     finally { setBusy(false); }
   }
+  const [reason, setReason] = useState(lead.loss_reason);
+  const changed = stage !== lead.status || reason !== lead.loss_reason
+    || amountText !== (lead.value_cents != null ? (lead.value_cents / 100).toFixed(2).replace('.', ',') : '');
+  const { requestClose, prompt } = useDraftClose(changed, busy, close);
   if (prepare) return <Conversion lead={lead} initialAmount={amountText} close={() => setPrepare(false)} refresh={refresh} />;
-  return <PanelOverlay variant="drawer" labelledBy="op-title" onClose={() => { if (!busy) close(); }}>
+  return <><PanelOverlay variant="drawer" labelledBy="op-title" onClose={requestClose}>
     <div className="work-form">
       <header className="work-top"><h2 id="op-title">{company(lead)}</h2>
-        <button aria-label="Fechar" disabled={busy} onClick={close}><X /></button></header>
+        <button aria-label="Fechar" disabled={busy} onClick={requestClose}><X /></button></header>
       <p>{[lead.name,lead.email,lead.phone].filter(Boolean).join(' · ')}</p>
       <p>{origin(lead)} · {formatDateTime(lead.created_at)}</p>
       {lead.message && <blockquote>{lead.message}</blockquote>}
@@ -104,7 +109,7 @@ function Opportunity({ lead, close, refresh }: { lead: SiteLead; close(): void; 
           <label>Etapa<select className="panel-select" value={stage} onChange={e => setStage(e.target.value as LeadStatus)}>
             {stages.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          {stage === 'perdido' && <label>Motivo da perda<input className="panel-input" name="reason" required maxLength={300} defaultValue={lead.loss_reason} /></label>}
+          {stage === 'perdido' && <label>Motivo da perda<input className="panel-input" name="reason" required maxLength={300} value={reason} onChange={event => setReason(event.target.value)} /></label>}
           {stage === 'venda' && <label>Valor da venda (R$)<input className="panel-input" name="amount" required inputMode="decimal"
             value={amountText} onChange={e => setAmountText(e.target.value)} /></label>}
           <button className="panel-btn" disabled={busy}>Salvar etapa</button>
@@ -113,7 +118,7 @@ function Opportunity({ lead, close, refresh }: { lead: SiteLead; close(): void; 
           <button className="panel-btn panel-btn--primary" disabled={busy} onClick={() => setPrepare(true)}>Preparar projeto</button>}
       </>}
     </div>
-  </PanelOverlay>;
+  </PanelOverlay>{prompt}</>;
 }
 
 function Conversion({ lead, initialAmount, close, refresh }: { lead: SiteLead; initialAmount: string; close(): void; refresh(): void }) {
@@ -149,8 +154,10 @@ function Conversion({ lead, initialAmount, close, refresh }: { lead: SiteLead; i
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Falha ao criar projeto.'); }
     finally { setBusy(false); }
   }
-  return <PanelOverlay variant="drawer" labelledBy="conversion-title" onClose={() => { if (!busy) close(); }}>
-    <form className="work-form" onSubmit={submit}>
+  const [dirty, setDirty] = useState(false);
+  const { requestClose, prompt } = useDraftClose(dirty, busy, close);
+  return <><PanelOverlay variant="drawer" labelledBy="conversion-title" onClose={requestClose}>
+    <form className="work-form" onChange={() => setDirty(true)} onSubmit={submit}>
       <h2 id="conversion-title">Preparar projeto</h2>
       <p>{company(lead)} · {lead.name}</p>
       {options && <>
@@ -175,7 +182,7 @@ function Conversion({ lead, initialAmount, close, refresh }: { lead: SiteLead; i
       {error && <p role="alert">{error}</p>}
       {!options && !error && <p role="status">Carregando dados…</p>}
       <button className="panel-btn panel-btn--primary" disabled={busy || !options}>Criar projeto e diária</button>
-      <button className="panel-btn" type="button" disabled={busy} onClick={close}>Voltar</button>
+      <button className="panel-btn" type="button" disabled={busy} onClick={requestClose}>Voltar</button>
     </form>
-  </PanelOverlay>;
+  </PanelOverlay>{prompt}</>;
 }

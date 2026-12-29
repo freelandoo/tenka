@@ -14,7 +14,7 @@ import { PanelActions } from './PanelActions';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { panelNavFor } from './panelNav';
 
-function WorkspaceFont() {
+export function WorkspaceFont() {
   useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;700;800');
   return null;
 }
@@ -130,7 +130,6 @@ export default function PanelLayout() {
   const [clientsMissingDocument, setClientsMissingDocument] = useState(0);
   const location = useLocation();
   const modern = gestaoV2;
-  const workspace = modern && /^\/painel\/(?:hoje|projetos|diarias|equipe|atendimento|comercial|entregas|revisoes|meus-projetos|visao-geral|admin(?:\/financeiro|\/clientes)?)\/?$/.test(location.pathname);
   const groups = panelNavFor(role);
 
   const loadClientAttention = useCallback(async () => {
@@ -264,7 +263,7 @@ export default function PanelLayout() {
             />
           )}
 
-          <main className={workspace ? 'panel-main workspace' : 'panel-main'}>
+          <main className={modern ? 'panel-main workspace' : 'panel-main'}>
             <Outlet />
           </main>
         </div>

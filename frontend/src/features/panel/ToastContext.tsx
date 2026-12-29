@@ -1,3 +1,4 @@
+import { gestaoV2 } from './gestao';
 /* eslint-disable react-refresh/only-export-components */
 import {
   createContext,
@@ -48,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="panel-toasts" role="status" aria-live="polite">
+      <div className={gestaoV2 ? 'panel-toasts gestao-toasts' : 'panel-toasts'} role="status" aria-live="polite">
         {toasts.map(({ id, kind, message }) => {
           const Icon = ICONS[kind];
           return (

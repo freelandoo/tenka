@@ -1,3 +1,5 @@
+import { gestaoV2 } from '../../panel/gestao';
+import { useDraftClose } from '../../panel/useDraftClose';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -65,7 +67,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
     setValue,
     setFocus,
     setError,
-    formState: { errors, dirtyFields },
+    formState: { isDirty, errors, dirtyFields },
   } = useForm<ProjectFormValues>({
     resolver: zodResolver(projectFormSchema),
     defaultValues: isEdit
@@ -344,15 +346,17 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
     },
   });
 
+  const { requestClose, prompt } = useDraftClose(isDirty, submitting, onClose);
   return (
-    <PanelOverlay variant="modal" labelledBy="project-form-title" onClose={onClose}>
+    <>
+    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="project-form-title" onClose={requestClose}>
       <form onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 20 }}>
         <div>
           <p className="panel-eyebrow" style={{ marginBottom: 8 }}>
-            {isEdit ? 'Editar projeto' : 'Novo projeto'}
+            {gestaoV2 ? 'Projetos' : isEdit ? 'Editar projeto' : 'Novo projeto'}
           </p>
           <h2 id="project-form-title">
-            {isEdit ? project.name : 'Colar um novo post-it no mural'}
+            {isEdit ? project.name : gestaoV2 ? 'Novo projeto' : 'Colar um novo post-it no mural'}
           </h2>
         </div>
 
@@ -633,8 +637,8 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
           </p>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button type="button" className="panel-btn panel-btn--ghost" onClick={onClose}>
+        <div className="draft-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button type="button" className="panel-btn panel-btn--ghost" onClick={requestClose} disabled={submitting}>
             Cancelar
           </button>
           <button type="submit" className="panel-btn panel-btn--primary" disabled={submitting}>
@@ -656,5 +660,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
         </div>
       </form>
     </PanelOverlay>
+    {prompt}
+    </>
   );
 }

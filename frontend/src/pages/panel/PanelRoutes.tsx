@@ -33,6 +33,7 @@ import ReviewsPage from './ReviewsPage';
 import TodayPage from './TodayPage';
 import '../../styles/panel.css';
 import '../../styles/gestao.css';
+import '../../styles/gestao-surfaces.css';
 
 /** Manda cada papel para a sua porta de entrada (cliente ≠ equipe). */
 function PanelHome() {

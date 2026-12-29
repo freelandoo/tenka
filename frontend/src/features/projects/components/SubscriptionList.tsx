@@ -1,3 +1,4 @@
+import { usePanelConfirm } from '../../panel/usePanelConfirm';
 import { monthComposition, monthStatus, monthTotal, type MonthItem } from './monthComposition';
 import { RecurringItemsBreakdown } from './RecurringItemsBreakdown';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -127,6 +128,7 @@ export function SubscriptionList({
   onEditSubscription,
 }: SubscriptionListProps) {
   const { toast } = useToast();
+  const { ask, question } = usePanelConfirm('Gerar outra cobrança?', 'Gerar nova cobrança');
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
   const [confirmingReceipt, setConfirmingReceipt] = useState<
     | { kind: 'asaas'; project: BoardProject; payment: SubscriptionPaymentRow }
@@ -464,7 +466,7 @@ export function SubscriptionList({
           await financeService.saveSubscription(manageProject.id, input);
         } catch (error) {
           if (!(error instanceof Error) || error.message !== 'competencia-ja-liquidada') throw error;
-          const accepted = window.confirm(
+          const accepted = await ask(
             'A competência do próximo vencimento já consta como paga. Deseja mesmo gerar uma nova cobrança para esse mês?',
           );
           if (!accepted) return;
@@ -504,6 +506,7 @@ export function SubscriptionList({
 
   return (
     <div className="costs">
+      {question}
       {paymentsError && (
         <p className="fees__payment-error" role="alert">
           Não foi possível consultar os pagamentos de {competenceLabel}.

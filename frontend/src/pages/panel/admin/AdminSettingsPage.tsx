@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarCheck, ClipboardList, MessageSquare } from 'lucide-react';
+import { gestaoV2 } from '../../../features/panel/gestao';
+import { Bell, Users, RefreshCw, ArrowRight, CalendarCheck, ClipboardList, MessageSquare } from 'lucide-react';
 import { fetchStatus, type WhatsappStatus } from '../../../features/whatsapp/whatsappService';
 import {
   fetchGoogleStatus,
   type GoogleStatus,
 } from '../../../features/whatsapp/meetingsService';
 
-type Estado = 'ok' | 'pendente' | 'off';
+type Estado = 'ok' | 'pendente' | 'off' | 'falha' | 'carregando' | 'conectando';
 
 const ESTADO_LABEL: Record<Estado, string> = {
   ok: 'Conectado',
+  carregando: 'Consultando…',
+  falha: 'Consulta indisponível',
+  conectando: 'Conectando…',
   pendente: 'Configurado, sem conexão',
   off: 'Não configurado',
 };
@@ -19,47 +23,85 @@ function StatusPill({ estado }: { estado: Estado }) {
   return <span className={`panel-pill panel-pill--${estado}`}>{ESTADO_LABEL[estado]}</span>;
 }
 
-/**
- * Configurações globais da plataforma.
- *
- * Aqui ficam os ajustes que valem para a TENKA inteira — hoje, o estado das
- * integrações e a referência dos papéis. Preferências da própria conta (nome,
- * senha) continuam em /painel/configuracoes: são coisas diferentes, e misturar
- * as duas foi o que fez a antiga área "Admin" virar um cesto de tudo.
- */
-export default function AdminSettingsPage() {
-  const [whatsapp, setWhatsapp] = useState<WhatsappStatus | null>(null);
-  const [google, setGoogle] = useState<GoogleStatus | null>(null);
-
+function useIntegration<T>(load: () => Promise<T>) {
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<T | null | undefined>();
   useEffect(() => {
-    let cancelled = false;
-    fetchStatus()
-      .then((status) => {
-        if (!cancelled) setWhatsapp(status);
-      })
-      .catch(() => {
-        if (!cancelled) setWhatsapp({ configured: false, instance: null, internalGroup: null });
-      });
-    fetchGoogleStatus()
-      .then((status) => {
-        if (!cancelled) setGoogle(status);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setGoogle({ configured: false, connected: false, email: '', authorizedAt: null });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    let active = true;
+    load().then(result => { if (active) setData(result); })
+      .catch(() => { if (active) setData(null); });
+    return () => { active = false; };
+  }, [load, attempt]);
+  return { data, retry: () => { setData(undefined); setAttempt(n => n + 1); } };
+}
 
-  const estadoWhatsapp: Estado = !whatsapp?.configured
-    ? 'off'
-    : whatsapp.instance
-      ? 'ok'
-      : 'pendente';
-  const estadoGoogle: Estado = !google?.configured ? 'off' : google.connected ? 'ok' : 'pendente';
+function connection(data: WhatsappStatus | GoogleStatus | null | undefined): Estado {
+  if (data === undefined) return 'carregando';
+  if (data === null) return 'falha';
+  if (!data.configured) return 'off';
+  if ('connected' in data) return data.connected ? 'ok' : 'pendente';
+  if (data.instance?.status === 'connecting') return 'conectando';
+  return data.instance?.status === 'connected' ? 'ok' : 'pendente';
+}
+
+export default function AdminSettingsPage() {
+  const { data: whatsapp, retry: retryWhatsapp } = useIntegration(fetchStatus);
+  const { data: google, retry: retryGoogle } = useIntegration(fetchGoogleStatus);
+  const estadoWhatsapp = connection(whatsapp);
+  const estadoGoogle = connection(google);
+
+  if (gestaoV2) return (
+    <div className="settings-home">
+      <header className="settings-heading">
+        <div><p className="panel-eyebrow">Administração</p><h1>Configurações</h1></div>
+        <Link className="panel-btn" to="/painel/configuracoes">Meu perfil <ArrowRight size={16} /></Link>
+      </header>
+      <section aria-labelledby="integrations">
+        <h2 id="integrations">Integrações</h2>
+        <div className="settings-list">
+          {[
+            { name: 'WhatsApp', Icon: MessageSquare, state: estadoWhatsapp, retry: retryWhatsapp,
+              hint: 'Conexão do número da agência e grupo interno.', action: 'Abrir atendimento' },
+            { name: 'Google Agenda', Icon: CalendarCheck, state: estadoGoogle, retry: retryGoogle,
+              hint: google?.connected && google.email ? google.email : 'Autorize a agenda ao marcar uma reunião no Atendimento.',
+              action: 'Ir para atendimento' },
+          ].map(({ name, Icon, state, hint, retry, action }) =>
+            <article key={name} className="settings-row">
+              <span className="settings-icon"><Icon size={20} aria-hidden /></span>
+              <div><h3>{name}</h3><p>{hint}</p></div>
+              <div aria-live="polite"><StatusPill estado={state} /></div>
+              {state === 'falha'
+                ? <button className="panel-btn" onClick={retry} aria-label={`Tentar novamente • ${name}`}><RefreshCw size={15} /> Tentar novamente</button>
+                : <Link className="panel-btn" to="/painel/atendimento">{action}<ArrowRight size={15} /></Link>}
+            </article>)}
+        </div>
+      </section>
+      <div className="settings-columns">
+        <section aria-labelledby="management">
+          <h2 id="management">Gestão da empresa</h2>
+          <div className="settings-list">
+            {[
+              { name: 'Usuários', Icon: Users, hint: 'Cadastros e permissões', path: 'admin/usuarios' },
+              { name: 'Lembretes da operação', Icon: Bell, hint: 'Avisos da equipe no Atendimento', path: 'atendimento?aba=lembretes' },
+              { name: 'Registro de auditoria', Icon: ClipboardList, hint: 'Ações, falhas e histórico de execução', path: 'admin/configuracoes/registro-de-auditoria' },
+            ].map(({ name, Icon, hint, path }) =>
+              <Link key={path} className="settings-row" to={`/painel/${path}`}>
+                <span className="settings-icon"><Icon size={19} aria-hidden /></span>
+                <div><h3>{name}</h3><p>{hint}</p></div><ArrowRight size={17} aria-hidden />
+              </Link>)}
+          </div>
+        </section>
+        <section aria-labelledby="roles">
+          <h2 id="roles">Papéis e acesso</h2>
+          <dl className="settings-list">
+            <div><dt>Administrador</dt><dd>Gerencia a operação, os acessos e o financeiro.</dd></div>
+            <div><dt>Equipe</dt><dd>Acompanha as diárias e os projetos em que participa.</dd></div>
+            <div><dt>Cliente</dt><dd>Consulta seus projetos, aprova entregas e acompanha cobranças no portal.</dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  );
 
   return (
     <>

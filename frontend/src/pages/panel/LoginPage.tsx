@@ -1,3 +1,5 @@
+import { WorkspaceFont } from '../../layouts/PanelLayout';
+import { gestaoV2 } from '../../features/panel/gestao';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -94,10 +96,15 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="tenka-panel">
+    <div className={gestaoV2 ? 'tenka-panel gestao-login' : 'tenka-panel'}>
+      {gestaoV2 && <WorkspaceFont />}
       <div className="panel-login">
         <div ref={cardRef} className="panel-login__card">
           <header style={{ marginBottom: 26 }}>
+            {gestaoV2 ? <>
+              <img src="/images/brand/tenka-group.svg" alt="Tenka Group" width="128" />
+              <h1>Entrar no painel</h1>
+            </> : <>
             <p className="panel-eyebrow" style={{ marginBottom: 12 }}>
               Área interna
             </p>
@@ -117,6 +124,7 @@ export default function LoginPage() {
                 Entre para acessar o Painel TENKA.
               </span>
             </h1>
+            </>}
           </header>
 
           {!isApiConfigured && <MissingConfig />}

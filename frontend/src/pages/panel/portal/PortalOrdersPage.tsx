@@ -1,3 +1,4 @@
+import { usePanelConfirm } from '../../../features/panel/usePanelConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Repeat, ShoppingBag } from 'lucide-react';
@@ -47,8 +48,9 @@ export default function PortalOrdersPage() {
     void load();
   }, [load]);
 
+  const { ask, question } = usePanelConfirm('Cancelar assinatura?', 'Cancelar assinatura');
   async function cancel(charge: PortalStoreCharge) {
-    if (!window.confirm(`Cancelar ${charge.description}? Ela continua valendo até o fim do período já pago.`)) return;
+    if (!await ask(`Cancelar ${charge.description}? Ela continua valendo até o fim do período já pago.`)) return;
     setBusy(charge.id);
     try {
       await cancelMySubscription(charge.id);
@@ -65,6 +67,7 @@ export default function PortalOrdersPage() {
 
   return (
     <>
+      {question}
       <PortalHeader
         eyebrow="Loja TENKA"
         title="Pedidos e assinaturas"

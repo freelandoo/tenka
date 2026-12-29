@@ -1368,42 +1368,42 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 
 /* Cores — cada chave define bg (2 stops), tinta, borda, sombra e glow.
    O seletor de cor e o efeito de destaque usam exatamente estes tokens. */
-.tenka-panel [data-postit-color='amarelo'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='amarelo'] {
   --postit-bg-a: #f8e678; --postit-bg-b: #eed23f;
   --postit-ink: #3b3110; --postit-edge: rgba(120, 96, 12, 0.35);
   --postit-glow: rgba(244, 214, 60, 0.55);
 }
-.tenka-panel [data-postit-color='azul'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='azul'] {
   --postit-bg-a: #8ecdf5; --postit-bg-b: #5cabe4;
   --postit-ink: #0e2b42; --postit-edge: rgba(24, 84, 130, 0.4);
   --postit-glow: rgba(96, 176, 235, 0.6);
 }
-.tenka-panel [data-postit-color='verde'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='verde'] {
   --postit-bg-a: #a8e69c; --postit-bg-b: #77d072;
   --postit-ink: #143414; --postit-edge: rgba(34, 104, 40, 0.4);
   --postit-glow: rgba(122, 210, 118, 0.6);
 }
-.tenka-panel [data-postit-color='rosa'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='rosa'] {
   --postit-bg-a: #f9aed0; --postit-bg-b: #ee83b4;
   --postit-ink: #43122e; --postit-edge: rgba(146, 44, 96, 0.4);
   --postit-glow: rgba(240, 138, 184, 0.6);
 }
-.tenka-panel [data-postit-color='laranja'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='laranja'] {
   --postit-bg-a: #fcbc75; --postit-bg-b: #f5993f;
   --postit-ink: #45230a; --postit-edge: rgba(150, 82, 18, 0.4);
   --postit-glow: rgba(247, 156, 70, 0.6);
 }
-.tenka-panel [data-postit-color='roxo'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='roxo'] {
   --postit-bg-a: #ccaff5; --postit-bg-b: #ae85e8;
   --postit-ink: #2b1745; --postit-edge: rgba(94, 56, 148, 0.4);
   --postit-glow: rgba(177, 138, 233, 0.6);
 }
-.tenka-panel [data-postit-color='ciano'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='ciano'] {
   --postit-bg-a: #8feade; --postit-bg-b: #58d6c5;
   --postit-ink: #0b332e; --postit-edge: rgba(20, 110, 100, 0.4);
   --postit-glow: rgba(94, 217, 202, 0.6);
 }
-.tenka-panel [data-postit-color='coral'] {
+:is(.tenka-panel, .gestao-layer) [data-postit-color='coral'] {
   --postit-bg-a: #f9a08f; --postit-bg-b: #f07a64;
   --postit-ink: #46160c; --postit-edge: rgba(150, 52, 32, 0.4);
   --postit-glow: rgba(243, 126, 102, 0.6);

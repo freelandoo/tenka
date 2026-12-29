@@ -1,7 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { gestaoV2 } from '../../../features/panel/gestao';
+import { PanelOverlay } from '../../../features/panel/PanelOverlay';
+import { type ReactNode, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../../../lib/api/client';
+
+function EventDetails({ children, close }: { children: ReactNode; close(): void }) {
+  if (!gestaoV2) return <>{children}</>;
+  return <PanelOverlay variant="drawer" labelledBy="audit-detail-title" onClose={close}>{children}</PanelOverlay>;
+}
 
 type AuditStatus = 'success' | 'failed' | 'uncertain' | 'skipped' | 'pending';
 type AuditOrigin = 'manual' | 'system' | 'integration' | 'unknown';
@@ -289,9 +296,10 @@ export default function AdminAuditPage() {
       </section>
 
       {selected ? (
+        <EventDetails close={() => setSelected(null)}>
         <section className="audit-detail" aria-label="Detalhes do evento">
           <div className="audit-detail__head">
-            <div><p className="panel-eyebrow">Evento selecionado</p><h2>{actionName(selected.action)}</h2></div>
+            <div><p className="panel-eyebrow">Evento selecionado</p><h2 id="audit-detail-title">{actionName(selected.action)}</h2></div>
             <button type="button" className="audit-detail__close" aria-label="Fechar detalhes" onClick={() => setSelected(null)}>
               <X size={18} aria-hidden="true" />
             </button>
@@ -317,6 +325,7 @@ export default function AdminAuditPage() {
             Abrir {areaName(selected.area)} <ArrowRight size={14} aria-hidden="true" />
           </Link> : null}
         </section>
+        </EventDetails>
       ) : null}
     </div>
   );

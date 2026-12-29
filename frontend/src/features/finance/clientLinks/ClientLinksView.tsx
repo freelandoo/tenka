@@ -1,3 +1,4 @@
+import { usePanelConfirm } from '../../panel/usePanelConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import { formatCurrencyFromCents } from '../../panel/format';
 import { useToast } from '../../panel/ToastContext';
@@ -95,8 +96,9 @@ export function ClientLinksView() {
 
   const copy = (url: string) => void navigator.clipboard.writeText(url)
     .then(() => toast('success', 'Link copiado.')).catch(() => toast('error', 'Não foi possível copiar.'));
+  const { ask, question } = usePanelConfirm('Revogar link de cobrança?', 'Revogar link');
   const revoke = async (link: finance.ClientLinkSummary) => {
-    if (!window.confirm(`Revogar o link de ${link.client_name}? As cobranças voltam a ficar livres.`)) return;
+    if (!await ask(`Revogar o link de ${link.client_name}? As cobranças voltam a ficar livres.`)) return;
     try { await finance.revokeClientLink(link.id); toast('success', 'Link revogado.'); load(); }
     catch (error) {
       toast('error', error instanceof Error && error.message === 'pix-ja-gerado'
@@ -110,6 +112,7 @@ export function ClientLinksView() {
   const closed = (links ?? []).filter((link) => link.status !== 'open');
 
   return <div style={{ display: 'grid', gap: 14 }}>
+      {question}
     <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 8 }}>
       <button type="button" className="panel-btn" onClick={() => setCreating(true)}>Novo link de cobrança</button>
       <p className="cart-panel__hint" style={{ margin: 0, flex: '1 1 280px' }}>Junte etapas, mensalidades e serviços de um cliente num link só. O aviso ao cliente fica em Atendimento → Cobranças.</p>

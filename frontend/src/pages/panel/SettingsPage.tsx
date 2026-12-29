@@ -1,3 +1,5 @@
+import { Link, useSearchParams } from 'react-router-dom';
+import { gestaoV2 } from '../../features/panel/gestao';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -27,9 +29,16 @@ type PasswordForm = z.infer<typeof passwordSchema>;
 
 /** Perfil próprio e preferências pessoais. */
 export default function SettingsPage() {
-  const { profile, session, refreshProfile, isStaff } = useAuth();
+  const { profile, session, refreshProfile, isStaff, isAdmin } = useAuth();
   const { toast } = useToast();
-  const [tab, setTab] = useState<'profile' | 'reminders'>('profile');
+  const [params, setParams] = useSearchParams();
+  const tab = isStaff && params.get('aba') === 'lembretes' ? 'reminders' : 'profile';
+  function setTab(next: 'profile' | 'reminders') {
+    const query = new URLSearchParams(params);
+    if (next === 'reminders') query.set('aba', 'lembretes');
+    else query.delete('aba');
+    setParams(query);
+  }
   const [savingName, setSavingName] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
@@ -71,12 +80,15 @@ export default function SettingsPage() {
   });
 
   return (
-    <div style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
-      <header style={{ marginBottom: 26 }}>
+    <div className="profile-settings" style={{ maxWidth: gestaoV2 ? 1040 : 560, width: '100%', margin: '0 auto' }}>
+      <header className="settings-heading" style={{ marginBottom: 26 }}>
+        <div>
         <p className="panel-eyebrow" style={{ marginBottom: 10 }}>
           Conta
         </p>
         <h1 style={{ fontSize: 24, fontWeight: 700 }}>Meu perfil</h1>
+        </div>
+        {isAdmin && gestaoV2 && <Link to="/painel/admin/configuracoes" className="panel-btn">Configurações da empresa</Link>}
       </header>
 
       {isStaff && <div className="view-tabs" role="tablist" aria-label="Meu perfil" style={{ marginBottom: 20 }}>
@@ -125,7 +137,7 @@ export default function SettingsPage() {
             )}
           </div>
           <div>
-            <button type="submit" className="panel-btn" disabled={savingName}>
+            <button type="submit" className="panel-btn panel-btn--primary" disabled={savingName}>
               {savingName ? 'Salvando…' : 'Salvar nome'}
             </button>
           </div>
@@ -148,12 +160,14 @@ export default function SettingsPage() {
           <div className="panel-field">
             <label htmlFor="settings-new-password">Nova senha</label>
             <input
+              aria-describedby="password-hint"
               id="settings-new-password"
               type="password"
               autoComplete="new-password"
               className="panel-input"
               {...passwordForm.register('password')}
             />
+            <p className="panel-field__hint" id="password-hint">Use pelo menos 8 caracteres.</p>
             {passwordForm.formState.errors.password && (
               <p className="panel-field__error">
                 {passwordForm.formState.errors.password.message}
@@ -176,7 +190,7 @@ export default function SettingsPage() {
             )}
           </div>
           <div>
-            <button type="submit" className="panel-btn" disabled={savingPassword}>
+            <button type="submit" className="panel-btn panel-btn--primary" disabled={savingPassword}>
               {savingPassword ? 'Alterando…' : 'Alterar senha'}
             </button>
           </div>

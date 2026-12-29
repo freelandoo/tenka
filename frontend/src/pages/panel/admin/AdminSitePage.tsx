@@ -1,3 +1,5 @@
+import { usePanelConfirm } from '../../../features/panel/usePanelConfirm';
+import { gestaoV2 } from '../../../features/panel/gestao';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, RotateCcw, Save } from 'lucide-react';
@@ -138,7 +140,7 @@ export default function AdminSitePage() {
       setDraft(normalized.map((slide) => ({ ...slide })));
       setFeedback({
         type: 'success',
-        message: 'Alterações salvas. A homepage já usa o novo conteúdo.',
+        message: 'Slides salvos neste navegador. A página pública permanece igual.',
       });
     } catch {
       setFeedback({
@@ -150,8 +152,9 @@ export default function AdminSitePage() {
     }
   };
 
+  const { ask, question } = usePanelConfirm('Restaurar slides?', 'Restaurar padrão');
   const handleReset = async () => {
-    const confirmed = window.confirm(
+    const confirmed = await ask(
       'Restaurar os valores padrão? Todas as edições salvas serão perdidas.',
     );
     if (!confirmed) return;
@@ -162,7 +165,8 @@ export default function AdminSitePage() {
   };
 
   return (
-    <div className="w-full pb-10 font-sans text-white">
+    <div className={gestaoV2 ? 'legacy-editor w-full pb-10' : 'w-full pb-10 font-sans text-white'}>
+      {question}
       <header
         style={{
           display: 'flex',
@@ -176,7 +180,7 @@ export default function AdminSitePage() {
           <p className="panel-eyebrow" style={{ marginBottom: 6 }}>
             Site institucional
           </p>
-          <h1 style={{ fontSize: 23, fontWeight: 700 }}>Hero da home</h1>
+          <h1 style={{ fontSize: 23, fontWeight: 700 }}>{gestaoV2 ? 'Slides da página anterior' : 'Hero da home'}</h1>
         </div>
         <div style={{ flex: 1 }} />
         <Link to="/" className="panel-btn" target="_blank" rel="noreferrer">
@@ -186,11 +190,8 @@ export default function AdminSitePage() {
 
       <div className="w-full">
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/60">
-          Edite o conteúdo, as cores e as imagens dos slides do hero. Os
-          placeholders sólidos são exibidos enquanto não houver uma URL de
-          screenshot válida. As alterações são gravadas via repositório
-          (localStorage neste protótipo; API no futuro) — ou seja, valem neste
-          navegador.
+          Os slides e as imagens ficam salvos apenas neste navegador. A página inicial atual da Tenka
+          não usa estes slides. Para conferir o resultado, use a prévia do editor.
         </p>
 
         {feedback && (
@@ -230,7 +231,7 @@ export default function AdminSitePage() {
       </div>
 
       {/* Barra de ações — colada no rodapé do conteúdo do painel */}
-      <div className="sticky bottom-0 z-10 mt-8 border-t border-white/10 bg-[#0F0F13]/95 backdrop-blur">
+      <div className="slide-actions sticky bottom-0 z-10 mt-8 border-t border-white/10 bg-[#0F0F13]/95 backdrop-blur">
         <div className="flex items-center justify-end gap-3 py-4">
           <button
             type="button"
@@ -247,7 +248,7 @@ export default function AdminSitePage() {
             className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[#F15A24] px-6 text-xs font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-[#FF7A30] disabled:opacity-50"
           >
             <Save aria-hidden="true" className="h-4 w-4" />
-            {saving ? 'Salvando…' : 'Salvar alterações'}
+            {saving ? 'Salvando…' : 'Salvar neste navegador'}
           </button>
         </div>
       </div>

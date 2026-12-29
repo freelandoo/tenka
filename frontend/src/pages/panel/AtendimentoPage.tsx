@@ -26,7 +26,7 @@ export default function AtendimentoPage() {
   type Tab = 'whatsapp' | 'acompanhamento' | 'cobrancas' | 'lembretes';
   const [tab, setTab] = useState<Tab>(() => {
     const aba = new URLSearchParams(window.location.search).get('aba');
-    return aba === 'cobrancas' || aba === 'acompanhamento' ? aba : 'whatsapp';
+    return aba === 'cobrancas' || aba === 'acompanhamento' || aba === 'lembretes' ? aba : 'whatsapp';
   });
   const [, setSearchParams] = useSearchParams();
   const navigate = useNavigate();

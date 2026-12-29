@@ -44,7 +44,7 @@ export function PanelActions() {
       <CalendarPlus size={17} /><span>Nova diária</span>
     </button>
     {mode === 'daily' && createPortal(<NewDaily close={close} />, document.body)}
-    {mode === 'search' && createPortal(<PanelOverlay variant="modal" onClose={close} labelledBy="panel-search">
+    {mode === 'search' && <PanelOverlay variant="modal" onClose={close} labelledBy="panel-search">
       <div className="gestao-dialog">
         <h2 id="panel-search">Páginas e ações</h2>
         <input aria-label="Buscar páginas e ações" type="search" value={query} placeholder="Buscar por nome…"
@@ -58,6 +58,6 @@ export function PanelActions() {
           {!results.length && <p>Nenhuma página ou ação encontrada.</p>}
         </div>
       </div>
-    </PanelOverlay>, document.body)}
+    </PanelOverlay>}
   </>;
 }

@@ -1,3 +1,5 @@
+import { gestaoV2 } from '../../../features/panel/gestao';
+import { useDraftClose } from '../../../features/panel/useDraftClose';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -83,6 +85,7 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserWithProjects[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState('');
+  const [access, setAccess] = useState('all');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('todos');
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
@@ -107,6 +110,7 @@ export default function AdminUsersPage() {
     if (!users) return [];
     const term = search.trim().toLowerCase();
     return users.filter((user) => {
+      if (access !== 'all' && user.active !== (access === 'active')) return false;
       if (roleFilter !== 'todos' && user.role !== roleFilter) return false;
       if (!term) return true;
       return (
@@ -114,7 +118,7 @@ export default function AdminUsersPage() {
         (user.email ?? '').toLowerCase().includes(term)
       );
     });
-  }, [users, search, roleFilter]);
+  }, [users, search, roleFilter, access]);
 
   const activeAdminCount = useMemo(
     () => (users ?? []).filter((u) => u.role === 'admin' && u.active).length,
@@ -208,13 +212,19 @@ export default function AdminUsersPage() {
           <option value="staff">Equipe</option>
           <option value="client">Clientes</option>
         </select>
+        {gestaoV2 && <select className="panel-select" aria-label="Filtrar por acesso" style={{ width: 'auto' }}
+          value={access} onChange={event => setAccess(event.target.value)}>
+          <option value="all">Todos os acessos</option>
+          <option value="active">Ativos</option>
+          <option value="inactive">Inativos</option>
+        </select>}
       </div>
 
       {users === null ? (
         <p style={{ color: 'var(--panel-text-faint)', fontSize: 14 }}>Carregando usuários…</p>
       ) : loadFailed ? (
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <p style={{ color: '#ff8a87', fontSize: 14 }}>Falha ao carregar os usuários.</p>
+          <p style={{ color: 'var(--panel-danger)', fontSize: 14 }}>Falha ao carregar os usuários.</p>
           <button type="button" className="panel-btn panel-btn--sm" onClick={() => void load()}>
             <RefreshCw size={14} aria-hidden="true" />
             Tentar novamente
@@ -380,7 +390,7 @@ export default function AdminUsersPage() {
         <PanelOverlay
           variant="modal"
           labelledBy="confirm-user-title"
-          onClose={() => setConfirm(null)}
+          onClose={() => !busy && setConfirm(null)}
         >
           <div style={{ display: 'grid', gap: 16 }}>
             <h2 id="confirm-user-title">{CONFIRM_COPY[confirm.action].title}</h2>
@@ -392,6 +402,7 @@ export default function AdminUsersPage() {
               <button
                 type="button"
                 className="panel-btn panel-btn--ghost"
+                disabled={busy}
                 onClick={() => setConfirm(null)}
               >
                 Cancelar
@@ -428,7 +439,7 @@ function CreateUserModal({
     register,
     handleSubmit,
     watch,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<CreateUserForm>({
     resolver: zodResolver(createUserSchema),
     defaultValues: { name: '', email: '', password: '', role: 'staff', clientId: '' },
@@ -462,8 +473,10 @@ function CreateUserModal({
     }
   });
 
+  const { requestClose, prompt } = useDraftClose(isDirty, submitting, onClose);
   return (
-    <PanelOverlay variant="modal" labelledBy="create-user-title" onClose={onClose}>
+    <>
+    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="create-user-title" onClose={requestClose}>
       <form onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 18 }}>
         <div>
           <p className="panel-eyebrow" style={{ marginBottom: 8 }}>
@@ -533,8 +546,8 @@ function CreateUserModal({
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button type="button" className="panel-btn panel-btn--ghost" onClick={onClose}>
+        <div className="draft-actions" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+          <button type="button" className="panel-btn panel-btn--ghost" disabled={submitting} onClick={requestClose}>
             Cancelar
           </button>
           <button type="submit" className="panel-btn panel-btn--primary" disabled={submitting}>
@@ -554,5 +567,7 @@ function CreateUserModal({
         </div>
       </form>
     </PanelOverlay>
+    {prompt}
+    </>
   );
 }

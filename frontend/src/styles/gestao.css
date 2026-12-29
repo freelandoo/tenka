@@ -127,13 +127,11 @@
 .gestao-v2 .panel-overlay, body > .panel-overlay { color: var(--panel-text); font-family: var(--panel-font); }
 .gestao-v2 .panel-overlay button { cursor: pointer; }
 
-/* As superfícies migradas compartilham os tons de Hoje. Diálogos legados
-   conservam as variáveis de panel-overlay e ficam acima da área de trabalho. */
-.gestao-v2, .gestao-v2 .workspace {
+.gestao-v2, .gestao-v2 .workspace, .panel-overlay.gestao-layer, .tenka-panel.gestao-login, .panel-toasts.gestao-toasts {
   --panel-font: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
   font-family: var(--panel-font);
 }
-.gestao-v2 .workspace {
+.gestao-v2 .workspace, .panel-overlay.gestao-layer, .tenka-panel.gestao-login, .panel-toasts.gestao-toasts {
   --panel-bg: #f6f5f0;
   --panel-bg-raise: #fff;
   --panel-surface: #fff;
@@ -151,10 +149,13 @@
   --panel-brand: var(--panel-font);
   --panel-mono: var(--panel-font);
   --panel-script: var(--panel-font);
-  background: var(--panel-bg); color: var(--panel-text); color-scheme: light;
+  color: var(--panel-text); color-scheme: light;
+}
+.gestao-v2 .workspace {
+  background: var(--panel-bg);
   padding: clamp(20px,3vw,46px); font-variant-numeric: tabular-nums;
 }
-.workspace .panel-overlay { color-scheme: dark; }
+
 .workspace > :not(.panel-overlay) { min-width: 0; }
 .workspace h1 { font-size: clamp(32px,3.1vw,46px) !important; font-weight: 750 !important; letter-spacing: -.048em; line-height: 1.12; }
 .workspace :is(.panel-eyebrow,.panel-stat__label,.cart-kpi__label,.kanban__column-title,.panel-section__title,.cart-panel__title) {
@@ -278,7 +279,7 @@
 .movement-details dt { color: var(--panel-text-dim); }
 .movement-details dd { text-align: right; }
 .workspace .finance-table-wrap[aria-busy=true] { opacity: .6; }
-.workspace .panel-overlay .panel-link { color: #a6ebd3; }
+
 
 .workspace .view-tab[aria-pressed=true] { background: #fff; color: var(--panel-accent); box-shadow: 0 1px 4px #141d1814; }
 .workspace .daily-tray h3 span,.workspace .equipe__num--backlog { color: var(--panel-danger); }

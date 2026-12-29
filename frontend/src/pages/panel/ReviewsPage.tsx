@@ -1,3 +1,4 @@
+import { useDraftClose } from '../../features/panel/useDraftClose';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus, RefreshCw, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -89,10 +90,11 @@ function ReviewDetails({ item, portal, close, updated, next }: {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Falha ao responder.'); }
     finally { setBusy(false); }
   }
-  return <PanelOverlay variant="drawer" labelledBy="review-title" onClose={() => { if (!busy) close(); }}>
+  const { requestClose, prompt } = useDraftClose(Boolean(feedback), busy, close);
+  return <><PanelOverlay variant="drawer" labelledBy="review-title" onClose={requestClose}>
     <div className="work-form">
       <header className="work-top"><h2 id="review-title">{item.title}</h2>
-        <button disabled={busy} aria-label="Fechar" onClick={close}><X /></button></header>
+        <button disabled={busy} aria-label="Fechar" onClick={requestClose}><X /></button></header>
       <p>{item.project_name} · Versão {item.version} · {formatDateTime(item.created_at)}</p>
       {item.author_name && <p>Publicado por {item.author_name} para {item.client_name}</p>}
       <blockquote>{item.description}</blockquote>
@@ -115,7 +117,7 @@ function ReviewDetails({ item, portal, close, updated, next }: {
       {!portal && next && <button className="panel-btn panel-btn--primary" onClick={next}>Preparar nova versão</button>}
       {error && <p role="alert">{error}</p>}
     </div>
-  </PanelOverlay>;
+  </PanelOverlay>{prompt}</>;
 }
 
 function Publish({ initial, reviews, close, updated }: {
@@ -143,8 +145,10 @@ function Publish({ initial, reviews, close, updated }: {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível publicar.'); }
     finally { setBusy(false); }
   }
-  return <PanelOverlay variant="drawer" labelledBy="publish-title" onClose={() => { if (!busy) close(); }}>
-    <form className="work-form" onSubmit={submit}>
+  const [dirty, setDirty] = useState(false);
+  const { requestClose, prompt } = useDraftClose(dirty, busy, close);
+  return <><PanelOverlay variant="drawer" labelledBy="publish-title" onClose={requestClose}>
+    <form className="work-form" onChange={() => setDirty(true)} onSubmit={submit}>
       <h2 id="publish-title">Nova entrega</h2>
       {status === 'error' && <button className="panel-btn" type="button" onClick={() => void refresh()}>Recarregar projetos</button>}
       <label>Projeto e cliente<select required className="panel-select" value={id} onChange={e => setId(e.target.value)}>
@@ -161,7 +165,7 @@ function Publish({ initial, reviews, close, updated }: {
           <button className="panel-btn panel-btn--primary">Publicar no portal</button>
         </fieldset>}
       {error && <p role="alert">{error}</p>}
-      <button className="panel-btn" type="button" disabled={busy} onClick={close}>Cancelar</button>
+      <button className="panel-btn" type="button" disabled={busy} onClick={requestClose}>Cancelar</button>
     </form>
-  </PanelOverlay>;
+  </PanelOverlay>{prompt}</>;
 }

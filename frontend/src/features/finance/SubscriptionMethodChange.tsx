@@ -1,3 +1,4 @@
+import { usePanelConfirm } from '../panel/usePanelConfirm';
 import { useState } from 'react';
 import { changeSubscriptionMethod } from './financeService';
 
@@ -5,6 +6,7 @@ export function SubscriptionMethodChange({ projectId, method, nextDueDate, pendi
   projectId: string; method: 'pix' | 'card'; nextDueDate: string;
   pending?: boolean; pendingError?: string | null; onChanged(): void;
 }) {
+  const { ask, question } = usePanelConfirm('Trocar forma de pagamento?', 'Confirmar troca');
   const [open, setOpen] = useState(false);
   const [dueDate, setDueDate] = useState(nextDueDate);
   const [reason, setReason] = useState('');
@@ -14,7 +16,7 @@ export function SubscriptionMethodChange({ projectId, method, nextDueDate, pendi
   const target = method === 'card' ? 'pix' : 'card';
   const label = target === 'pix' ? 'Pix' : 'cartão de crédito automático';
   async function submit() {
-    if (!window.confirm(`Trocar para ${label} a partir de ${dueDate.split('-').reverse().join('/')}? A cobrança automática anterior será encerrada. Uma situação incerta bloqueará a nova cobrança para revisão.`)) return;
+    if (!await ask(`Trocar para ${label} a partir de ${dueDate.split('-').reverse().join('/')}? A cobrança automática anterior será encerrada. Uma situação incerta bloqueará a nova cobrança para revisão.`)) return;
     setBusy(true); setError('');
     try {
       const result = await changeSubscriptionMethod(projectId, { method: target, dueDate, reason });
@@ -34,6 +36,7 @@ export function SubscriptionMethodChange({ projectId, method, nextDueDate, pendi
     } finally { setBusy(false); }
   }
   return <div>
+      {question}
     {pending && <p role="alert">Troca em revisão. Próximas cobranças suspensas.{pendingError ? ` ${pendingError}` : ''}</p>}
     {!open && <button type="button" className="panel-btn" onClick={() => setOpen(true)}>
       {pending ? 'Verificar troca novamente' : `Trocar para ${label}`}</button>}

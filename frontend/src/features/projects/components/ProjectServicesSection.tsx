@@ -1,3 +1,5 @@
+import { gestaoV2 } from '../../panel/gestao';
+import { useDraftClose } from '../../panel/useDraftClose';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -289,7 +291,10 @@ function ServiceFormOverlay({ projectId, service, onClose, onSaved }: {
     }, 220);
     return () => window.clearTimeout(timer);
   }, [amountCents, form.frequency, form.startDate, form.startMode, projectId, scheduledStartDate, service?.id]);
-  const close = () => { if (!dirty || window.confirm('Descartar alterações não salvas?')) onClose(); };
+  const { requestClose, prompt } = useDraftClose(dirty, submitting, onClose);
+  const close = gestaoV2 ? requestClose : () => {
+    if (!dirty || window.confirm('Descartar alterações não salvas?')) onClose();
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!form.name.trim()) return toast('error', 'Informe o nome do serviço.');
@@ -315,7 +320,7 @@ function ServiceFormOverlay({ projectId, service, onClose, onSaved }: {
       toast('error', messages[code] ?? (code || 'Falha ao salvar o serviço. Seus dados foram mantidos.'));
     } finally { setSubmitting(false); }
   };
-  return createPortal(<PanelOverlay variant="modal" labelledBy="service-form-title" onClose={close}>
+  return createPortal(<><PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="service-form-title" onClose={close}>
     <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
       <div><p className="panel-eyebrow" style={{ marginBottom: 8 }}>{isEdit ? 'Editar serviço' : 'Novo serviço recorrente'}</p><h2 id="service-form-title">{isEdit ? service.name : 'Adicionar serviço'}</h2></div>
       <div className="panel-field"><label htmlFor="service-name">Nome *</label><input id="service-name" className="panel-input" maxLength={120} value={form.name} placeholder="Hospedagem, suporte, renovação anual…" onChange={(event) => set('name', event.target.value)} /></div>
@@ -336,9 +341,9 @@ function ServiceFormOverlay({ projectId, service, onClose, onSaved }: {
           : <span style={{ color: 'var(--panel-text-faint)' }}>{previewError || (form.startMode === 'scheduled' && !form.startDate
             ? 'Data prevista: selecione o mês de início.' : 'Data prevista: calculando…')}</span>}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}><button type="button" className="panel-btn panel-btn--ghost" onClick={close}>Cancelar</button><button type="submit" className="panel-btn panel-btn--primary" disabled={submitting}>{submitting ? <><LoaderCircle size={16} aria-hidden="true" /> Salvando…</> : isEdit ? 'Salvar' : 'Adicionar'}</button></div>
+      <div className="draft-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}><button type="button" className="panel-btn panel-btn--ghost" onClick={close}>Cancelar</button><button type="submit" className="panel-btn panel-btn--primary" disabled={submitting}>{submitting ? <><LoaderCircle size={16} aria-hidden="true" /> Salvando…</> : isEdit ? 'Salvar' : 'Adicionar'}</button></div>
     </form>
-  </PanelOverlay>, document.body);
+  </PanelOverlay>{prompt}</>, document.body);
 }
 
 function ConfirmOverlay({ service, action, busy, onCancel, onConfirm }: { service: ClientServiceRow; action: 'end' | 'archive'; busy: boolean; onCancel(): void; onConfirm(): void }) {
