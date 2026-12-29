@@ -52,6 +52,8 @@ const LojaClienteLinkPage = lazyWithRetry(() => import('./pages/LojaClienteLinkP
 const LojaConvitePage = lazyWithRetry(() => import('./pages/LojaConvitePage'));
 // Páginas de construção ("como foi feito") — GSAP, só quando alguém abre uma.
 const CasePage = lazyWithRetry(() => import('./pages/CasePage'));
+// Prévia da nova experiência 3D (docs/nova-experiencia/ARQUITETURA.md).
+const NovaPagina = lazyWithRetry(() => import('./nova/NovaPagina'));
 // Guias de SEO (frente S).
 const GuidePage = lazyWithRetry(() => import('./pages/GuidePage'));
 
@@ -248,6 +250,13 @@ export default function App() {
             </Suspense>
           }
         />
+        {(['group', 'tech', 'studios', 'games'] as const).map((divisao) => (
+          <Route
+            key={divisao}
+            path={divisao === 'group' ? '/novo' : `/novo/${divisao}`}
+            element={<Suspense fallback={null}><NovaPagina key={divisao} divisao={divisao} /></Suspense>}
+          />
+        ))}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </RouteErrorBoundary>

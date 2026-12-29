@@ -1,0 +1,239 @@
+import * as T from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { Cena, Controles, OpcoesCena } from '../contrato';
+import { acabamentos, assar, type Materiais } from './acabamento';
+import { liberar, type XYZ } from './modelo';
+
+const limites = {
+  alto: { dpr: 1.75, textura: 1024, sombra: 2048 },
+  medio: { dpr: 1.35, textura: 512, sombra: 1024 },
+  baixo: { dpr: 1, textura: 256, sombra: 0 },
+};
+
+export interface Contexto extends OpcoesCena {
+  m: Materiais;
+  canvas: HTMLCanvasElement;
+  camera: T.PerspectiveCamera;
+  sinal: AbortSignal;
+}
+export interface Obra {
+  vistas: T.Scene[];
+  enquadrar: (aspecto: number) => void;
+  atualizar: (dt: number) => boolean;
+  destruir?: () => void;
+}
+type Montagem = (ctx: Contexto) => Promise<Obra>;
+export const intervalo = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+export function iluminar(cor: string, escala: number, frio = false) {
+  const cena = new T.Scene();
+  cena.environmentIntensity = frio ? .22 : .45;
+  const sol = new T.DirectionalLight(frio ? '#c4ddff' : '#ffdebb', frio ? 1.55 : 2.45);
+  sol.position.set(-.65, 1.05, 1.35).multiplyScalar(escala);
+  sol.castShadow = true;
+  const s = sol.shadow;
+  Object.assign(s.camera, { left: -escala, right: escala, top: escala, bottom: -escala, near: .1, far: escala * 4 });
+  s.camera.updateProjectionMatrix();
+  s.normalBias = .003 * escala;
+  s.bias = -.00025;
+  s.radius = 2;
+  const recorte = new T.DirectionalLight(cor, frio ? .45 : 1.65);
+  recorte.position.set(3, 3, -4);
+  cena.add(sol, recorte, new T.HemisphereLight('#ffefde', '#9c6847', frio ? .42 : .72));
+  return cena;
+}
+
+// Ajusta a lente pela projeção dos oito cantos, inclusive durante a troca de câmera.
+export function enquadrar(cam: T.PerspectiveCamera, aspecto: number, centro: XYZ, dimensoes: XYZ, olho: XYZ) {
+  const alvo = new T.Vector3(...centro);
+  cam.position.set(...olho).add(alvo);
+  cam.lookAt(alvo);
+  cam.updateMatrixWorld();
+  const janela = new T.Box2();
+  const [w, h, d] = dimensoes;
+  for (const x of [-w / 2, w / 2]) for (const y of [-h / 2, h / 2]) for (const z of [-d / 2, d / 2]) {
+    const p = new T.Vector3(x, y, z).add(alvo).applyMatrix4(cam.matrixWorldInverse);
+    janela.expandByPoint(new T.Vector2(-p.x / p.z, -p.y / p.z));
+  }
+  const tamanho = janela.getSize(new T.Vector2());
+  const meio = janela.getCenter(new T.Vector2());
+  const altura = Math.max(tamanho.x / aspecto, tamanho.y) * 1.035;
+  cam.fov = T.MathUtils.radToDeg(2 * Math.atan(altura / 2));
+  cam.setViewOffset(aspecto, 1, meio.x / altura, -meio.y / altura, aspecto, 1);
+}
+
+export function aproximar(atual: number, destino: number, dt: number, reduzido: boolean) {
+  const v = T.MathUtils.damp(atual, destino, 15, dt);
+  return reduzido || Math.abs(v - destino) < .002 ? destino : v;
+}
+
+export async function iniciar(host: HTMLElement, op: OpcoesCena, montar: Montagem): Promise<Cena> {
+  const { nivel, aoEvento } = op;
+  const limite = limites[nivel];
+  const controles: Controles = { ...op.controles, comando: { ...op.controles.comando } };
+  const renderer = new T.WebGLRenderer({ alpha: true, antialias: nivel !== 'baixo' });
+  const canvas = renderer.domElement;
+  canvas.style.cssText = 'display:block;width:100%;height:100%';
+  canvas.setAttribute('aria-hidden', 'true');
+  const camera = new T.PerspectiveCamera(35, 1, .05, 120);
+  const ouvintes = new AbortController();
+  const sinal = ouvintes.signal;
+  let obra: Obra | undefined, m: Materiais | undefined;
+  let grao: T.WebGLRenderTarget | undefined, ambiente: T.WebGLRenderTarget | undefined;
+  let madeira: T.WebGLRenderTarget | undefined;
+  let sombraAoParar = false;
+  let largura = 0, altura = 0, pedido = 0, ultimo = 0, quadros = 0, amostras = 0, tempo = 0;
+  let dpr = Math.min(window.devicePixelRatio || 1, limite.dpr);
+  let pausa = false, perdido = false;
+  const sujas = new Set<T.Scene>();
+  const tamanho = new ResizeObserver(() => {
+    if (host.clientWidth !== largura || host.clientHeight !== altura) solicitar();
+  });
+
+  function destruir() {
+    if (sinal.aborted) return;
+    ouvintes.abort();
+    tamanho.disconnect();
+    cancelAnimationFrame(pedido);
+    obra?.destruir?.();
+    obra?.vistas.forEach(liberar);
+    m?.destruir();
+    grao?.dispose();
+    madeira?.dispose();
+    ambiente?.dispose();
+    renderer.dispose();
+    if (!perdido) renderer.forceContextLoss();
+    canvas.remove();
+  }
+  function falhar() {
+    if (sinal.aborted) return;
+    destruir();
+    aoEvento({ tipo: 'perdida' });
+  }
+  canvas.addEventListener('webglcontextlost', evento => {
+    evento.preventDefault();
+    perdido = true;
+    falhar();
+  }, { signal: sinal });
+
+  function solicitar() {
+    if (!pedido && !pausa && !document.hidden && !sinal.aborted) pedido = requestAnimationFrame(quadro);
+  }
+  function visibilidade() {
+    cancelAnimationFrame(pedido);
+    pedido = ultimo = amostras = tempo = 0;
+    solicitar();
+  }
+  function quadro(agora: number) {
+    pedido = 0;
+    if (!obra || sinal.aborted || pausa || (quadros && document.hidden)) return;
+    try {
+      if (ultimo && agora - ultimo < 120) {
+        amostras++;
+        tempo += agora - ultimo;
+        if (amostras >= 12) {
+          if (tempo / amostras > 24 && dpr > .75) dpr = Math.max(.75, dpr - .2);
+          amostras = tempo = 0;
+        }
+      }
+      const dt = ultimo && agora - ultimo < 120 ? T.MathUtils.clamp((agora - ultimo) / 1000, 0, .05) : 1 / 60;
+      largura = Math.max(1, host.clientWidth);
+      altura = Math.max(1, host.clientHeight);
+      if (canvas.width !== Math.floor(largura * dpr) || canvas.height !== Math.floor(altura * dpr) || !quadros) {
+        renderer.setDrawingBufferSize(largura, altura, dpr);
+      }
+      const continua = obra.atualizar(dt);
+      if (sinal.aborted) return;
+      if (sombraAoParar && !continua) {
+        obra.vistas.forEach(v => sujas.add(v));
+        sombraAoParar = false;
+      }
+      obra.enquadrar(largura / altura);
+      const duplo = obra.vistas.length === 2;
+      const corte = Math.round(T.MathUtils.clamp(controles.divisor, 0, 1) * canvas.width);
+      renderer.info.reset();
+      renderer.setScissorTest(duplo);
+      obra.vistas.forEach((vista, i) => {
+        if (duplo) {
+          const x = i ? corte : 0, w = i ? canvas.width - corte : corte;
+          if (!w) return;
+          renderer.setScissor(x / dpr, 0, w / dpr, canvas.height / dpr);
+        }
+        renderer.shadowMap.needsUpdate = !!limite.sombra && sujas.delete(vista);
+        renderer.render(vista, camera);
+      });
+      renderer.setScissorTest(false);
+      quadros++;
+      ultimo = agora;
+      if (continua) solicitar();
+    } catch (erro) {
+      if (!quadros) throw erro;
+      console.error(erro);
+      falhar();
+    }
+  }
+
+  try {
+    renderer.info.autoReset = false;
+    renderer.localClippingEnabled = op.divisao === 'studios';
+    renderer.shadowMap.enabled = !!limite.sombra;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    await intervalo();
+    sinal.throwIfAborted();
+    grao = assar(renderer, limite.textura);
+    if (op.divisao === 'tech' || op.divisao === 'group') madeira = assar(renderer, limite.textura, true);
+    await intervalo();
+    sinal.throwIfAborted();
+    const sala = new RoomEnvironment(), pmrem = new T.PMREMGenerator(renderer);
+    try {
+      ambiente = pmrem.fromScene(sala, .04, .1, 100, { size: nivel === 'alto' ? 128 : 64 });
+    } finally { sala.dispose(); pmrem.dispose(); }
+    await intervalo();
+    sinal.throwIfAborted();
+    m = acabamentos(grao.texture, madeira?.texture);
+    obra = await montar({ ...op, controles, m, canvas, camera, sinal });
+    sinal.throwIfAborted();
+    for (const vista of obra.vistas) {
+      vista.environment = ambiente.texture;
+      vista.traverse(obj => {
+        if (obj instanceof T.DirectionalLight) obj.shadow.mapSize.setScalar(limite.sombra);
+      });
+      sujas.add(vista);
+      await renderer.compileAsync(vista, camera);
+      sinal.throwIfAborted();
+    }
+    quadro(performance.now());
+    host.appendChild(canvas);
+    tamanho.observe(host);
+    document.addEventListener('visibilitychange', visibilidade, { signal: sinal });
+    return {
+      definir(parcial) {
+        if (sinal.aborted) return;
+        const antes = controles.comando;
+        const mudou = Object.entries(parcial).some(([k, v]) => k === 'comando'
+          ? antes.x !== parcial.comando?.x || antes.y !== parcial.comando?.y : controles[k as keyof Controles] !== v);
+        if (!mudou) return;
+        const refazer = (op.divisao === 'tech' && parcial.ramo !== undefined && parcial.ramo !== controles.ramo)
+          || ((op.divisao === 'games' || op.divisao === 'studios') && parcial.semente !== undefined && parcial.semente !== controles.semente);
+        if (refazer) obra!.vistas.forEach(v => sujas.add(v));
+        if (op.divisao === 'group' || op.divisao === 'studios') sombraAoParar = true;
+        Object.assign(controles, parcial);
+        if (parcial.comando) controles.comando = { ...parcial.comando };
+        solicitar();
+      },
+      pausar(pausada) {
+        if (pausa === pausada) return;
+        pausa = pausada;
+        visibilidade();
+      },
+      estatisticas() {
+        const { render, memory } = renderer.info;
+        return { quadros, dpr, chamadas: render.calls, triangulos: render.triangles, geometrias: memory.geometries, texturas: memory.textures };
+      },
+      destruir,
+    };
+  } catch (erro) { destruir(); throw erro; }
+}

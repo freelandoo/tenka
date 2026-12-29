@@ -69,7 +69,7 @@ export async function importarComRetry<T>(
 }
 
 /** Troca direta por `lazy()` nas rotas que carregam chunk próprio. */
-export function lazyWithRetry<T extends ComponentType<unknown>>(
+export function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
   options?: LazyRetryOptions,
 ): LazyExoticComponent<T> {

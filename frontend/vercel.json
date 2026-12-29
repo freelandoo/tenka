@@ -37,6 +37,10 @@
       ]
     },
     {
+      "source": "/novo/:path*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/autorizar-cobrancas/:path*",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
@@ -464,6 +468,14 @@
     },
     {
       "source": "/autorizar-cobrancas/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/novo",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/novo/:divisao(tech|studios|games)",
       "destination": "/index.html"
     }
   ]

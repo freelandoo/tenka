@@ -1,0 +1,146 @@
+.nv-raiz {
+  --nv-texto: #1b1613;
+  --nv-suave: #5b4f47;
+  --nv-superficie: color-mix(in srgb, var(--nv-fundo) 60%, #fff);
+  --nv-linha: rgb(27 22 19 / .16);
+  --nv-lado: clamp(20px, 3.6vw, 64px);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: var(--nv-fundo);
+  color: var(--nv-texto);
+  color-scheme: light;
+  font-family: 'Hanken Grotesk', 'Inter', sans-serif;
+}
+.nv-raiz[data-divisao='games'] {
+  --nv-texto: #f8ecdf;
+  --nv-suave: #c3b3a5;
+  --nv-superficie: #2a201a;
+  --nv-linha: rgb(248 236 223 / .2);
+  color-scheme: dark;
+}
+.nv-raiz :focus-visible { outline: 3px solid var(--nv-tinta); outline-offset: 3px; }
+
+.nv-topo {
+  position: relative; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: max(18px, env(safe-area-inset-top)) var(--nv-lado) 18px;
+}
+.nv-marca { display: flex; align-items: center; gap: 10px; font-size: clamp(1.1rem, 1.7vw, 1.5rem); font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
+.nv-simbolo { width: 1.5em; height: 1.5em; color: var(--nv-tinta); }
+.nv-topo nav { display: flex; align-items: center; gap: clamp(14px, 2.2vw, 34px); font-weight: 600; }
+.nv-topo nav a:not(.nv-botao):hover, .nv-link:hover { text-decoration: underline; text-underline-offset: 5px; }
+
+.nv-botao {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 52px; padding: 0 24px; border-radius: 10px;
+  background: #1b1613; color: #fff8ef; font-weight: 600;
+  transition: transform .16s cubic-bezier(.23, 1, .32, 1), background-color .16s;
+}
+.nv-botao--topo { min-height: 44px; padding: 0 18px; }
+[data-divisao='games'] .nv-botao { background: var(--nv-cor); color: #1b1613; }
+[data-divisao='tech'] .nv-botao--topo { background: var(--nv-cor); color: #06272a; }
+[data-divisao='studios'] .nv-botao--topo { background: var(--nv-tinta); color: #fff; }
+.nv-botao:active, .nv-secundario:active, .nv-jogar:active { transform: scale(.97); }
+
+.nv-abertura {
+  display: grid; align-items: center;
+  grid-template-columns: minmax(300px, .72fr) minmax(0, 1.4fr);
+  gap: clamp(12px, 2vw, 36px);
+  padding: 0 var(--nv-lado) 24px;
+}
+.nv-texto h1 {
+  margin: 0; font-weight: 800; letter-spacing: -.045em; line-height: .98;
+  font-size: clamp(2.6rem, 4.7vw, 5.4rem); text-wrap: balance;
+}
+.nv-texto h1 span { display: block; }
+[data-divisao='studios'] .nv-texto h1 span { display: inline; }
+.nv-cor { color: var(--nv-tinta); }
+.nv-texto p { max-width: 34ch; margin: 22px 0 0; color: var(--nv-suave); font-size: clamp(1.05rem, 1.25vw, 1.3rem); line-height: 1.45; }
+.nv-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 30px; }
+.nv-link { padding: 12px 0; font-weight: 600; text-decoration: underline; text-decoration-color: var(--nv-tinta); text-underline-offset: 5px; }
+
+.nv-experiencia { min-width: 0; }
+.nv-moldura { position: relative; height: min(68dvh, 760px); min-height: 340px; }
+.nv-palco, .nv-cena, .nv-estatica { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nv-estatica { object-fit: contain; transition: opacity .5s; }
+.nv-cena { opacity: 0; transition: opacity .5s; }
+.nv-cena canvas { display: block; }
+[data-viva='true'] > .nv-cena { opacity: 1; }
+[data-viva='true'] > .nv-estatica { opacity: 0; }
+
+/* Group: a cena ocupa a largura toda e as três portas ficam sob os módulos. */
+[data-divisao='group'] .nv-abertura { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 0; }
+[data-divisao='group'] .nv-texto { text-align: center; }
+[data-divisao='group'] .nv-texto h1 { font-size: clamp(2.3rem, 4.4vw, 4.6rem); }
+[data-divisao='group'] .nv-texto p { max-width: none; margin-top: 12px; }
+[data-divisao='group'] .nv-moldura { height: min(54dvh, 620px); }
+[data-divisao='group'] .nv-experiencia { width: min(100%, 1320px); margin-inline: auto; }
+.nv-portas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.nv-portas a {
+  display: grid; gap: 2px; padding: 16px 20px; border-radius: 12px;
+  background: #1b1613; color: #fff8ef; box-shadow: inset 0 -4px 0 var(--nv-porta);
+  transition: box-shadow .22s cubic-bezier(.23, 1, .32, 1);
+}
+.nv-portas a[data-ativa='true'] { box-shadow: inset 0 -10px 0 var(--nv-porta); }
+.nv-portas strong { font-size: clamp(1.15rem, 1.8vw, 1.6rem); font-weight: 800; letter-spacing: -.03em; }
+.nv-portas span { color: #d9cabb; }
+
+.nv-divisor { position: absolute; inset: 0; }
+.nv-divisor input {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0;
+  opacity: 0; cursor: ew-resize; touch-action: pan-y;
+}
+.nv-divisor i { position: absolute; top: 4%; bottom: 4%; left: var(--nv-x); width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgb(27 22 19 / .12); }
+.nv-divisor b {
+  position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 48px; height: 48px;
+  border-radius: 50%; background: #fff; translate: -50% -50%; box-shadow: 0 4px 14px rgb(27 22 19 / .28);
+}
+.nv-divisor b::before { content: '‹ ›'; color: #1b1613; font-size: 1.5rem; line-height: 1; translate: 0 -2px; }
+.nv-divisor input:focus-visible + i b { outline: 3px solid var(--nv-tinta); outline-offset: 3px; }
+.nv-divisor span { position: absolute; bottom: 3%; padding: 6px 14px; border-radius: 8px; background: #1b1613; color: #fff8ef; font-weight: 600; pointer-events: none; }
+.nv-divisor span:nth-of-type(1) { left: 8%; }
+.nv-divisor span:nth-of-type(2) { right: 8%; background: var(--nv-cor); color: #06272a; }
+
+.nv-controles { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 14px 20px; min-height: 80px; padding-top: 14px; }
+.nv-opcoes { min-width: 0; margin: 0; padding: 0; border: 0; }
+.nv-opcoes legend { margin-inline: auto; padding: 0 0 8px; color: var(--nv-suave); font-size: .95rem; }
+.nv-opcoes > div { display: flex; padding: 4px; border-radius: 12px; background: var(--nv-superficie); box-shadow: inset 0 0 0 1px var(--nv-linha); }
+.nv-opcoes label { position: relative; cursor: pointer; }
+.nv-opcoes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.nv-opcoes span { display: grid; place-items: center; min-height: 44px; padding: 0 18px; border-radius: 9px; font-weight: 600; transition: background-color .18s, color .18s; }
+.nv-opcoes input:checked + span { background: var(--nv-tinta); color: #fff; }
+.nv-opcoes input:focus-visible + span { outline: 3px solid var(--nv-tinta); outline-offset: 2px; }
+.nv-secundario, .nv-jogar {
+  min-height: 48px; padding: 0 20px; border-radius: 10px; font-weight: 600; cursor: pointer;
+  background: var(--nv-superficie); color: var(--nv-texto); box-shadow: inset 0 0 0 1px var(--nv-linha);
+  transition: transform .16s cubic-bezier(.23, 1, .32, 1);
+}
+.nv-jogar { min-height: 54px; box-shadow: inset 0 0 0 2px var(--nv-cor); }
+
+.nv-jogo { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 22px; }
+.nv-jogo p { margin: 0; color: var(--nv-suave); }
+.nv-jogo strong { color: var(--nv-texto); font-variant-numeric: tabular-nums; }
+.nv-setas, .nv-jogo-acoes { display: flex; gap: 8px; }
+.nv-setas button { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: var(--nv-superficie); box-shadow: inset 0 0 0 1px var(--nv-linha); touch-action: none; user-select: none; cursor: pointer; }
+.nv-setas button:active { background: var(--nv-cor); color: #1b1613; }
+.nv-setas svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nv-setas [data-seta='ArrowDown'] svg { rotate: 180deg; }
+.nv-setas [data-seta='ArrowLeft'] svg { rotate: -90deg; }
+.nv-setas [data-seta='ArrowRight'] svg { rotate: 90deg; }
+
+@media (max-width: 860px) {
+  .nv-abertura { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; padding-top: 10px; }
+  .nv-nav-divisao, [data-divisao]:not([data-divisao='group']) .nv-nav-projetos { display: none; }
+  .nv-moldura, [data-divisao='group'] .nv-moldura { height: 46dvh; min-height: 300px; }
+  .nv-experiencia { margin-inline: calc(var(--nv-lado) * -.5); }
+  .nv-portas { grid-template-columns: 1fr; gap: 10px; }
+  .nv-texto p { margin-top: 14px; }
+  .nv-acoes { margin-top: 20px; }
+  .nv-raiz[data-jogando='true'] .nv-texto { display: none; }
+  .nv-raiz[data-jogando='true'] .nv-moldura { height: 56dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-raiz *, .nv-raiz *::before { transition: none !important; }
+}
