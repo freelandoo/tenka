@@ -1,5 +1,5 @@
 import {
-  CalendarDays, Sun, UsersRound,
+  CalendarDays, Sun, UsersRound, PackageCheck, BriefcaseBusiness,
   Building2,
   FolderKanban,
   LayoutDashboard,
@@ -47,6 +47,7 @@ export function panelNavFor(role: PanelRole | null): PanelNavGroup[] {
         items: [
           { to: '/painel/visao-geral', label: 'Visão geral', icon: LayoutDashboard },
           { to: '/painel/meus-projetos', label: 'Meus projetos', icon: FolderKanban },
+          ...(gestaoV2 ? [{ to: '/painel/revisoes', label: 'Revisões', icon: PackageCheck }] : []),
           { to: '/painel/pedidos', label: 'Pedidos e assinaturas', icon: ShoppingBag },
           { to: '/painel/suporte', label: 'Suporte', icon: LifeBuoy },
           { to: '/painel/configuracoes', label: 'Meu perfil', icon: UserRound },
@@ -62,6 +63,10 @@ export function panelNavFor(role: PanelRole | null): PanelNavGroup[] {
         { to: '/painel/hoje', label: 'Hoje', icon: Sun },
         { to: '/painel/diarias', label: 'Diárias', icon: CalendarDays },
         { to: '/painel/equipe', label: 'Equipe', icon: UsersRound },
+      ] : []),
+      ...(gestaoV2 && role === 'admin' ? [
+        { to: '/painel/comercial', label: 'Comercial', icon: BriefcaseBusiness },
+        { to: '/painel/entregas', label: 'Entregas', icon: PackageCheck },
       ] : []),
       { to: '/painel/projetos', label: 'Projetos', icon: FolderKanban },
       ...(role === 'admin'

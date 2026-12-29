@@ -15,6 +15,10 @@ export type LeadStatus = keyof typeof LEAD_STATUS;
 export interface SiteLead {
   id: string;
   source: string;
+  company?: string;
+  converted_project_id?: string | null;
+  first_daily_id?: string | null;
+  first_daily_day?: string | null;
   name: string;
   email: string;
   phone: string;

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { gestaoV2 } from '../../../features/panel/gestao';
+import { CostWorkspace } from '../../../features/finance/CostWorkspace';
 import { RefreshCw } from 'lucide-react';
 import { CarteiraView } from '../../../features/projects/components/CarteiraView';
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
@@ -23,10 +26,11 @@ type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; foc
  */
 export default function AdminFinancePage() {
   const { status, projects, profiles, refresh } = useAdminBoardData();
-  const [tab, setTab] = useState<'payments' | 'history' | 'pending' | 'links' | 'credits'>(() => {
-    const aba = new URLSearchParams(window.location.search).get('aba');
-    return aba === 'history' || aba === 'pending' || aba === 'links' || aba === 'credits' ? aba : 'payments';
-  });
+  const [params, setParams] = useSearchParams();
+  const aba = params.get('aba');
+  const tab = aba === 'history' || aba === 'pending' || aba === 'links' || aba === 'credits' ||
+    aba === 'payments' || (gestaoV2 && aba === 'costs') ? aba : gestaoV2 ? 'history' : 'payments';
+  const setTab = (value: string) => setParams(prev => { prev.set('aba', value); return prev; });
   const [pendingCount, setPendingCount] = useState(0);
   useEffect(() => {
     Promise.all([fetchExternalPayments(), fetchContactSuggestions()]).then(([external, contacts]) => setPendingCount(
@@ -52,14 +56,19 @@ export default function AdminFinancePage() {
         </p>
       </header>
       <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
-        {([['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro'],
+        {([...(gestaoV2 ? [['history', 'Movimentações'], ['payments', 'Contratos'], ['costs', 'Custos']]
+            : [['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro']]),
           ['credits', 'Créditos'], ['pending', pendingCount ? `Pendências (${pendingCount})` : 'Pendências'], ['links', 'Links de cobrança']] as const).map(([value, label]) =>
           <button key={value} type="button" role="tab" className="view-tab"
             id={`finance-tab-${value}`} aria-controls={`finance-panel-${value}`}
             aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
       </div>
+      {tab === 'costs' && <div role="tabpanel" id="finance-panel-costs" aria-labelledby="finance-tab-costs">
+        <CostWorkspace initialMonth={params.get('month') || undefined}
+          onMonth={month => setParams(prev => { prev.set('month', month); return prev; }, { replace: true })} />
+      </div>}
       {tab === 'history' && <div role="tabpanel" id="finance-panel-history" aria-labelledby="finance-tab-history">
-        <FinanceLedgerView />
+        <FinanceLedgerView filters={params} onFiltersChange={next => setParams(next, { replace: true })} />
       </div>}
       {tab === 'credits' && <div role="tabpanel" id="finance-panel-credits" aria-labelledby="finance-tab-credits">
         <ExternalCreditsView onChanged={() => void refresh()} />

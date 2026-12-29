@@ -11,7 +11,13 @@ import { subscribeRealtime } from '../lib/api/events';
 import { PANEL_ROLE_LABELS } from '../lib/supabase/database.types';
 import { gestaoV2 } from '../features/panel/gestao';
 import { PanelActions } from './PanelActions';
+import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { panelNavFor } from './panelNav';
+
+function WorkspaceFont() {
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;700;800');
+  return null;
+}
 
 function AccountMenu() {
   const { profile, role, signOut } = useAuth();
@@ -123,7 +129,8 @@ export default function PanelLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [clientsMissingDocument, setClientsMissingDocument] = useState(0);
   const location = useLocation();
-  const modern = gestaoV2 && isStaff;
+  const modern = gestaoV2;
+  const workspace = modern && /^\/painel\/(?:hoje|projetos|diarias|equipe|atendimento|comercial|entregas|revisoes|meus-projetos|visao-geral|admin(?:\/financeiro|\/clientes)?)\/?$/.test(location.pathname);
   const groups = panelNavFor(role);
 
   const loadClientAttention = useCallback(async () => {
@@ -160,6 +167,7 @@ export default function PanelLayout() {
   return (
     <NotificationsProvider>
       <div className={modern ? 'tenka-panel panel-shell gestao-v2' : 'tenka-panel panel-shell'}>
+        {modern && <WorkspaceFont />}
         <header className="panel-header">
           <button
             type="button"
@@ -189,7 +197,7 @@ export default function PanelLayout() {
 
           {/* O sino é da operação: as notificações nascem de atribuição de
               projeto, que não existe para conta de cliente. */}
-          {modern && <PanelActions />}
+          {modern && isStaff && <PanelActions />}
           {isStaff && <NotificationBell />}
           <AccountMenu />
         </header>
@@ -256,7 +264,7 @@ export default function PanelLayout() {
             />
           )}
 
-          <main className="panel-main">
+          <main className={workspace ? 'panel-main workspace' : 'panel-main'}>
             <Outlet />
           </main>
         </div>

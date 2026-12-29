@@ -13,6 +13,7 @@ import type { ProfileRow, ProjectStatus } from '../../lib/supabase/database.type
 import { useKanban } from '../../features/projects/hooks/useKanban';
 import * as service from '../../features/projects/services/projectsService';
 import type { BoardProject } from '../../features/projects/services/projectsService';
+import { ProjectsList } from '../../features/projects/components/ProjectsList';
 import { KanbanBoard } from '../../features/projects/components/KanbanBoard';
 import { DiariasView } from '../../features/dailies/components/DiariasView';
 import { CarteiraView } from '../../features/projects/components/CarteiraView';
@@ -52,6 +53,7 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [notesId, setNotesId] = useState<string | null>(null);
+  const [list, setList] = useState(false);
   const [tab, setAba] = useState<Aba>(() =>
     new URLSearchParams(location.search).get('aba') === 'diarias' ? 'diarias' : 'kanban');
   const aba = section ?? tab;
@@ -96,6 +98,7 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
     if (status !== 'ready' || !pendingHighlight) return;
     setPendingHighlight(null);
     if (projectById.has(pendingHighlight)) {
+      setList(false);
       setAba('kanban'); // o destaque acontece no board — traz a aba certa à frente
       setHighlightedId(pendingHighlight);
     } else {
@@ -216,7 +219,11 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
           <h1 style={{ fontSize: 23, fontWeight: 700 }}>{ABA_TITULOS[aba].titulo}</h1>
         </div>
 
-        {!section && <div
+        {gestaoV2 && !section && <div className="view-tabs" role="group" aria-label="Visualização dos projetos">
+          <button className="view-tab" aria-pressed={!list} onClick={() => setList(false)}>Quadro</button>
+          <button className="view-tab" aria-pressed={list} onClick={() => setList(true)}>Lista</button>
+        </div>}
+        {!gestaoV2 && !section && <div
           className="view-tabs view-tabs--page"
           role="tablist"
           aria-label="Alternar entre Kanban, Diárias, Carteira, Leads e Equipe"
@@ -236,7 +243,7 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
             role="tab"
             aria-selected={aba === 'diarias'}
             className="view-tab"
-            onClick={() => gestaoV2 ? navigate('/painel/diarias') : setAba('diarias')}
+            onClick={() => setAba('diarias')}
           >
             <CalendarDays size={16} aria-hidden="true" />
             Diárias
@@ -266,7 +273,7 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
             role="tab"
             aria-selected={aba === 'equipe'}
             className="view-tab"
-            onClick={() => gestaoV2 ? navigate('/painel/equipe') : setAba('equipe')}
+            onClick={() => setAba('equipe')}
           >
             <GaugeCircle size={16} aria-hidden="true" />
             Equipe
@@ -322,7 +329,8 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
         </div>
       )}
 
-      {status === 'ready' && aba === 'kanban' && (
+      {status === 'ready' && aba === 'kanban' && list && <ProjectsList projects={allProjects} profiles={profiles} open={setDetailsId} />}
+      {status === 'ready' && aba === 'kanban' && !list && (
         <>
           <KanbanBoard
             columns={columns}
@@ -349,6 +357,7 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
           projects={allProjects}
           profiles={profiles}
           currentUserId={profile?.id ?? null}
+          openDaily={section === 'diarias' ? location.state?.openDaily : undefined}
         />
       )}
 

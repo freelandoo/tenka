@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { gestaoV2 } from '../../../features/panel/gestao';
 import AdminFinancePage from './AdminFinancePage';
 import * as finance from '../../../features/finance/financeService';
 
@@ -34,25 +36,29 @@ beforeEach(() => {
   fetchQueue.mockResolvedValue(queue());
 });
 
+function renderPayments() {
+  render(<MemoryRouter initialEntries={['/painel/admin/financeiro?aba=payments']}><AdminFinancePage /></MemoryRouter>);
+}
+
 describe('AdminFinancePage', () => {
   it('abre a visão de pagamentos e troca para o histórico em uma aba própria', () => {
-    render(<AdminFinancePage />);
+    renderPayments();
 
     const carteira = screen.getByTestId('carteira');
     expect(carteira).toBeInTheDocument();
     expect(screen.queryByTestId('recebimentos')).not.toBeInTheDocument();
     expect(screen.queryByText('Integração, assinaturas e últimas mensalidades')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Histórico financeiro' }));
+    fireEvent.click(screen.getByRole('tab', { name: gestaoV2 ? 'Movimentações' : 'Histórico financeiro' }));
     expect(screen.getByTestId('recebimentos')).toBeInTheDocument();
     expect(screen.queryByTestId('carteira')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Pendências' }));
     expect(screen.getByTestId('pendencias')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Visão de pagamentos' }));
+    fireEvent.click(screen.getByRole('tab', { name: gestaoV2 ? 'Contratos' : 'Visão de pagamentos' }));
     expect(screen.getByTestId('carteira')).toBeInTheDocument();
   });
 
   it('não mostra alerta quando a fila está saudável', async () => {
-    render(<AdminFinancePage />);
+    renderPayments();
     await waitFor(() => expect(fetchQueue).toHaveBeenCalled());
     expect(screen.queryByRole('status')).toBeNull();
   });
@@ -62,7 +68,7 @@ describe('AdminFinancePage', () => {
       level: 'critical', exhaustedOperations: 2,
       reasons: ['2 operação(ões) desistiram após todas as tentativas.'],
     }));
-    render(<AdminFinancePage />);
+    renderPayments();
 
     const notice = await screen.findByRole('status');
     expect(notice).toHaveTextContent('2 operação(ões) desistiram após todas as tentativas.');

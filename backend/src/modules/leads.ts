@@ -139,9 +139,10 @@ export async function leadRoutes(app: FastifyInstance): Promise<void> {
     try {
       const [leads, unidentified] = await Promise.all([
         getPool().query(
-          `select l.*, coalesce(c.phone, '') as phone
+          `select l.*, coalesce(c.phone, '') as phone, d.day as first_daily_day
              from public.site_leads l
              left join public.wa_conversations c on c.id = l.conversation_id
+             left join public.daily_tasks d on d.id = l.first_daily_id
             order by l.created_at desc
             limit 200`),
         getPool().query<{ total: number }>(UNIDENTIFIED_SQL),
@@ -164,7 +165,7 @@ export async function leadRoutes(app: FastifyInstance): Promise<void> {
             set status = $2,
                 value_cents = case when $2 = 'venda' then coalesce($3::bigint, value_cents) end,
                 loss_reason = case when $2 = 'perdido' then coalesce($4::text, loss_reason) else '' end
-          where id = $1 returning id`,
+          where id = $1 and converted_project_id is null returning id`,
         [id.data, status, valueCents ?? null, lossReason ?? null]);
       if (!rows[0]) return reply.code(404).send({ error: 'lead-nao-encontrado' });
       return reply.send({ ok: true });

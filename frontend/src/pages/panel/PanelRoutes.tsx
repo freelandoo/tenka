@@ -28,6 +28,8 @@ import AdminStorePage from './admin/AdminStorePage';
 import AdminSettingsPage from './admin/AdminSettingsPage';
 import AdminAuditPage from './admin/AdminAuditPage';
 import { gestaoV2 } from '../../features/panel/gestao';
+import CommercialPage from './CommercialPage';
+import ReviewsPage from './ReviewsPage';
 import TodayPage from './TodayPage';
 import '../../styles/panel.css';
 import '../../styles/gestao.css';
@@ -117,6 +119,9 @@ export default function PanelRoutes() {
 
             {/* ---- Operação da equipe -------------------------------- */}
             {gestaoV2 && <>
+              <Route path="comercial" element={<RequireAdmin><CommercialPage /></RequireAdmin>} />
+              <Route path="entregas" element={<RequireAdmin><ReviewsPage /></RequireAdmin>} />
+              <Route path="revisoes" element={<RequireClient><ReviewsPage portal /></RequireClient>} />
               <Route path="hoje" element={<RequireStaff><TodayPage /></RequireStaff>} />
               <Route path="diarias" element={<RequireStaff><ProjectsPage section="diarias" /></RequireStaff>} />
               <Route path="equipe" element={<RequireStaff><ProjectsPage section="equipe" /></RequireStaff>} />

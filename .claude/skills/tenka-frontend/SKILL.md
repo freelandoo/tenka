@@ -82,7 +82,9 @@ seção que surge subindo ao rolar, emoji como ícone.
 
 ## Painel
 
-Ferramenta da equipe e portal do cliente; não recebe a direção do site. Siga `styles/panel.css` e as peças de `features/panel`
+Na Gestão V2 (`VITE_GESTAO_V2=true`), o pedido do operador estende a identidade de Hoje às áreas de trabalho para dar continuidade à navegação. Use `styles/gestao.css`, Hanken Grotesk, superfície clara e navegação escura.
+
+O painel legado e as telas pendentes de migração mantêm a direção anterior. Siga `styles/panel.css` e as peças de `features/panel`
 (`PanelOverlay`, `ConfirmDialog`, `ToastContext`), leia `docs/PAINEL.md` e copie o padrão da tela vizinha. Prioridade: achar
 rápido, poucos cliques, tela enxuta, todos os estados (vazio, carregando, erro, sucesso).
 

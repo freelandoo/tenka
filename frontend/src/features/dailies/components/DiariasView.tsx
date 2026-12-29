@@ -29,6 +29,7 @@ interface DiariasViewProps {
   /** Perfis do painel — alimentam o responsável do post-it. */
   profiles: ProfileRow[];
   currentUserId: string | null;
+  openDaily?: { id: string; day: string };
 }
 
 type FormState =
@@ -36,22 +37,23 @@ type FormState =
   | { mode: 'create'; day: string; rowKey: DailyRowKey }
   | { mode: 'edit'; task: DailyTaskRow };
 
-export function DiariasView({ projects, profiles, currentUserId }: DiariasViewProps) {
+export function DiariasView({ projects, profiles, currentUserId, openDaily }: DiariasViewProps) {
   const { toast } = useToast();
   const today = useToday();
 
   // Abre já no mês e na semana de hoje.
   const [initial] = useState(() => {
-    const year = Number(today.slice(0, 4));
-    const month = Number(today.slice(5, 7));
-    return { year, month, weekIndex: defaultWeekIndex(weeksOfMonth(year, month), today) };
+    const chosen = openDaily?.day ?? today;
+    const year = Number(chosen.slice(0, 4));
+    const month = Number(chosen.slice(5, 7));
+    return { year, month, weekIndex: defaultWeekIndex(weeksOfMonth(year, month), chosen) };
   });
 
   const [year, setYear] = useState(initial.year);
   const [month, setMonth] = useState(initial.month);
   const [weekIndex, setWeekIndex] = useState(initial.weekIndex);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
-  const [filter, setFilter] = useState<'mine' | 'all'>('mine');
+  const [filter, setFilter] = useState<'mine' | 'all'>(openDaily ? 'all' : 'mine');
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
 
   const weeks = useMemo(() => weeksOfMonth(year, month), [year, month]);
@@ -66,6 +68,14 @@ export function DiariasView({ projects, profiles, currentUserId }: DiariasViewPr
     true,
     isCurrentWeek,
   );
+  const [pending, setPending] = useState(openDaily);
+  useEffect(() => {
+    if (!pending || status !== 'ready') return;
+    const task = taskById.get(pending.id);
+    setPending(undefined);
+    if (task) setForm({ mode: 'edit', task });
+    else toast('info', 'A diária mudou de data ou foi removida. Consulte o quadro.');
+  }, [pending, status, taskById, toast]);
   const counts = useDailyCounts(weeks[0].start, weeks[weeks.length - 1].end);
   const belongs = useCallback(
     (task: Pick<DailyTaskRow, 'assignee_id' | 'assigned_to_team'>) => filter === 'all' || isMine(task, currentUserId),

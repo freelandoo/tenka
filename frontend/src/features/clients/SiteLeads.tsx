@@ -98,6 +98,7 @@ function LeadRow({ lead, onSave }: { lead: SiteLead; onSave: (id: string, body: 
       <div className="site-leads__stage">
         <select
           className="panel-select"
+          disabled={!!lead.converted_project_id}
           aria-label={`Etapa de ${lead.name}`}
           value={lead.status}
           onChange={(e) => void onSave(lead.id, { status: e.target.value as LeadStatus })}
@@ -107,6 +108,7 @@ function LeadRow({ lead, onSave }: { lead: SiteLead; onSave: (id: string, body: 
         {(lead.status === 'venda' || lead.status === 'perdido') && (
           <input
             className="panel-input"
+            disabled={!!lead.converted_project_id}
             aria-label={lead.status === 'venda' ? `Valor da venda de ${lead.name}` : `Motivo da perda de ${lead.name}`}
             placeholder={lead.status === 'venda' ? 'Valor, ex.: R$ 650' : 'Motivo da perda'}
             inputMode={lead.status === 'venda' ? 'decimal' : 'text'}

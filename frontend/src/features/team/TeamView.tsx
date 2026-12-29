@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderKanban, LineChart, RefreshCw, UserRound } from 'lucide-react';
 import type { ProfileRow } from '../../lib/supabase/database.types';
 import type { BoardProject } from '../projects/services/projectsService';
 import { MONTH_LABELS, monthRange, todayISO, yearOptions } from '../dailies/weeks';
+import { gestaoV2 } from '../panel/gestao';
 import { FinanceView } from './FinanceView';
 import * as service from './teamService';
 import type { MonthStats, Tally } from './teamService';
@@ -42,7 +43,9 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
   const [stats, setStats] = useState<MonthStats | null>(null);
   const [backlog, setBacklog] = useState<Map<string | null, number>>(new Map());
 
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const version = ++request.current;
     const { start, end } = monthRange(year, month);
     setStatus('loading');
     try {
@@ -50,11 +53,12 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
         service.fetchMonthStats(start, end),
         service.fetchBacklogByProject(today),
       ]);
+      if (version !== request.current) return;
       setStats(monthStats);
       setBacklog(projectBacklog);
       setStatus('ready');
     } catch {
-      setStatus('error');
+      if (version === request.current) setStatus('error');
     }
   }, [year, month, today]);
 
@@ -72,7 +76,7 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
         label: id ? nameById.get(id) ?? 'Perfil removido' : 'Sem responsável',
         tally,
       }))
-      .sort((a, b) => b.tally.total - a.tally.total);
+      .sort((a, b) => gestaoV2 ? a.label.localeCompare(b.label, 'pt-BR') : b.tally.total - a.tally.total);
   }, [stats, profiles]);
 
   const projectLines = useMemo<StatLine[]>(() => {
@@ -100,7 +104,7 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
           <div className="cart-panel__head" style={{ margin: 0 }}>
             <UserRound size={17} aria-hidden="true" />
             <h2 id="equipe-title" className="cart-panel__title">
-              Equipe
+              {gestaoV2 ? 'Distribuição do trabalho' : 'Equipe'}
             </h2>
           </div>
 
@@ -198,6 +202,13 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
       )}
 
       {subAba === 'carga' && status === 'ready' && stats && (
+        <>
+        {gestaoV2 && <div className="finance-admin__status" aria-label="Resumo de diárias">
+          <div><span>Planejadas no mês</span><strong>{stats.total.planejadas}</strong></div>
+          <div><span>Concluídas no mês</span><strong>{stats.total.executadas}</strong></div>
+          <div><span>Sem responsável no mês</span><strong>{stats.byAssignee.get(null)?.total ?? 0}</strong></div>
+          <div><span>Em atraso até hoje</span><strong>{[...backlog.values()].reduce((sum, n) => sum + n, 0)}</strong></div>
+        </div>}
         <div className="equipe__panels">
           <article className="equipe__panel">
             <div className="cart-panel__head">
@@ -300,6 +311,7 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
             </p>
           </article>
         </div>
+        </>
       )}
     </section>
   );

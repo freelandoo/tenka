@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { gestaoV2 } from '../../panel/gestao';
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, CalendarDays, CheckCircle2, Copy, ExternalLink, Pencil, Plus, RotateCcw, UserPlus, X } from 'lucide-react';
 import type { PostItColorKey, ProfileRow } from '../../../lib/supabase/database.types';
@@ -325,6 +327,8 @@ export function ProjectDrawer({
         </div>
       )}
 
+      {gestaoV2 && isAdmin && project.client_id && !project.archived_at &&
+        <Link className="panel-btn" to={'/painel/entregas?projeto=' + project.id}>Preparar entrega</Link>}
       <section className="panel-drawer__section" aria-labelledby="drawer-info">
         <h3 id="drawer-info" className="panel-eyebrow">
           Informações

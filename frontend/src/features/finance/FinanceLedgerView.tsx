@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { gestaoV2 } from '../panel/gestao';
+import { PanelOverlay } from '../panel/PanelOverlay';
 import { useToday } from '../dailies/hooks/useToday';
 import { formatCurrencyFromCents, formatDate } from '../panel/format';
 import { subscribeRealtime } from '../../lib/api/events';
@@ -16,16 +19,33 @@ const statusNames = { paid: 'Pago', pending: 'Pendente', overdue: 'Em atraso',
 const methodNames = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito',
   DEBIT_CARD: 'Cartão de débito', BOLETO: 'Boleto' };
 
-export function FinanceLedgerView() {
-  const [month, setMonth] = useState(initialMonth);
+export function FinanceLedgerView({ filters, onFiltersChange }: {
+  filters?: URLSearchParams; onFiltersChange?(next: URLSearchParams): void;
+} = {}) {
+  const selected = filters?.get('month') || '';
+  const [month, setMonth] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(selected) ? selected : initialMonth);
   const [client, setClient] = useState('');
-  const [origin, setOrigin] = useState('');
+  const [origin, setOrigin] = useState(() => {
+    const value = filters?.get('origin') || '';
+    return Object.hasOwn(originNames, value) ? value : '';
+  });
   const today = useToday();
   const [status, setStatus] = useState(() => {
-    const filter = new URLSearchParams(window.location.search).get('status');
-    return filter === 'receivable' || filter === 'paid' ? filter : '';
+    const filter = (filters ?? new URLSearchParams(window.location.search)).get('status') || '';
+    return filter === 'receivable' || Object.hasOwn(statusNames, filter) ? filter : '';
   });
   const [page, setPage] = useState(1);
+  // Apenas filtros sem dados pessoais entram na URL.
+  useEffect(() => {
+    if (!filters || !onFiltersChange) return;
+    const next = new URLSearchParams(filters);
+    for (const [key, value] of Object.entries({ status, origin, month })) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (next.toString() !== filters.toString()) onFiltersChange(next);
+  }, [filters, onFiltersChange, status, month, origin]);
+  const [detail, setDetail] = useState<string>();
   const [ledger, setLedger] = useState<FinanceLedger | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -39,6 +59,7 @@ export function FinanceLedgerView() {
   useEffect(() => {
     const id = ++request.current;
     setLoading(true);
+    setError(false);
     fetchFinanceLedger({ month, client: client || undefined, origin: origin || undefined,
       status: status || undefined, page }).then((result) => {
       if (id !== request.current) return;
@@ -53,7 +74,8 @@ export function FinanceLedgerView() {
     });
   }, [month, client, origin, status, page, revision]);
 
-  const summary = ledger?.summary;
+  const summary = ledger?.month === month ? ledger.summary : undefined;
+  const item = ledger?.rows.find(row => row.id === detail);
   return <section className="cart-panel" aria-label="Recebimentos e cobranças">
     <header className="cart-panel__head">
       <div>
@@ -62,7 +84,7 @@ export function FinanceLedgerView() {
       </div>
     </header>
     <div className="finance-filters">
-      <label>Mês <input type="month" value={month} onChange={(event) => { setMonth(event.target.value); setPage(1); }} /></label>
+      <label>Mês <input type="month" value={month} onChange={(event) => { setMonth(event.target.value || initialMonth); setPage(1); }} /></label>
       <label>Cliente <input type="search" value={client} placeholder="Buscar cliente"
         onChange={(event) => { setClient(event.target.value); setPage(1); }} /></label>
       <label>Origem <select value={origin} onChange={(event) => { setOrigin(event.target.value); setPage(1); }}>
@@ -88,11 +110,13 @@ export function FinanceLedgerView() {
     </div>}
     {error && <p role="alert">Não foi possível consultar os pagamentos. <button type="button"
       className="panel-link" onClick={() => setRevision((value) => value + 1)}>Tentar novamente</button></p>}
-    <div className="finance-table-wrap"><table className="finance-table">
+    <div className="finance-table-wrap" aria-busy={loading}><table className="finance-table">
       <thead><tr><th>Origem / descrição</th><th>Cliente</th><th>Vencimento</th><th>Pagamento</th>
         <th>Valor</th><th>Meio</th><th>Status</th></tr></thead>
-      <tbody>{ledger?.rows.map((row) => <tr key={row.id}>
-        <td><strong>{originNames[row.origin]} · {row.description}</strong>
+      <tbody>{!loading && ledger?.rows.map((row) => <tr key={row.id}>
+        <td>{gestaoV2 ? <button className="ledger-open" onClick={() => setDetail(row.id)}>
+          {originNames[row.origin]} · {row.description}
+        </button> : <strong>{originNames[row.origin]} · {row.description}</strong>}
           <small>{row.context_name}{row.archived_at ? ' · Arquivado' : ''}</small>
           {row.origin === 'asaas_direct' && row.status === 'paid' && <div><UndoReconciliation
             paymentId={row.id.replace(/^asaas:/, '')} amountCents={row.amount_cents}
@@ -108,14 +132,32 @@ export function FinanceLedgerView() {
         <td><span className={`finance-badge finance-badge--${row.status}`}>{statusNames[row.status]}</span>
           {row.status === 'pending' && row.due_date && row.due_date < today &&
             <small>Prazo vencido. Confirme o pagamento antes de cobrar.</small>}</td>
-      </tr>)}{!loading && !ledger?.rows.length && <tr><td colSpan={7}>Nenhum registro neste mês para os filtros.</td></tr>}</tbody>
+      </tr>)}{!error && !loading && !ledger?.rows.length && <tr><td colSpan={7}>Nenhum registro neste mês para os filtros.</td></tr>}</tbody>
     </table></div>
     <div className="finance-filters">
-      <span>{loading ? 'Consultando…' : `${ledger?.total ?? 0} registro(s)`}</span>
+      <span>{loading ? 'Consultando…' : error ? 'Dados indisponíveis' : `${ledger?.total ?? 0} registro(s)`}</span>
       <button type="button" disabled={loading || page === 1} onClick={() => setPage((value) => value - 1)}>Anterior</button>
       <span>Página {page}</span>
       <button type="button" disabled={loading || !ledger || page * ledger.pageSize >= ledger.total}
         onClick={() => setPage((value) => value + 1)}>Próxima</button>
     </div>
+    {item && <PanelOverlay variant="drawer" labelledBy="movement-title" onClose={() => setDetail(undefined)}>
+      <div className="work-form">
+        <header className="work-top"><h2 id="movement-title">{item.description}</h2>
+          <button aria-label="Fechar" onClick={() => setDetail(undefined)}><X /></button></header>
+        <p>{item.client_name || 'Sem cliente'} · {item.context_name || originNames[item.origin]}</p>
+        <h3>{formatCurrencyFromCents(item.amount_cents)} · {statusNames[item.status]}</h3>
+        <dl className="movement-details">
+          <dt>Vencimento</dt><dd>{item.due_date ? formatDate(item.due_date) : 'Sem data'}</dd>
+          <dt>Pagamento</dt><dd>{item.paid_at ? new Date(item.paid_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Sem registro'}</dd>
+          <dt>Origem</dt><dd>{originNames[item.origin]}</dd>
+          <dt>Meio</dt><dd>{item.method ? methodNames[item.method] : 'Não informado'}</dd>
+          {item.status === 'paid' && <><dt>Valor líquido</dt><dd>{formatCurrencyFromCents(item.net_cents)}</dd></>}
+        </dl>
+        {item.status === 'pending' && item.due_date && item.due_date < today &&
+          <blockquote>O vencimento passou e a cobrança continua pendente. Confira o recebimento antes de entrar em contato.</blockquote>}
+        <button className="panel-btn" onClick={() => setDetail(undefined)}>Voltar à lista</button>
+      </div>
+    </PanelOverlay>}
   </section>;
 }

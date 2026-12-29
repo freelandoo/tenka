@@ -9,6 +9,7 @@ import { projectRoutes } from './modules/projects';
 import { dailyRoutes } from './modules/dailies';
 import { notificationRoutes } from './modules/notifications';
 import { userRoutes } from './modules/users';
+import { managementRoutes } from './modules/management';
 import { portalRoutes } from './modules/portal';
 import { clientRoutes } from './modules/clients';
 import { leadRoutes } from './modules/leads';
@@ -63,6 +64,7 @@ async function main(): Promise<void> {
   await app.register(userRoutes);
   // Portal do cliente (/me/*): a única superfície aberta a `role: 'client'`.
   await app.register(portalRoutes);
+  await app.register(managementRoutes);
   await app.register(clientRoutes);
   // Leads do site: `POST /leads` é público (ver modules/leads.ts).
   await app.register(leadRoutes);
