@@ -6,6 +6,9 @@
  */
 export type Divisao = 'group' | 'tech' | 'studios' | 'games';
 export type DivisaoFilha = Exclude<Divisao, 'group'>;
+/** Objetos avulsos, usados nas seções abaixo da abertura e nas páginas internas. */
+export type Objeto = 'catraca' | 'maquete' | 'oculos' | 'fliperama' | 'simbolo';
+export type Cenario = Divisao | Objeto;
 export type Nivel = 'alto' | 'medio' | 'baixo';
 export type Ramo = 'oficina' | 'clinica' | 'loja';
 
@@ -24,6 +27,10 @@ export interface Controles {
   jogando: boolean;
   /** games: direção contínua, cada eixo em -1..1 (x direita, y para a frente). */
   comando: { x: number; y: number };
+  /** objetos: 0..1, a transformação do objeto (fechado→aberto, terreno→prédio); a cena anima até o valor. */
+  acao: number;
+  /** objetos: giro em voltas a partir da pose de vitrine (-0.5..0.5); a cena anima até o valor. */
+  giro: number;
 }
 
 export type EventoCena =
@@ -34,7 +41,7 @@ export type EventoCena =
   | { tipo: 'perdida' };
 
 export interface OpcoesCena {
-  divisao: Divisao;
+  divisao: Cenario;
   nivel: Nivel;
   reduzirMovimento: boolean;
   controles: Controles;
@@ -70,6 +77,8 @@ export const CONTROLES_INICIAIS: Controles = {
   etapa: 2,
   jogando: false,
   comando: { x: 0, y: 0 },
+  acao: 0,
+  giro: 0,
 };
 
 /** Cor oficial de cada divisão (tabloid/divisions.ts) e a versão legível como texto. */

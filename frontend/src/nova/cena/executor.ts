@@ -6,6 +6,11 @@ const carregar = {
   tech: () => import('./tech'),
   studios: () => import('./studios'),
   games: () => import('./games'),
+  catraca: () => import('./objetos/catraca'),
+  maquete: () => import('./objetos/maquete'),
+  oculos: () => import('./objetos/oculos'),
+  fliperama: () => import('./objetos/fliperama'),
+  simbolo: () => import('./objetos/simbolo'),
 };
 
 // A montagem, o cancelamento e o descarte são os mesmos nos dois ambientes.

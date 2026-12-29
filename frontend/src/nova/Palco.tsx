@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDeviceCapability, type CapabilityTier } from '../components/animated-background/hooks/useDeviceCapability';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import type { Cena, Controles, Divisao, EventoCena, Nivel } from './contrato';
+import { useInView } from '../hooks/useInView';
+import type { Cena, Cenario, Controles, EventoCena, Nivel } from './contrato';
 
 const NIVEIS: Record<CapabilityTier, Nivel> = { high: 'alto', mid: 'medio', low: 'baixo' };
 
 interface Props {
-  divisao: Divisao;
+  divisao: Cenario;
   controles: Controles;
   aoEvento: (evento: EventoCena) => void;
   aoFicarPronta: (pronta: boolean) => void;
+  /** Seções abaixo da dobra: monta ao chegar perto e libera a placa de vídeo ao sair. */
+  soPerto?: boolean;
 }
 
 /** Imagem estática primeiro; o 3D baixa quando o navegador folga e entra por cima. */
-export default function Palco({ divisao, controles, aoEvento, aoFicarPronta }: Props) {
+export default function Palco({ divisao, controles, aoEvento, aoFicarPronta, soPerto = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const cena = useRef<Cena | null>(null);
   const atual = useRef({ controles, aoEvento, aoFicarPronta });
@@ -21,11 +24,12 @@ export default function Palco({ divisao, controles, aoEvento, aoFicarPronta }: P
   const reduzirMovimento = useReducedMotion();
   const { tier, webgl } = useDeviceCapability(false);
   const [viva, setViva] = useState(false);
+  const perto = useInView(host, { margin: '300px' }) || !soPerto;
 
   useEffect(() => {
     const el = host.current;
     const rede = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (!el || !webgl || rede?.saveData) return;
+    if (!el || !perto || !webgl || rede?.saveData) return;
 
     let cancelada = false;
     let visivel = true;
@@ -81,13 +85,14 @@ export default function Palco({ divisao, controles, aoEvento, aoFicarPronta }: P
       cena.current = null;
       mudar(false);
     };
-  }, [divisao, tier, webgl, reduzirMovimento]);
+  }, [divisao, tier, webgl, reduzirMovimento, perto]);
 
   useEffect(() => cena.current?.definir(controles), [controles]);
 
   return (
     <div className="nv-palco" data-viva={viva}>
-      <img className="nv-estatica" src={`/nova/${divisao}.webp`} alt="" width={1100} height={800} fetchPriority="high" />
+      <img className="nv-estatica" src={`/nova/${divisao}.webp`} alt="" width={1100} height={800}
+        fetchPriority={soPerto ? 'auto' : 'high'} loading={soPerto ? 'lazy' : 'eager'} />
       <div className="nv-cena" ref={host} aria-hidden="true" />
     </div>
   );

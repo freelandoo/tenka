@@ -475,7 +475,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/novo/:divisao(tech|studios|games)",
+      "source": "/novo/:caminho*",
       "destination": "/index.html"
     }
   ]

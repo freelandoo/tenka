@@ -68,14 +68,26 @@ Movimento reduzido: a cena muda de estado sem animar.
 - 12 trocas de página: mesmas geometrias em cada volta, um único canvas vivo e 41 MB de memória.
 - Falta medir em celular físico e em computador antigo.
 
-Para refazer as imagens de `public/nova/`: capturar o canvas em 1100x800 (Group em 1400x560), WebP com transparência.
+Para refazer as imagens de `public/nova/`: capturar o canvas em 1100x800 (Group em 1400x560; objetos na pose `inicio` de `ObjetoVivo.tsx`), WebP com transparência.
 
-## Etapas seguintes
-1. Aberturas (feita). 2. Seções abaixo da abertura, com cases reais (Tech feita em 29/12/2026; faltam Studios, Games e Group). 3. SEO e textos aprovados. 4. Troca das rotas oficiais.
+### Site completo (29/12/2026, mesma máquina)
+- 71 páginas em 390 e 1366 px: sem rolagem lateral, um título principal em cada e nenhum link interno para página inexistente.
+- Games, a página com mais 3D, rolada de ponta a ponta e de volta: quadro mediano de 8,3 ms, pior de 29 ms, nenhuma tarefa longa.
+- No máximo 3 cenas novas vivas ao mesmo tempo; a contagem volta ao mesmo valor em três voltas.
+- O envio do formulário de contato não foi testado, porque grava no sistema real. A lógica foi movida sem alteração para `hooks/useContactForm.ts`.
 
-Tech é o modelo: `TechSecoes.tsx` (blocos), `conteudoTech.ts` (textos) e `tech-secoes.css`. Preços vêm de `pricing/plans.ts`,
-dúvidas das páginas de serviço (`seo/routes.ts`) e fatos dos projetos de `cases/`. O ramo escolhido no 3D troca os exemplos.
-Os exemplos por ramo são ilustrativos, não relatos de clientes.
+## Etapas
+1. Aberturas (feita). 2. Páginas públicas em `/novo` (feita em 29/12/2026). 3. Ajuste dos objetos com o operador, revisão dos textos e SEO. 4. Troca das rotas oficiais.
+
+Fora desta etapa, ainda com o visual atual: loja, privacidade, Innovation Week e painel. Os estudos de caso novos não têm os hologramas.
+
+## Páginas
+- `NovaRotas.tsx`: todas as rotas de `/novo/*`. `Casca.tsx`: cabeçalho, menu, cores e rodapé.
+- `Elo.tsx`: recebe sempre o endereço oficial e leva para a versão nova. Na troca das rotas, só ele e `NovaRotas` mudam.
+- Divisões: `TechSecoes`, `StudiosSecoes`, `GamesSecoes`, `GroupSecoes`. Internas: `paginas/`, uma por tipo.
+- O conteúdo vem das fontes do site atual (`seo/`, `cases/`, `guides/`, `works/`, `pricing/`, `data/positioning`). Nada foi copiado.
+- `ObjetoVivo.tsx`: objeto 3D que gira e tem uma ação. O modelo fica em `cena/objetos/`; nome, ação e pose inicial, em `OBJETOS`.
+- Os exemplos por ramo da Tech são ilustrativos, não relatos de clientes.
 
 ## Fontes
 [WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer.html) ·

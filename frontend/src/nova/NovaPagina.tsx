@@ -1,32 +1,25 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import TenkaSymbol from '../components/TenkaSymbol';
-import { useGoogleFonts } from '../hooks/useGoogleFonts';
-import { useNoindex } from '../seo/useSeo';
+import Casca from './Casca';
+import Elo from './Elo';
+import GamesSecoes from './GamesSecoes';
+import GroupSecoes from './GroupSecoes';
 import Opcoes from './Opcoes';
 import Palco from './Palco';
+import StudiosSecoes from './StudiosSecoes';
 import TechSecoes from './TechSecoes';
 import { ABERTURAS, DIVISOES, ETAPAS, RAMOS, ROTAS } from './conteudo';
 import { CONTROLES_INICIAIS, CORES, type Controles, type Divisao, type EventoCena } from './contrato';
-import './nova.css';
 
 type Definir = (parcial: Partial<Controles>) => void;
 
 export default function NovaPagina({ divisao }: { divisao: Divisao }) {
-  useNoindex();
-  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800');
   const navegar = useNavigate();
   const [controles, setControles] = useState(CONTROLES_INICIAIS);
   const [placar, setPlacar] = useState({ entregues: 0, total: 3 });
   const [pronta, setPronta] = useState(false);
   const definir = useCallback<Definir>((p) => setControles((c) => ({ ...c, ...p })), []);
   const abertura = ABERTURAS[divisao];
-  const cores = CORES[divisao];
-  const contato = divisao === 'group' ? '/contato' : `/contato?divisao=${divisao}`;
-
-  useEffect(() => {
-    document.title = `${abertura.nome} — nova experiência`;
-  }, [abertura.nome]);
 
   const aoEvento = useCallback(
     (e: EventoCena) => {
@@ -38,30 +31,7 @@ export default function NovaPagina({ divisao }: { divisao: Divisao }) {
   );
 
   return (
-    <div
-      className="nv-raiz"
-      data-divisao={divisao}
-      data-jogando={controles.jogando}
-      style={{ '--nv-cor': cores.cor, '--nv-tinta': cores.tinta, '--nv-fundo': cores.fundo } as CSSProperties}
-    >
-      <header className="nv-topo">
-        <Link to={ROTAS.group} className="nv-marca" aria-label={`${abertura.nome}, ir para o início`}>
-          <TenkaSymbol className="nv-simbolo" />
-          <span>{abertura.nome}</span>
-        </Link>
-        <nav aria-label="Principal">
-          {divisao !== 'group' &&
-            DIVISOES.filter((d) => d.id !== divisao).map((d) => (
-              <Link key={d.id} to={ROTAS[d.id]} className="nv-nav-divisao">
-                {d.nome.replace('Tenka ', '')}
-              </Link>
-            ))}
-          <Link to="/projetos" className="nv-nav-projetos">Projetos</Link>
-          <Link to={contato} className="nv-botao nv-botao--topo">Conversar</Link>
-        </nav>
-      </header>
-
-      <main>
+    <Casca divisao={divisao} jogando={controles.jogando}>
         <section className="nv-abertura">
           <div className="nv-texto">
             <h1>
@@ -72,8 +42,8 @@ export default function NovaPagina({ divisao }: { divisao: Divisao }) {
             <p>{abertura.apoio}</p>
             {divisao !== 'group' && (
               <div className="nv-acoes">
-                <Link to={contato} className="nv-botao">{abertura.acao}</Link>
-                <Link to="/projetos" className="nv-link">Ver projetos</Link>
+                <Elo para={`/contato?divisao=${divisao}`} className="nv-botao">{abertura.acao}</Elo>
+                <Elo para="/projetos" className="nv-link">Ver projetos</Elo>
               </div>
             )}
           </div>
@@ -118,8 +88,10 @@ export default function NovaPagina({ divisao }: { divisao: Divisao }) {
           </div>
         </section>
         {divisao === 'tech' && <TechSecoes ramo={controles.ramo} escolherRamo={(ramo) => definir({ ramo })} />}
-      </main>
-    </div>
+        {divisao === 'studios' && <StudiosSecoes />}
+        {divisao === 'games' && <GamesSecoes />}
+        {divisao === 'group' && <GroupSecoes />}
+    </Casca>
   );
 }
 

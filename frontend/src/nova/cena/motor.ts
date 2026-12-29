@@ -219,7 +219,7 @@ export async function iniciar(destino: Destino, op: OpcoesCena, montar: Montagem
     sinal.throwIfAborted();
     grao = assar(renderer, limite.textura);
     rocha = assar(renderer, limite.textura, 'rocha');
-    if (op.divisao === 'tech' || op.divisao === 'group') madeira = assar(renderer, limite.textura, 'madeira');
+    if (['tech', 'group', 'maquete'].includes(op.divisao)) madeira = assar(renderer, limite.textura, 'madeira');
     await intervalo();
     sinal.throwIfAborted();
     const sala = new RoomEnvironment(), pmrem = new T.PMREMGenerator(renderer);
@@ -257,7 +257,7 @@ export async function iniciar(destino: Destino, op: OpcoesCena, montar: Montagem
         const refazer = (op.divisao === 'tech' && parcial.ramo !== undefined && parcial.ramo !== controles.ramo)
           || ((op.divisao === 'games' || op.divisao === 'studios') && parcial.semente !== undefined && parcial.semente !== controles.semente);
         if (refazer) obra!.vistas.forEach(v => sujas.add(v));
-        if (op.divisao === 'group' || op.divisao === 'studios') sombraAoParar = true;
+        if (op.divisao !== 'tech' && op.divisao !== 'games') sombraAoParar = true;
         Object.assign(controles, parcial);
         if (parcial.comando) controles.comando = { ...parcial.comando };
         solicitar();

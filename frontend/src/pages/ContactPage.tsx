@@ -1,18 +1,14 @@
-import { useState } from 'react';
 import SiteShell, { ShellSection } from '../components/site/SiteShell';
 import { routeFor } from '../seo/routes';
-import { isValidEmail, normalizeEmailInput } from '../features/panel/format';
-import { saveLead } from '../lib/api/leads';
+import { CONTACT_DIVISIONS, useContactForm } from '../hooks/useContactForm';
 import { originFor, siteWhatsappUrl } from '../config/waOrigin';
-import { trackContactClick, trackLead } from '../lib/analytics';
+import { trackContactClick } from '../lib/analytics';
 import {
   CONTACT_EMAIL,
   LOCATION_LINE,
   PHONE_DISPLAY,
   SERVICE_AREAS,
   hasWhatsapp,
-  mailtoUrl,
-  whatsappUrl,
 } from '../config/contact';
 
 const ACCENT = '#FF7A30';
@@ -32,78 +28,12 @@ const ACCENT = '#FF7A30';
  * handoff concluído é uma linha que não dá para responder.
  */
 
-const DIVISIONS = [
-  {
-    id: 'games',
-    label: 'Games e realidade virtual',
-    hint: 'Jogos, advergame, gamificação, ativação em evento, treinamento em VR',
-  },
-  {
-    id: 'studios',
-    label: '3D, branding e identidade',
-    hint: 'Maquete 3D, animação 3D, mockup de produto, identidade visual, logo',
-  },
-  {
-    id: 'tech',
-    label: 'Sites, sistemas e automações',
-    hint: 'Site, SaaS, sistema sob medida, aplicativo, automação com IA',
-  },
-];
-
 /** Mesma lista que gera o `FAQPage` JSON-LD — ver `seo/routes.ts`. */
 const FAQ = routeFor('/contato')?.faq ?? [];
 
 export default function ContactPage() {
-  // `?divisao=tech` chega das páginas de divisão; valor desconhecido cai no padrão.
-  const [division, setDivision] = useState(
-    () => DIVISIONS.find((d) => d.id === new URLSearchParams(window.location.search).get('divisao'))?.id ?? 'games',
-  );
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('');
-  const [brief, setBrief] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const selected = DIVISIONS.find((item) => item.id === division) ?? DIVISIONS[0];
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!isValidEmail(email)) {
-      setError('Informe um e-mail válido para podermos responder.');
-      return;
-    }
-    setError(null);
-
-    const subject = `Projeto — ${selected.label}`;
-    const body = [
-      `Divisão: ${selected.label}`,
-      `Nome: ${name || '—'}`,
-      `E-mail: ${normalizeEmailInput(email)}`,
-      `Empresa: ${company || '—'}`,
-      '',
-      brief || '—',
-    ].join('\n');
-
-    const method = hasWhatsapp ? 'whatsapp' : 'email';
-    if (hasWhatsapp) {
-      // Nova aba, e antes do await: `location.href` descarta o formulário, e
-      // depois do await o navegador deixa de tratar a abertura como resultado
-      // do clique — o bloqueador de popup barra a janela.
-      window.open(whatsappUrl(`Olá, TENKA! ${body}`), '_blank', 'noopener');
-    }
-
-    const stored = await saveLead({
-      source: 'contato',
-      division: selected.id,
-      name: name.trim(),
-      email: normalizeEmailInput(email),
-      company: company.trim(),
-      message: body,
-    });
-    trackLead(method, `contato_${selected.id}`, stored);
-
-    if (!hasWhatsapp) window.location.href = mailtoUrl(subject, body);
-  }
+  const { division, setDivision, name, setName, email, setEmail, company, setCompany, brief, setBrief, error, handleSubmit } =
+    useContactForm();
 
   return (
     <SiteShell path="/contato" accent={ACCENT}>
@@ -114,7 +44,7 @@ export default function ContactPage() {
               Qual frente?
             </legend>
             <div className="mt-4 grid gap-3">
-              {DIVISIONS.map((item) => (
+              {CONTACT_DIVISIONS.map((item) => (
                 <label
                   key={item.id}
                   className={`flex cursor-pointer gap-3 rounded-lg border p-4 transition-colors ${

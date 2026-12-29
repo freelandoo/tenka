@@ -47,10 +47,10 @@ export const COLISEU_ESTAGIOS = [
 ];
 
 export const PASSOS = [
-  { nome: 'Conversa', texto: 'Você conta como a empresa funciona hoje e o que mais atrapalha.' },
-  { nome: 'Plano', texto: 'Cortamos o que não precisa existir e definimos o que fazer primeiro.' },
-  { nome: 'Construção', texto: 'Entregamos em partes. Você usa, comenta e revisa antes de ir ao ar.' },
-  { nome: 'No ar', texto: 'Acompanhamos o uso real e ajustamos o que só aparece no dia a dia.' },
+  { title: 'Conversa', description: 'Você conta como a empresa funciona hoje e o que mais atrapalha.' },
+  { title: 'Plano', description: 'Cortamos o que não precisa existir e definimos o que fazer primeiro.' },
+  { title: 'Construção', description: 'Entregamos em partes. Você usa, comenta e revisa antes de ir ao ar.' },
+  { title: 'No ar', description: 'Acompanhamos o uso real e ajustamos o que só aparece no dia a dia.' },
 ];
 
 /** As mesmas respostas já publicadas nas páginas de serviço, para não haver duas versões. */
