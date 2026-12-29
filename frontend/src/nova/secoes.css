@@ -173,6 +173,7 @@
 .nt-planos .nt-lista { margin-bottom: 28px; }
 .nt-planos [data-destaque='true'] .nv-botao { background: var(--nv-tinta); color: #06272a; }
 .nt-secao .nt-nota { max-width: none; margin-top: 24px; }
+.nt-secao .nt-miudo { max-width: 90ch; margin-top: 14px; font-size: .9rem; }
 .nt-nota strong { color: var(--nv-texto); }
 
 .nt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: clamp(20px, 2.6vw, 40px); border-radius: 18px; background: var(--nv-superficie); }

@@ -79,6 +79,10 @@ export default function Precos() {
           Projeto maior, loja ou integração é orçado depois de uma conversa.
           {mensalidade && ` As parcelas já têm a taxa do cartão. Se o Mercado Pago cobrar juros pelo parcelamento, eles aparecem antes de você confirmar.`}
         </p>
+        <p className="nt-nota nt-miudo">
+          O site é seu depois de pago. A hospedagem com a Tenka é opcional: se um dia você quiser cancelar ou levar o site
+          para outra empresa, ele continua sendo seu. Para ficar no ar, todo site precisa de alguma hospedagem.
+        </p>
       </section>
       <Bloco titulo="Seu projeto é maior?">
         <p className="nt-grande">
