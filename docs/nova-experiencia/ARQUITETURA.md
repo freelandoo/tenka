@@ -71,7 +71,11 @@ Movimento reduzido: a cena muda de estado sem animar.
 Para refazer as imagens de `public/nova/`: capturar o canvas em 1100x800 (Group em 1400x560), WebP com transparência.
 
 ## Etapas seguintes
-1. Aberturas (esta). 2. Seções abaixo da abertura, com cases reais. 3. SEO e textos aprovados. 4. Troca das rotas oficiais.
+1. Aberturas (feita). 2. Seções abaixo da abertura, com cases reais (Tech feita em 29/12/2026; faltam Studios, Games e Group). 3. SEO e textos aprovados. 4. Troca das rotas oficiais.
+
+Tech é o modelo: `TechSecoes.tsx` (blocos), `conteudoTech.ts` (textos) e `tech-secoes.css`. Preços vêm de `pricing/plans.ts`,
+dúvidas das páginas de serviço (`seo/routes.ts`) e fatos dos projetos de `cases/`. O ramo escolhido no 3D troca os exemplos.
+Os exemplos por ramo são ilustrativos, não relatos de clientes.
 
 ## Fontes
 [WebGPURenderer](https://threejs.org/manual/pages/webgpurenderer.html) ·

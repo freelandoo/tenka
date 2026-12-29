@@ -54,7 +54,10 @@ const DIVISIONS = [
 const FAQ = routeFor('/contato')?.faq ?? [];
 
 export default function ContactPage() {
-  const [division, setDivision] = useState('games');
+  // `?divisao=tech` chega das páginas de divisão; valor desconhecido cai no padrão.
+  const [division, setDivision] = useState(
+    () => DIVISIONS.find((d) => d.id === new URLSearchParams(window.location.search).get('divisao'))?.id ?? 'games',
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');

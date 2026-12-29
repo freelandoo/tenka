@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import TenkaSymbol from '../components/TenkaSymbol';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { useNoindex } from '../seo/useSeo';
+import Opcoes from './Opcoes';
 import Palco from './Palco';
+import TechSecoes from './TechSecoes';
 import { ABERTURAS, DIVISOES, ETAPAS, RAMOS, ROTAS } from './conteudo';
 import { CONTROLES_INICIAIS, CORES, type Controles, type Divisao, type EventoCena } from './contrato';
 import './nova.css';
@@ -20,6 +22,7 @@ export default function NovaPagina({ divisao }: { divisao: Divisao }) {
   const definir = useCallback<Definir>((p) => setControles((c) => ({ ...c, ...p })), []);
   const abertura = ABERTURAS[divisao];
   const cores = CORES[divisao];
+  const contato = divisao === 'group' ? '/contato' : `/contato?divisao=${divisao}`;
 
   useEffect(() => {
     document.title = `${abertura.nome} — nova experiência`;
@@ -54,64 +57,67 @@ export default function NovaPagina({ divisao }: { divisao: Divisao }) {
               </Link>
             ))}
           <Link to="/projetos" className="nv-nav-projetos">Projetos</Link>
-          <Link to="/contato" className="nv-botao nv-botao--topo">Conversar</Link>
+          <Link to={contato} className="nv-botao nv-botao--topo">Conversar</Link>
         </nav>
       </header>
 
-      <main className="nv-abertura">
-        <div className="nv-texto">
-          <h1>
-            {abertura.titulo.map((t) => (
-              <span key={t.texto} className={t.cor ? 'nv-cor' : undefined}>{t.texto} </span>
-            ))}
-          </h1>
-          <p>{abertura.apoio}</p>
-          {divisao !== 'group' && (
-            <div className="nv-acoes">
-              <Link to="/contato" className="nv-botao">{abertura.acao}</Link>
-              <Link to="/projetos" className="nv-link">Ver projetos</Link>
-            </div>
-          )}
-        </div>
-
-        <div className="nv-experiencia">
-          <div className="nv-moldura">
-            <Palco key={divisao} divisao={divisao} controles={controles} aoEvento={aoEvento} aoFicarPronta={setPronta} />
-            {divisao === 'tech' && pronta && <Divisor valor={controles.divisor} definir={definir} />}
+      <main>
+        <section className="nv-abertura">
+          <div className="nv-texto">
+            <h1>
+              {abertura.titulo.map((t) => (
+                <span key={t.texto} className={t.cor ? 'nv-cor' : undefined}>{t.texto} </span>
+              ))}
+            </h1>
+            <p>{abertura.apoio}</p>
+            {divisao !== 'group' && (
+              <div className="nv-acoes">
+                <Link to={contato} className="nv-botao">{abertura.acao}</Link>
+                <Link to="/projetos" className="nv-link">Ver projetos</Link>
+              </div>
+            )}
           </div>
-          {divisao === 'group' && <Portas foco={controles.foco} definir={definir} />}
-          {divisao !== 'group' && pronta && (
-            <div className="nv-controles">
-              {divisao === 'tech' && (
-                <Opcoes
-                  legenda="Veja no seu ramo"
-                  itens={RAMOS.map((r) => r.nome)}
-                  ativo={RAMOS.findIndex((r) => r.id === controles.ramo)}
-                  escolher={(i) => definir({ ramo: RAMOS[i].id })}
-                />
-              )}
-              {divisao === 'studios' && (
-                <>
-                  <Opcoes legenda="Etapa" itens={ETAPAS} ativo={controles.etapa} escolher={(etapa) => definir({ etapa })} />
-                  <button type="button" className="nv-secundario" onClick={() => definir({ semente: controles.semente + 1 })}>
-                    Criar outra embalagem
-                  </button>
-                </>
-              )}
-              {divisao === 'games' && (
-                <Jogo
-                  controles={controles}
-                  placar={placar}
-                  definir={definir}
-                  novoGalpao={() => {
-                    setPlacar({ entregues: 0, total: placar.total });
-                    definir({ semente: controles.semente + 1, comando: { x: 0, y: 0 } });
-                  }}
-                />
-              )}
+
+          <div className="nv-experiencia">
+            <div className="nv-moldura">
+              <Palco key={divisao} divisao={divisao} controles={controles} aoEvento={aoEvento} aoFicarPronta={setPronta} />
+              {divisao === 'tech' && pronta && <Divisor valor={controles.divisor} definir={definir} />}
             </div>
-          )}
-        </div>
+            {divisao === 'group' && <Portas foco={controles.foco} definir={definir} />}
+            {divisao !== 'group' && (
+              <div className="nv-controles">
+                {pronta && divisao === 'tech' && (
+                  <Opcoes
+                    legenda="Veja no seu ramo"
+                    itens={RAMOS.map((r) => r.nome)}
+                    ativo={RAMOS.findIndex((r) => r.id === controles.ramo)}
+                    escolher={(i) => definir({ ramo: RAMOS[i].id })}
+                  />
+                )}
+                {pronta && divisao === 'studios' && (
+                  <>
+                    <Opcoes legenda="Etapa" itens={ETAPAS} ativo={controles.etapa} escolher={(etapa) => definir({ etapa })} />
+                    <button type="button" className="nv-secundario" onClick={() => definir({ semente: controles.semente + 1 })}>
+                      Criar outra embalagem
+                    </button>
+                  </>
+                )}
+                {pronta && divisao === 'games' && (
+                  <Jogo
+                    controles={controles}
+                    placar={placar}
+                    definir={definir}
+                    novoGalpao={() => {
+                      setPlacar({ entregues: 0, total: placar.total });
+                      definir({ semente: controles.semente + 1, comando: { x: 0, y: 0 } });
+                    }}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+        {divisao === 'tech' && <TechSecoes ramo={controles.ramo} escolherRamo={(ramo) => definir({ ramo })} />}
       </main>
     </div>
   );
@@ -156,27 +162,6 @@ function Divisor({ valor, definir }: { valor: number; definir: Definir }) {
       <span aria-hidden="true">Antes</span>
       <span aria-hidden="true">Depois</span>
     </div>
-  );
-}
-
-function Opcoes({ legenda, itens, ativo, escolher }: {
-  legenda: string;
-  itens: string[];
-  ativo: number;
-  escolher: (i: number) => void;
-}) {
-  return (
-    <fieldset className="nv-opcoes">
-      <legend>{legenda}</legend>
-      <div>
-        {itens.map((nome, i) => (
-          <label key={nome}>
-            <input type="radio" name={legenda} checked={ativo === i} onChange={() => escolher(i)} />
-            <span>{nome}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
