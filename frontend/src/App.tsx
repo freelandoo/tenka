@@ -14,6 +14,7 @@ import { usePageviews } from './lib/usePageviews';
 import ConsentBanner from './components/site/ConsentBanner';
 import WhatsAppDrawer from './components/site/WhatsAppDrawer';
 import SiteParticles from './components/site-particles/SiteParticles';
+import Entrada from './nova/Entrada';
 import RouteTransition from './components/site-transition/RouteTransition';
 import SiteLenis from './components/site-transition/SiteLenis';
 import { shouldTrack } from './lib/analytics';
@@ -52,8 +53,6 @@ const LojaClienteLinkPage = lazyWithRetry(() => import('./pages/LojaClienteLinkP
 const LojaConvitePage = lazyWithRetry(() => import('./pages/LojaConvitePage'));
 // Páginas de construção ("como foi feito") — GSAP, só quando alguém abre uma.
 const CasePage = lazyWithRetry(() => import('./pages/CasePage'));
-// Prévia da nova experiência 3D (docs/nova-experiencia/ARQUITETURA.md).
-const NovaRotas = lazyWithRetry(() => import('./nova/NovaRotas'));
 // Guias de SEO (frente S).
 const GuidePage = lazyWithRetry(() => import('./pages/GuidePage'));
 
@@ -250,7 +249,8 @@ export default function App() {
             </Suspense>
           }
         />
-        <Route path="/novo/*" element={<Suspense fallback={<div className="min-h-dvh bg-[#f6ebde]" />}><NovaRotas /></Suspense>} />
+        {/* Prévia da nova experiência 3D (docs/nova-experiencia/ARQUITETURA.md). */}
+        <Route path="/novo/*" element={<Entrada />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </RouteErrorBoundary>

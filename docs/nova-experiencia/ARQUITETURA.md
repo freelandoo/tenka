@@ -87,6 +87,9 @@ Fora desta etapa, ainda com o visual atual: loja, privacidade, Innovation Week e
 - Divisões: `TechSecoes`, `StudiosSecoes`, `GamesSecoes`, `GroupSecoes`. Internas: `paginas/`, uma por tipo.
 - O conteúdo vem das fontes do site atual (`seo/`, `cases/`, `guides/`, `works/`, `pricing/`, `data/positioning`). Nada foi copiado.
 - `ObjetoVivo.tsx`: objeto 3D que gira e tem uma ação. O modelo fica em `cena/objetos/`; nome, ação e pose inicial, em `OBJETOS`.
+- `Logo.tsx`: traçado original de `public/images/brand/`. Não usar `components/TenkaSymbol.tsx`, que é um redesenho diferente da marca.
+- `Entrada.tsx`: tela de carregamento de `/novo/*`. O símbolo se monta uma vez (0,95 s) enquanto a página e o 3D chegam por baixo.
+- `parcelas.ts`: 6x no cartão com a conta do link de pagamento (taxa de 4,98% repassada). Os juros do Mercado Pago não entram, porque só aparecem no pagamento.
 - Os exemplos por ramo da Tech são ilustrativos, não relatos de clientes.
 
 ## Fontes

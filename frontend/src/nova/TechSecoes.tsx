@@ -4,6 +4,7 @@ import Elo from './Elo';
 import ObjetoVivo from './ObjetoVivo';
 import Opcoes from './Opcoes';
 import { COLISEU_ESTAGIOS, DUVIDAS, FRENTES, PASSOS } from './conteudoTech';
+import { VEZES, parcelar } from './parcelas';
 import { RAMOS } from './conteudo';
 import type { Ramo } from './contrato';
 
@@ -90,7 +91,7 @@ export default function TechSecoes({ ramo, escolherRamo }: { ramo: Ramo; escolhe
             {PLANS.map((p) => (
               <div key={p.id}>
                 <dt>Site {p.name}<span>{p.tagline}</span></dt>
-                <dd>R$ {formatBRL(p.price)}</dd>
+                <dd>R$ {formatBRL(p.price)}<span>ou {VEZES}x de R$ {parcelar(p.price).parcela}</span></dd>
               </div>
             ))}
             <div>
@@ -98,7 +99,7 @@ export default function TechSecoes({ ramo, escolherRamo }: { ramo: Ramo; escolhe
               <dd>Sob orçamento</dd>
             </div>
           </dl>
-          <p>Sites têm mais R$ {HOSTING.monthly} por mês de hospedagem. O domínio é à parte.</p>
+          <p>Parcelas no cartão, já com a taxa. Sites têm mais R$ {HOSTING.monthly} por mês de hospedagem. O domínio é à parte.</p>
           <Elo para="/precos" className="nv-link">Comparar os planos</Elo>
         </div>
         <div>

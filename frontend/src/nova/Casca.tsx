@@ -1,10 +1,10 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import TenkaSymbol from '../components/TenkaSymbol';
 import { CONTACT_EMAIL, LOCATION_LINE, PHONE_DISPLAY, PHONE_E164 } from '../config/contact';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { useNoindex } from '../seo/useSeo';
 import Elo from './Elo';
+import Logo from './Logo';
 import { ABERTURAS, DIVISOES } from './conteudo';
 import { CORES, type Divisao } from './contrato';
 import './nova.css';
@@ -25,7 +25,7 @@ export default function Casca({ divisao, titulo, jogando, children }: {
   children: ReactNode;
 }) {
   useNoindex();
-  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800');
+  useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;800&family=Montserrat:wght@800');
   const { pathname } = useLocation();
   const { nome } = ABERTURAS[divisao];
   const cores = CORES[divisao];
@@ -41,12 +41,11 @@ export default function Casca({ divisao, titulo, jogando, children }: {
       className="nv-raiz"
       data-divisao={divisao}
       data-jogando={jogando}
-      style={{ '--nv-cor': cores.cor, '--nv-tinta': cores.tinta, '--nv-fundo': cores.fundo } as CSSProperties}
+      style={{ '--nv-cor': cores.cor, '--nv-logo': cores.cor, '--nv-tinta': cores.tinta, '--nv-fundo': cores.fundo } as CSSProperties}
     >
       <header className="nv-topo">
         <Elo para={divisao === 'group' ? '/' : `/${divisao}`} className="nv-marca">
-          <TenkaSymbol className="nv-simbolo" />
-          <span>{nome}</span>
+          <Logo divisao={divisao} />
         </Elo>
         <nav aria-label="Principal">
           <div className="nv-nav">

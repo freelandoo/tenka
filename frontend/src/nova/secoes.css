@@ -50,7 +50,7 @@
 .nt-precos dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 18px 0; border-top: 1px solid var(--nv-linha); }
 .nt-precos dt { font-size: 1.2rem; font-weight: 600; }
 .nt-precos dt span { display: block; margin-top: 2px; color: var(--nv-suave); font-size: 1rem; font-weight: 400; }
-.nt-precos dd { margin: 0; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nt-precos dd { margin: 0; text-align: right; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .nt-final { --nt-sobre: #06272a; background: var(--nv-cor); color: var(--nt-sobre); }
 [data-divisao='studios'] .nt-final { --nt-sobre: #fff; background: var(--nv-tinta); }
@@ -160,10 +160,14 @@
 
 .nt-planos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .nt-planos > li { display: flex; flex-direction: column; padding: clamp(22px, 2.4vw, 36px); border-radius: 16px; background: var(--nv-superficie); }
-.nt-planos > li[data-destaque='true'] { --nv-texto: #fff6ec; --nv-suave: #c9bdb3; --nv-tinta: #00d9e0; background: #1b1613; color: var(--nv-texto); }
+.nt-planos > li[data-destaque='true'] { --nv-texto: #fff6ec; --nv-suave: #c9bdb3; --nv-tinta: #00d9e0; --nv-linha: rgb(255 246 236 / .2); background: #1b1613; color: var(--nv-texto); }
 .nt-planos h2 { font-size: 1.7rem; }
 .nt-planos p { margin-top: 8px; }
 .nt-planos strong { margin: 28px 0 18px; font-size: clamp(2.6rem, 4.6vw, 4.4rem); font-weight: 800; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+.nt-planos strong + .nt-parcela { margin: -6px 0 0; color: var(--nv-texto); font-size: 1.15rem; }
+.nt-parcela span { display: block; color: var(--nv-suave); font-size: 1rem; }
+.nt-secao .nt-hospedagem { margin: 14px 0 20px; padding-top: 14px; border-top: 1px solid var(--nv-linha); color: var(--nv-texto); font-weight: 600; }
+.nt-precos dd span { display: block; color: var(--nv-suave); font-size: 1rem; font-weight: 400; }
 .nt-planos small { font-size: .42em; letter-spacing: 0; }
 .nt-planos .nv-botao { margin-top: auto; }
 .nt-planos .nt-lista { margin-bottom: 28px; }

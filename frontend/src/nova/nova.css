@@ -28,8 +28,8 @@
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
   padding: max(18px, env(safe-area-inset-top)) var(--nv-lado) 18px;
 }
-.nv-marca { display: flex; align-items: center; gap: 10px; font-size: clamp(1.1rem, 1.7vw, 1.5rem); font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
-.nv-simbolo { width: 1.5em; height: 1.5em; color: var(--nv-tinta); }
+.nv-marca { flex: none; }
+.nv-marca svg { display: block; width: clamp(150px, 15vw, 216px); }
 .nv-topo nav, .nv-nav { display: flex; align-items: center; gap: clamp(14px, 2.2vw, 34px); font-weight: 600; }
 .nv-topo nav a:not(.nv-botao):hover, .nv-link:hover { text-decoration: underline; text-underline-offset: 5px; }
 

@@ -115,3 +115,5 @@ Sem navegador, build, commit ou dependências novas. Alterações restritas a `c
 
 ## Rodada 4: revisão do Claude
 Aceita. Os cinco objetos foram vistos na página, com ação, giro por teclado e semente. Lentes e camadas dos óculos estão legíveis; o símbolo funciona nos fundos claro e escuro. Próximos ajustes saem da conversa com o operador.
+
+Correção do Claude em 29/12/2026: `simbolo.ts` seguia `TenkaSymbol.tsx`, que não é a marca real. Passou a usar os dois triângulos de `public/images/brand/`.
