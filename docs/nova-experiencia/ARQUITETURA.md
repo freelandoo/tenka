@@ -7,7 +7,7 @@ Para trabalhar nele, use a skill `tenka-frontend`.
 O visual e o preço estão em commits separados, então dá para voltar um sem o outro.
 
 1. **Na hora:** Vercel, projeto do site, Deployments, versão anterior, *Instant Rollback*. Volta o site inteiro; a loja continua cobrando R$ 400, porque o preço está no banco.
-2. **De vez:** `git revert 3d83670` em `master` e push. O visual antigo volta e o Essencial continua R$ 400. Ensaiado em 29/12/2026: build e 120 testes passaram.
+2. **De vez:** `git revert 3d83670` em `master` e push. O visual antigo volta e o Essencial continua R$ 400. Ensaiado em 29/12/2026: build e 120 testes passaram. Apague também `frontend/src/nova/regras.test.ts`, que cobra regras do visual novo.
 3. **Preço também:** `git revert 2b80259` e uma migração nova voltando `price_cents` para 30000. Não apague a 0095, que já rodou.
 
 A tag `site-antigo` marca a última versão publicada antes da troca.
