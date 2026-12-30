@@ -111,10 +111,10 @@ export function FinanceLedgerView({ filters, onFiltersChange }: {
     </div>}
     {error && <p role="alert">Não foi possível consultar os pagamentos. <button type="button"
       className="panel-link" onClick={() => setRevision((value) => value + 1)}>Tentar novamente</button></p>}
-    <div className="finance-table-wrap" aria-busy={loading}><table className="finance-table">
+    <div className="finance-table-wrap ledger-list" aria-busy={loading}><table className="finance-table">
       <thead><tr><th>Origem / descrição</th><th>Cliente</th><th>Vencimento</th><th>Pagamento</th>
         <th>Valor</th><th>Meio</th><th>Status</th></tr></thead>
-      <tbody>{!loading && ledger?.rows.map((row) => <tr key={row.id}>
+      <tbody>{!loading && ledger?.rows.map((row) => <tr className="ledger-entry" key={row.id}>
         <td>{gestaoV2 ? <button className="ledger-open" onClick={() => setDetail(row.id)}>
           {originNames[row.origin]} · {row.description}
         </button> : <strong>{originNames[row.origin]} · {row.description}</strong>}
@@ -123,12 +123,12 @@ export function FinanceLedgerView({ filters, onFiltersChange }: {
             paymentId={row.id.replace(/^asaas:/, '')} amountCents={row.amount_cents}
             onDone={() => setRevision((value) => value + 1)} /></div>}</td>
         <td><ClientLink id={row.client_id}>{row.client_name || '—'}</ClientLink></td>
-        <td>{row.due_date ? formatDate(row.due_date) : '—'}</td>
-        <td>{row.paid_at ? new Date(row.paid_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—'}</td>
+        <td data-label="Vencimento">{row.due_date ? formatDate(row.due_date) : '—'}</td>
+        <td data-label="Pagamento">{row.paid_at ? new Date(row.paid_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—'}</td>
         <td>{formatCurrencyFromCents(row.amount_cents)}
           {row.status === 'paid' && row.net_cents !== row.amount_cents &&
             <small>Líquido: {formatCurrencyFromCents(row.net_cents)}</small>}</td>
-        <td>{row.method ? methodNames[row.method] : 'Não identificado'}
+        <td data-label="Meio">{row.method ? methodNames[row.method] : 'Não identificado'}
           <small>{row.provider === 'asaas' ? 'Asaas' : row.provider === 'mercadopago' ? 'Mercado Pago' : 'Origem não identificada'}</small></td>
         <td><span className={`finance-badge finance-badge--${row.status}`}>{statusNames[row.status]}</span>
           {row.status === 'pending' && row.due_date && row.due_date < today &&
@@ -136,7 +136,7 @@ export function FinanceLedgerView({ filters, onFiltersChange }: {
       </tr>)}{!error && !loading && !ledger?.rows.length && <tr><td colSpan={7}>Nenhum registro neste mês para os filtros.</td></tr>}</tbody>
     </table></div>
     <div className="finance-filters">
-      <span>{loading ? 'Consultando…' : error ? 'Dados indisponíveis' : `${ledger?.total ?? 0} registro(s)`}</span>
+      <span>{loading ? 'Consultando…' : error ? 'Dados indisponíveis' : `${ledger?.total ?? 0} ${ledger?.total === 1 ? 'registro' : 'registros'}`}</span>
       <button type="button" disabled={loading || page === 1} onClick={() => setPage((value) => value - 1)}>Anterior</button>
       <span>Página {page}</span>
       <button type="button" disabled={loading || !ledger || page * ledger.pageSize >= ledger.total}

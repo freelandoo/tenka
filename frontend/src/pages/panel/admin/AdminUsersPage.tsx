@@ -294,8 +294,8 @@ export default function AdminUsersPage() {
                         {user.active ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>
-                    <td>{formatDate(user.created_at)}</td>
-                    <td
+                    <td data-label="Desde">{formatDate(user.created_at)}</td>
+                    <td data-label="Projetos"
                       style={{ maxWidth: 220 }}
                       title={user.projectNames.join(', ') || undefined}
                     >
@@ -307,7 +307,7 @@ export default function AdminUsersPage() {
                             display: 'block',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
+                            whiteSpace: gestaoV2 ? 'normal' : 'nowrap',
                           }}
                         >
                           {user.projectNames.join(', ')}
@@ -477,7 +477,7 @@ function CreateUserModal({
   const { requestClose, prompt } = useDraftClose(isDirty, submitting, onClose);
   return (
     <>
-    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="create-user-title" onClose={requestClose}>
+    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} closeButton labelledBy="create-user-title" onClose={requestClose}>
       <form onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 18 }}>
         <div>
           <p className="panel-eyebrow" style={{ marginBottom: 8 }}>

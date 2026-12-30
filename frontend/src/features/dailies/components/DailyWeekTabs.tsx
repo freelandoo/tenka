@@ -60,7 +60,16 @@ export function DailyWeekTabs({ weeks, today, summaries, activeWeekStart, onSele
   useEffect(() => {
     const box = list.current;
     const tab = box?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (box && tab) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
+    if (!box || !tab) return;
+    const center = () => {
+      const active = tab.getBoundingClientRect();
+      box.scrollLeft += active.left - box.getBoundingClientRect().left - (box.clientWidth - active.width) / 2;
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(box);
+    observer.observe(tab);
+    return () => observer.disconnect();
   }, [activeWeekStart]);
 
   return (

@@ -173,8 +173,163 @@
 /* O menu e as abas já dizem onde a pessoa está: a etiqueta sobre o título só repetia. */
 .workspace header .panel-eyebrow { display: none; }
 @media (min-width: 761px) and (max-width: 1500px) {
-  .workspace .users-table:not(.audit-table) :is(th,td):nth-child(5) { display: none; }
   .workspace .users-table:not(.audit-table) :is(th,td) { padding-inline: 10px; }
 }
 @media (max-width: 760px) { .workspace .panel-section__head .panel-link { min-height: 44px; } }
 .section-tabs__count { margin-left: 7px; border-radius: 7px; padding: 1px 7px; font-size: 13px; font-weight: 650; background: #fff3d9; color: #78491b; }
+
+/* O conteúdo da tabela pode rolar sem alargar a página de auditoria. */
+.workspace .audit-page { grid-template-columns: minmax(0,1fr); }
+.workspace .audit-page > * { min-width: 0; }
+@media (min-width: 1251px) and (max-width: 1500px) {
+  .workspace .audit-filters { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+
+.gestao-layer .panel-drawer:has(#new-client-link-title,#reconcile-title) { width: min(600px,100%); }
+.gestao-layer .link-builder fieldset label {
+  padding: 12px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.gestao-layer .link-builder fieldset label:has(:checked) {
+  border-color: var(--panel-accent);
+  background: var(--panel-accent-soft);
+}
+.gestao-layer .link-builder fieldset label:focus-within { outline: 2px solid var(--panel-accent); outline-offset: 1px; }
+.gestao-layer .draft-actions > span { flex-wrap: wrap; }
+.gestao-layer .daily-steps__item:disabled { opacity: 1; color: var(--panel-text-dim); }
+.gestao-layer .pe__field > span { font-size: 14px; text-transform: none; letter-spacing: 0; }
+.gestao-layer .gestao-results button { min-height: 44px; text-align: left; }
+.gestao-layer .gestao-results small { padding: 12px 10px 4px; color: var(--panel-text-dim); font-weight: 600; }
+.workspace .section-tabs { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 760px) {
+  .gestao-v2 .notif-anchor { position: static; }
+  .gestao-v2 .notif-pop {
+    top: calc(100% + 4px);
+    right: calc(12px + var(--panel-safe-right));
+    width: min(380px, calc(100% - 24px - var(--panel-safe-left) - var(--panel-safe-right)));
+  }
+  .gestao-layer .history-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .workspace .work-stages > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .workspace .work-stages { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 0; overflow: visible; }
+  .workspace .leads__open :is(.leads__client,.leads__contact-item) { white-space: normal; overflow-wrap: anywhere; }
+  .workspace .work-stages button { white-space: normal; text-align: left; justify-content: space-between; min-height: 44px; padding-inline: 10px; }
+  .workspace .section-tabs { column-gap: 14px; }
+  :is(.workspace,.gestao-layer) .section-tabs:has(> :nth-child(5)) {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 4px;
+    padding: 4px;
+    background: var(--panel-surface-2);
+    border: 1px solid var(--panel-line);
+    border-radius: 12px;
+  }
+  :is(.workspace,.gestao-layer) .section-tabs:has(> :nth-child(5)) button {
+    flex: 1 0 28%;
+    min-width: max-content;
+    border: 0;
+    border-radius: 8px;
+    min-height: 44px;
+    font-size: 13px;
+    margin: 0;
+    padding-inline: 4px;
+  }
+  :is(.workspace,.gestao-layer) .section-tabs button[aria-current=page] {
+    background: var(--panel-surface);
+    box-shadow: 0 1px 3px var(--panel-line);
+  }
+
+  /* Mesmo registro e links da tabela, com todos os dados à vista. */
+  .workspace .ledger-list :is(table,tbody) { display: block; min-width: 0; width: 100%; }
+  .workspace .ledger-list thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .workspace .ledger-list .ledger-entry {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(106px,.85fr);
+    grid-template-areas: 'origin amount' 'client status' 'due paid' 'method method';
+    gap: 10px;
+    padding: 16px;
+    border-bottom: 1px solid var(--panel-line);
+  }
+  .workspace .ledger-list .finance-table .ledger-entry td {
+    display: block;
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .workspace .ledger-entry td:nth-child(1) { grid-area: origin; }
+  .workspace .ledger-entry td:nth-child(2) { grid-area: client; }
+  .workspace .ledger-entry td:nth-child(3) { grid-area: due; }
+  .workspace .ledger-entry td:nth-child(4) { grid-area: paid; }
+  .workspace .ledger-entry td:nth-child(5) { grid-area: amount; font-weight: 650; font-size: 16px; }
+  .workspace .ledger-entry td:nth-child(6) { grid-area: method; }
+  .workspace .ledger-entry td:nth-child(7) { grid-area: status; }
+  .workspace .ledger-entry td:is(:nth-child(4),:nth-child(5),:nth-child(7)) { text-align: right; }
+  .workspace .ledger-entry [data-label]::before { display: block; content: attr(data-label); color: var(--panel-text-dim); font-size: 12px; }
+}
+.gestao-layer .gestao-results [role=group] { display: grid; min-width: 0; }
+
+
+.gestao-layer .panel-drawer:has(> .drawer-close) { position: relative; }
+.gestao-layer .panel-drawer:has(> .drawer-close) :is(h2,.panel-eyebrow) { padding-right: 40px; }
+.gestao-layer .drawer-close {
+  position: absolute;
+  right: calc(16px + var(--panel-safe-right));
+  top: calc(16px + var(--panel-safe-top));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--panel-text-dim);
+}
+.gestao-layer .drawer-close:is(:hover,:focus-visible) { color: var(--panel-text); background: var(--panel-surface-2); }
+.gestao-layer .daily-step-title:focus { outline: none; }
+.gestao-layer .daily-step-title { font-weight: 650; }
+
+@media (max-width: 760px) {
+  .gestao-layer .drawer-close { right: calc(6px + var(--panel-safe-right)); }
+  .workspace .users-table:not(.audit-table) td[data-label] { display: flex; gap: 10px; }
+  .workspace .users-table td[data-label]::before { content: attr(data-label); color: var(--panel-text-dim); min-width: 64px; }
+  .workspace .users-table td[data-label] span { white-space: normal; overflow-wrap: anywhere; }
+  .workspace .users-table td:last-child { margin-top: 8px; }
+}
+.workspace .legacy-editor .slide-placeholder {
+  background: var(--panel-surface);
+  color: var(--panel-text);
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+/* Os contratos também aparecem em colunas estreitas no monitor. */
+.workspace .project-payments__group { container-type: inline-size; }
+@container (max-width: 520px) {
+  .workspace .project-payments__row {
+    grid-template-columns: 26px minmax(0,1fr) auto;
+    padding: 12px 4px;
+    gap: 6px;
+  }
+  .workspace .project-payments__row :is(.fees__name,.fees__client,.project-payments__progress) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .workspace .project-payments__row > :is(.project-payments__progress,.fees__due,.project-payments__date-button) {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .workspace .project-payments__row > .project-payments__date-editor { grid-area: 3 / 1 / auto / -1; }
+  .workspace .project-payments__row > .project-payments__status { grid-area: 2 / 3; justify-self: end; }
+  .workspace .project-payments__row > :is(.project-payments__total,.costs__amount) { grid-area: 1 / 3; justify-self: end; }
+  .workspace .project-payments__row > .project-payments__actions { grid-column: 1 / -1; justify-self: end; gap: 6px; }
+  .workspace .project-payments__actions .panel-iconbtn { width: 44px; height: 44px; }
+  .workspace .project-payments__row > .project-payments__individual-hint { display: none; }
+  .workspace .project-payments__quick-add { width: 32px; height: 32px; }
+  .workspace .project-payments__expand { height: 44px; }
+}

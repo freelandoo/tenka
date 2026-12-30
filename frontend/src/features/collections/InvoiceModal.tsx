@@ -1,3 +1,5 @@
+import { gestaoV2 } from '../panel/gestao';
+import { useDraftClose } from '../panel/useDraftClose';
 import { useState } from 'react';
 import { FileText, LoaderCircle } from 'lucide-react';
 import { ApiError } from '../../lib/api/client';
@@ -35,6 +37,7 @@ export function InvoiceModal({ entry, onClose, onSaved }: {
   const [requires, setRequires] = useState(entry.requiresInvoice);
   const [busy, setBusy] = useState(false);
 
+  const { requestClose, prompt } = useDraftClose(!!file || !!number || requires !== entry.requiresInvoice, busy, onClose);
   const tooBig = !!file && file.size > INVOICE_MAX_BYTES;
   const notPdf = !!file && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf');
 
@@ -53,7 +56,7 @@ export function InvoiceModal({ entry, onClose, onSaved }: {
   };
 
   return (
-    <PanelOverlay variant="modal" labelledBy="invoice-modal-title" onClose={() => !busy && onClose()}>
+    <><PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} closeButton labelledBy="invoice-modal-title" onClose={requestClose}>
       <div style={{ display: 'grid', gap: 16 }}>
         <div>
           <h2 id="invoice-modal-title">Nota fiscal · {entry.clientName}</h2>
@@ -90,8 +93,8 @@ export function InvoiceModal({ entry, onClose, onSaved }: {
           A nota fica registrada no histórico do cliente. Envie o PDF junto da mensagem no WhatsApp.
         </p>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button type="button" className="panel-btn panel-btn--ghost" disabled={busy} onClick={onClose}>Cancelar</button>
+        <div className="draft-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <button type="button" className="panel-btn panel-btn--ghost" disabled={busy} onClick={requestClose}>Cancelar</button>
           <button type="button" className="panel-btn panel-btn--primary"
             disabled={busy || tooBig || notPdf || (!file && requires === entry.requiresInvoice)}
             onClick={() => void save()}>
@@ -102,6 +105,6 @@ export function InvoiceModal({ entry, onClose, onSaved }: {
           </button>
         </div>
       </div>
-    </PanelOverlay>
+    </PanelOverlay>{prompt}</>
   );
 }

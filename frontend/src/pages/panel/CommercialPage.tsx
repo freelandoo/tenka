@@ -158,7 +158,7 @@ function Conversion({ lead, initialAmount, close, refresh }: { lead: SiteLead; i
   }
   const [dirty, setDirty] = useState(false);
   const { requestClose, prompt } = useDraftClose(dirty, busy, close);
-  return <><PanelOverlay variant="drawer" labelledBy="conversion-title" onClose={requestClose}>
+  return <><PanelOverlay variant="drawer" closeButton labelledBy="conversion-title" onClose={requestClose}>
     <form className="work-form" onChange={() => setDirty(true)} onSubmit={submit}>
       <h2 id="conversion-title">Preparar projeto</h2>
       <p>{company(lead)} · {lead.name}</p>

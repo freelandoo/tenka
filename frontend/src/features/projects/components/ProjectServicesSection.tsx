@@ -320,7 +320,7 @@ function ServiceFormOverlay({ projectId, service, onClose, onSaved }: {
       toast('error', messages[code] ?? (code || 'Falha ao salvar o serviço. Seus dados foram mantidos.'));
     } finally { setSubmitting(false); }
   };
-  return createPortal(<><PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="service-form-title" onClose={close}>
+  return createPortal(<><PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} closeButton labelledBy="service-form-title" onClose={close}>
     <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
       <div><p className="panel-eyebrow" style={{ marginBottom: 8 }}>{isEdit ? 'Editar serviço' : 'Novo serviço recorrente'}</p><h2 id="service-form-title">{isEdit ? service.name : 'Adicionar serviço'}</h2></div>
       <div className="panel-field"><label htmlFor="service-name">Nome *</label><input id="service-name" className="panel-input" maxLength={120} value={form.name} placeholder="Hospedagem, suporte, renovação anual…" onChange={(event) => set('name', event.target.value)} /></div>

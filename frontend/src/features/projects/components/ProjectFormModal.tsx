@@ -349,7 +349,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
   const { requestClose, prompt } = useDraftClose(isDirty, submitting, onClose);
   return (
     <>
-    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="project-form-title" onClose={requestClose}>
+    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} closeButton labelledBy="project-form-title" onClose={requestClose}>
       <form onSubmit={onSubmit} noValidate style={{ display: 'grid', gap: 20 }}>
         <div>
           <p className="panel-eyebrow" style={{ marginBottom: 8 }}>

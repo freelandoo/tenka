@@ -103,3 +103,23 @@ Pedido do operador: clicar numa pessoa e ver tudo dela cruzado, e um Financeiro 
 Conferido em banco de demonstração, 390 e 1366px: as seis seções, abrir pelo Financeiro, busca, Cobranças, conversa e Comercial, voltar do navegador, cliente vazio, descarte de rascunho e registro de contato. Não conferido: clientes reais, aparelho físico e envio de cobrança.
 
 Para desfazer, reverta o commit que criou a ficha.
+
+## Revisão visual do painel · 30/12/2026
+
+Base 46fd427 na branch `codex/tenka-gestao-revisao-visual`. A gestão de demonstração está em [5199/local](http://127.0.0.1:5199/local) com a API 8199 que inclui a ficha do cliente. A prévia 5198 usa outra base de demonstração e uma API anterior sem o resumo da ficha. Foi usada para [equipe](http://127.0.0.1:5198/local/equipe) e [cliente](http://127.0.0.1:5198/local/cliente). Não há instalação, migração ou alteração de API.
+
+### Decisão e integração
+
+1. **Navegação e leitura.** As áreas financeiras e a pesquisa usam a mesma definição de abas. A busca separa ações, clientes e páginas, aceita setas e Enter e preserva os limites de perfil. A falha na lista de clientes deixa as páginas pesquisáveis. As abas quebram linha no celular e a diária mantém a semana ativa visível.
+2. **Dados em telas estreitas.** As movimentações usam a mesma tabela, com cada linha organizada em uma ficha no celular. As colunas de contratos se adaptam ao espaço disponível. A quebra de linha evita cortar nomes, etapas e notificações. Quadros, semanas e painéis em sequência mantêm rolagem interna quando necessária. Critério baseado em [refluxo de conteúdo da WCAG](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+3. **Formulários.** O painel lateral compartilhado oferece botão de fechar, retorno de foco e confirmação para alterações pendentes. Nota fiscal, conciliação e novo link usam esse padrão na gestão V2. A seleção de cliente ignora respostas antigas e permite nova tentativa em caso de falha. A etapa vazia oferecida ao abrir o plano deixa de provocar gravação por si só. Mantida a divisão automática com valores. O mês de reativação é inicializado antes da interação.
+4. **Verificação e recuperação.** A revisão não muda cálculo financeiro, regras de acesso ou contratos de gravação. Para desfazer a interface, reverta o commit desta revisão. A flag existente continua disponível para alternar a interface.
+
+### Evidência local
+
+- `npm run build` em frontend passou, incluindo Innovation Week. O empacotador ainda avisa sobre arquivos acima de 500 kB.
+- `node node_modules/vitest/vitest.mjs run src --maxWorkers=3` passou com 461 testes em 77 arquivos. O ambiente simulado ainda emite o aviso sobre canvas. Uma execução intermediária expôs falha intermitente em “Usar próximo ciclo”. A suíte passou após ajustar a inicialização do mês.
+- Chrome isolado com dados de demonstração. Galeria local fora do Git com 77 pares de capturas em 1366 e 390 px e três detalhes móveis, 157 imagens decodificadas. Sem transbordamento horizontal do documento nos pares. Abas financeiras e notificações também conferidas em 320, 360 e 768 px.
+- Verificados busca com teclado, navegação por perfil, abas da ficha e do financeiro, confirmação de descarte e retorno com dados, validação de diária e reabertura do plano sem duplicar etapas. O rascunho de teste do Catálogo da oficina ficou com a entrada original após remover as linhas vazias de teste. O indicador de rascunho pode continuar visível nessa base.
+- [Contraste mínimo](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) como referência. A medição simples de RGB gerou falso positivo no quadro de projetos com `color(srgb)` (14,7 para 1 após conversão). A amostra laranja do editor de slides antigos preserva as cores do conteúdo, inclusive texto branco pequeno a 3,8 para 1. Essa amostra não é usada pela página inicial atual.
+- Limites da revisão incluem aparelho físico, todas as combinações de dados e permissões, integrações externas, envio de mensagens, ativação de cobranças e produção.

@@ -175,14 +175,14 @@ export function ProjectPaymentPlanDrawer({
         }
         const splitCorrectedDefault = correctionPaymentId && appendStage
           && loaded.length === 1 && isDefaultProjectPayment(loaded[0], project.value_cents);
-        const opened = splitCorrectedDefault ? quickSplit(project.value_cents, loaded[0])
-          : correctionPaymentId ? loaded : appendStage
-          ? loaded.length === 0 || (loaded.length === 1
-              && isDefaultProjectPayment(loaded[0], project.value_cents))
-            ? quickSplit(project.value_cents, loaded[0])
-            : [...loaded, emptyStage(loaded.length)]
-          : loaded;
-        lastSavedRef.current = serializedDraft(loaded);
+        const splitDefault = appendStage && !correctionPaymentId && (loaded.length === 0
+          || (loaded.length === 1 && isDefaultProjectPayment(loaded[0], project.value_cents)));
+        const appendBlank = appendStage && !correctionPaymentId && !splitDefault;
+        const opened = splitCorrectedDefault || splitDefault ? quickSplit(project.value_cents, loaded[0])
+          : appendBlank ? [...loaded, emptyStage(loaded.length)] : loaded;
+        // A linha vazia oferecida pelo atalho só vira rascunho após uma edição.
+        // A divisão automática, que já distribui valores, continua sendo salva.
+        lastSavedRef.current = serializedDraft(appendBlank ? opened : loaded);
         rowsRef.current = opened;
         loadedRef.current = true;
         setRows(opened);
@@ -480,9 +480,9 @@ export function ProjectPaymentPlanDrawer({
         <span className={summary.remaining > 0 ? 'is-warning' : undefined}>Restante a combinar <strong>{formatCurrencyFromCents(Math.max(0, summary.remaining))}</strong></span>
         {summary.remaining < 0 && <span className="is-warning">Valor excedido <strong>{formatCurrencyFromCents(-summary.remaining)}</strong></span>}
       </div>
-      <div className="finance-editor__actions">
+      <div className="finance-editor__actions draft-actions">
         <span className="panel-field__hint">O rascunho é salvo automaticamente. Nenhuma cobrança é criada antes da ativação.</span>
-        <button type="button" className="panel-btn" disabled={busy || !rowsValid || summary.remaining < 0} onClick={() => void activate()}><Check size={14} /> Salvar e ativar</button>
+        <button type="button" className="panel-btn panel-btn--primary" disabled={busy || !rowsValid || summary.remaining < 0} onClick={() => void activate()}><Check size={14} /> Salvar e ativar</button>
       </div>
     </>}
   </PanelOverlay>;

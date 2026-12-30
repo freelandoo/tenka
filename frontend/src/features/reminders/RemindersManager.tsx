@@ -190,7 +190,7 @@ export function RemindersManager() {
       {gestaoV2 ? <h2 id="reminder-form-title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h2>
         : <h3 className="panel-card__title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h3>}
       {!editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" style={{ justifySelf: 'start' }}
-        onClick={() => { setForm({ ...blank(), name: 'Resumo de vendas', localTime: '17:00', sectionKeys: ['sales'] }); setPreview(''); }}>
+        onClick={() => { setDirty(true); setForm({ ...blank(), name: 'Resumo de vendas', localTime: '17:00', sectionKeys: ['sales'] }); setPreview(''); }}>
         Usar modelo de vendas · 17h
       </button>}
       <label style={fieldStyle}>Nome<input className="panel-input" value={form.name} maxLength={120} onChange={(e) => update('name', e.target.value)} /></label>
@@ -233,17 +233,17 @@ export function RemindersManager() {
       {editingId && items.find((item) => item.id === editingId)?.enabled &&
         <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
       {error && <p role="alert" style={{ color: 'var(--panel-danger)' }}>{error}</p>}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {preview && <ReminderMessagePreview message={preview} />}
+      <div className="draft-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" className={`panel-btn panel-btn--sm${gestaoV2 ? ' panel-btn--primary' : ''}`} disabled={busy || !form.name.trim() || !form.weekdays.length || !form.sectionKeys.length} onClick={() => void save()}>{busy ? 'Aguarde…' : 'Salvar rascunho'}</button>
         <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
         {(editingId || gestaoV2) && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={requestClose}>{editingId ? 'Cancelar edição' : 'Cancelar'}</button>}
       </div>
-      {preview && <ReminderMessagePreview message={preview} />}
     </div>
   );
 
   return (<>
-    {open && <PanelOverlay variant="drawer" labelledBy="reminder-form-title" onClose={requestClose}>{fields}</PanelOverlay>}
+    {open && <PanelOverlay variant="drawer" closeButton labelledBy="reminder-form-title" onClose={requestClose}>{fields}</PanelOverlay>}
     {prompt}
     <section className="panel-card" style={{ marginBottom: 20 }} aria-label="Lembretes internos">
       <div className="panel-card__head">

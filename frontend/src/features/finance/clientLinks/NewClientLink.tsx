@@ -1,3 +1,6 @@
+import { gestaoV2 } from '../../panel/gestao';
+import { PanelOverlay } from '../../panel/PanelOverlay';
+import { useDraftClose } from '../../panel/useDraftClose';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchClients } from '../../clients/clientsService';
 import { formatCurrencyFromCents, formatDate } from '../../panel/format';
@@ -34,17 +37,35 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
   const [busy, setBusy] = useState(false);
   const [maxInstallments, setMaxInstallments] = useState(6);
 
-  useEffect(() => { if (!fixedClient) fetchClients().then(setClients).catch(() => {}); }, [fixedClient]);
+  const [retry, setRetry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [clientsFailed, setClientsFailed] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const { requestClose, prompt } = useDraftClose(dirty, busy, onCancel);
+
   useEffect(() => {
+    if (fixedClient) return;
+    let active = true;
+    setClientsFailed(false);
+    fetchClients().then(rows => { if (active) setClients(rows); })
+      .catch(() => { if (active) setClientsFailed(true); });
+    return () => { active = false; };
+  }, [fixedClient, retry]);
+
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
     setSelected(new Set()); setCandidates(null); setExcluded([]); setPaid([]); setShownPaid(new Set());
     if (!clientId) return;
     finance.fetchClientLinkCandidates(clientId).then(({ items, excluded: out, paid: done, cardFeeBps }) => {
+      if (!active) return;
       setCandidates(items); setExcluded(out); setFeeBps(cardFeeBps); setPaid(done ?? []);
       if (preselectUntil) {
         setSelected(new Set(items.filter((c) => c.dueDate && c.dueDate <= preselectUntil).map((c) => c.key)));
       }
-    }).catch(() => toast('error', 'Não foi possível carregar as cobranças do cliente.'));
-  }, [clientId, preselectUntil, toast]);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [clientId, preselectUntil, retry]);
 
   const byProject = useMemo(() => {
     const groups = new Map<string, finance.ClientLinkCandidate[]>();
@@ -72,6 +93,7 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
   const toggle = (key: string) => setSelected(flip(key));
 
   const generate = async () => {
+    if (busy || !chosen.length || failed) return;
     setBusy(true);
     try {
       const link = await finance.createClientLink(clientId, [...selected], maxInstallments, [...shownPaid]);
@@ -81,19 +103,25 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
     } finally { setBusy(false); }
   };
 
-  return <section style={{ display: 'grid', gap: 16 }}>
-    <h2 id="new-client-link-title" className="cart-panel__title">
+  return <>
+  <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} size="fluid" closeButton labelledBy="new-client-link-title" onClose={requestClose}>
+  <section className="link-builder" style={{ display: 'grid', gap: 16 }} onChange={() => setDirty(true)}>
+    <h2 id="new-client-link-title" className={gestaoV2 ? undefined : 'cart-panel__title'}>
       {fixedClient ? `Montar cobrança · ${fixedClient.name}` : 'Novo link de cobrança'}</h2>
     <p className="cart-panel__hint">{fixedClient
       ? 'Marque o que entra nesta cobrança. Já vêm marcados os itens que vencem em até 7 dias; tudo vira um link só.'
       : 'Escolha o cliente e marque as cobranças: etapas, mensalidades e serviços de todos os projetos dele.'}</p>
     {!fixedClient && <label className="panel-field">Cliente
-      <select className="panel-select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+      <select className="panel-select" value={clientId} disabled={busy} onChange={(e) => setClientId(e.target.value)}>
         <option value="">Escolher…</option>
         {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select></label>}
 
-    {clientId && !candidates && <p className="cart-panel__hint">Carregando cobranças…</p>}
+    {(failed || clientsFailed) && <p role="alert">
+      {failed ? 'Não foi possível carregar as cobranças.' : 'Não foi possível carregar os clientes.'}{' '}
+      <button type="button" className="panel-link" onClick={() => setRetry(n => n + 1)}>Tentar novamente</button>
+    </p>}
+    {clientId && !failed && !candidates && <p className="cart-panel__hint">Carregando cobranças…</p>}
     {candidates && !candidates.length && <p className="cart-panel__hint">
       Nenhuma cobrança disponível para este cliente. Cobranças já emitidas no Asaas ou no Mercado Pago, ou em outro link aberto, não aparecem aqui.</p>}
     {byProject.map(([project, items]) => <fieldset key={project} style={{ display: 'grid', gap: 6, border: 0, padding: 0 }}>
@@ -152,13 +180,16 @@ export function NewClientLink({ onCreated, onCancel, fixedClient, preselectUntil
         {automatic ? ` + mensalidade ${formatCurrencyFromCents(automatic)} no cartão automático` : ''}</small>
     </div>}
 
-    <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-      <strong>{selected.size} item(ns) · {formatCurrencyFromCents(total)}</strong>
+    <div className="draft-actions" style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+      <strong>{selected.size} {selected.size === 1 ? 'item' : 'itens'} · {formatCurrencyFromCents(total)}</strong>
       <span style={{ display: 'flex', gap: 8 }}>
-        <button type="button" className="panel-btn panel-btn--ghost" onClick={onCancel}>Cancelar</button>
-        <button type="button" className="panel-btn" disabled={busy || !selected.size} onClick={() => void generate()}>
+        <button type="button" className="panel-btn panel-btn--ghost" disabled={busy} onClick={requestClose}>Cancelar</button>
+        <button type="button" className="panel-btn panel-btn--primary" disabled={busy || !chosen.length || failed} onClick={() => void generate()}>
           {busy ? 'Gerando…' : 'Gerar link'}</button>
       </span>
     </div>
-  </section>;
+  </section>
+  </PanelOverlay>
+  {prompt}
+  </>;
 }

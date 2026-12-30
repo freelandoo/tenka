@@ -5,7 +5,6 @@ import { formatCurrencyFromCents } from '../../panel/format';
 import { useToast } from '../../panel/ToastContext';
 import * as finance from '../financeService';
 import { NewClientLink } from './NewClientLink';
-import { PanelOverlay } from '../../panel/PanelOverlay';
 
 const STATUS = { open: 'Aberto', paid: 'Pago', revoked: 'Revogado' } as const;
 const METHOD = { pix: 'Pix', card: 'Cartão' } as const;
@@ -118,9 +117,7 @@ export function ClientLinksView() {
       <button type="button" className="panel-btn" onClick={() => setCreating(true)}>Novo link de cobrança</button>
       <p className="cart-panel__hint" style={{ margin: 0, flex: '1 1 280px' }}>Junte etapas, mensalidades e serviços de um cliente num link só. O aviso ao cliente fica em Atendimento → Cobranças.</p>
     </div>
-    {creating && <PanelOverlay variant="modal" size="fluid" labelledBy="new-client-link-title" onClose={() => setCreating(false)}>
-      <NewClientLink onCancel={() => setCreating(false)} onCreated={(url) => { setCreating(false); copy(url); load(); }} />
-    </PanelOverlay>}
+    {creating && <NewClientLink onCancel={() => setCreating(false)} onCreated={(url) => { setCreating(false); copy(url); load(); }} />}
 
     {!links ? <p className="cart-panel__hint">Carregando links…</p>
       : !links.length ? <p className="cart-panel__hint">Nenhum link gerado ainda.</p>

@@ -17,20 +17,7 @@ import { ProjectDrawer } from '../../../features/projects/components/ProjectDraw
 import { ProjectFormModal } from '../../../features/projects/components/ProjectFormModal';
 import type { BoardProject } from '../../../features/projects/services/projectsService';
 
-type View = 'history' | 'payments' | 'links' | 'pending' | 'credits' | 'costs' | 'indicators';
-
-/**
- * As áreas seguem o trabalho: o que se moveu, o que falta receber, o que o
- * sistema não resolveu, o que saiu e como fechou. `?aba=` guarda a visão, então
- * os endereços antigos caem na área certa.
- */
-const AREAS: Array<{ label: string; hint: string; views: Array<[View, string]> }> = [
-  { label: 'Movimentações', hint: 'O que entrou e o que falta entrar no mês.', views: [['history', 'Movimentações']] },
-  { label: 'A receber', hint: 'O que foi combinado com cada cliente e os links para cobrar.', views: [['payments', 'Contratos'], ['links', 'Links de cobrança']] },
-  { label: 'A conferir', hint: 'Pagamentos que o sistema não conseguiu ligar sozinho e valores guardados.', views: [['pending', 'Pendências'], ['credits', 'Créditos']] },
-  { label: 'Custos', hint: 'O que a Tenka gastou no mês, com cada cliente e no geral.', views: [['costs', 'Custos']] },
-  { label: 'Resultado', hint: 'Como o mês fechou, por projeto e por cliente.', views: [['indicators', 'Resultado']] },
-];
+import { financeAreas } from '../../../features/finance/financeAreas';
 
 type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
 
@@ -55,7 +42,7 @@ export default function AdminFinancePage() {
       new Set(external.items.map((item) => item.asaas_subscription_id ?? item.asaas_payment_id)).size
       + contacts.items.length)).catch(() => {});
   }, []);
-  const area = AREAS.find((item) => item.views.some(([view]) => view === tab))!;
+  const area = financeAreas.find((item) => item.views.some(([view]) => view === tab))!;
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const selectedProject = selectedProjectId
@@ -75,7 +62,7 @@ export default function AdminFinancePage() {
       </header>
       {gestaoV2 && <>
         <nav className="section-tabs" aria-label="Áreas do financeiro">
-          {AREAS.map((item) => <button key={item.label} type="button" aria-current={item === area ? 'page' : undefined}
+          {financeAreas.map((item) => <button key={item.label} type="button" aria-current={item === area ? 'page' : undefined}
             onClick={() => setTab(item.views[0]![0])}>
             {item.label}{item.label === 'A conferir' && pendingCount > 0 && <b className="section-tabs__count">{pendingCount}</b>}</button>)}
         </nav>

@@ -40,7 +40,7 @@ export function NotificationBell() {
   };
 
   return (
-    <div ref={rootRef} style={{ position: 'relative' }}>
+    <div ref={rootRef} className="notif-anchor">
       <button
         type="button"
         className="panel-iconbtn"

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { gestaoV2 } from './gestao';
 import gsap from 'gsap';
@@ -8,6 +9,8 @@ interface PanelOverlayProps {
   /** 'modal' centraliza; 'drawer' encosta à direita. */
   variant: 'modal' | 'drawer';
   labelledBy: string;
+  /** Formulários sem botão próprio no cabeçalho. */
+  closeButton?: boolean;
   /** Mantém o painel montado, mas o retira da pilha visual durante um modal filho. */
   suspended?: boolean;
   /** Modal 'fluid': a largura acompanha o conteúdo (de 480 a 820px), sem rolagem lateral. */
@@ -39,7 +42,7 @@ function focusableIn(panel: HTMLElement) {
  * ESC, clique no backdrop, bloqueio do scroll de fundo (inclusive contra
  * smooth scroll) e transição GSAP de entrada.
  */
-export function PanelOverlay({ variant, labelledBy, suspended = false, size = 'default', onClose, children }: PanelOverlayProps) {
+export function PanelOverlay({ variant, labelledBy, closeButton, suspended = false, size = 'default', onClose, children }: PanelOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
@@ -138,6 +141,9 @@ export function PanelOverlay({ variant, labelledBy, suspended = false, size = 'd
         className={variant === 'drawer' ? 'panel-drawer' : `panel-modal${size === 'fluid' ? ' panel-modal--fluid' : ''}`}
       >
         {children}
+        {gestaoV2 && variant === 'drawer' && closeButton && (
+          <button type="button" aria-label="Fechar" className="drawer-close" onClick={onClose}><X size={18} /></button>
+        )}
       </div>
     </div>
   );

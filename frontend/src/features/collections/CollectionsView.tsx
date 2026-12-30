@@ -5,7 +5,6 @@ import type { CollectionHandlers } from './CollectionActions';
 import { CollectionRow } from './CollectionRow';
 import { HistoryDrawer } from './HistoryDrawer';
 import { InvoiceModal } from './InvoiceModal';
-import { PanelOverlay } from '../panel/PanelOverlay';
 import { NewClientLink } from '../finance/clientLinks/NewClientLink';
 import * as service from './collectionsService';
 import type { Bucket, CollectionEntry } from './collectionsService';
@@ -96,12 +95,9 @@ export function CollectionsView({ initialClientId = null }: { initialClientId?: 
         <summary className="followup__summary">Já avisados nesta etapa ({done.length})</summary>
         <ul className="followup__rows" style={{ marginTop: 8 }}>{done.map(row)}</ul>
       </details>}
-      {composing && <PanelOverlay variant="modal" size="fluid" labelledBy="new-client-link-title"
-        onClose={() => setComposing(null)}>
-        <NewClientLink fixedClient={{ id: composing.clientId, name: composing.clientName }}
+      {composing && <NewClientLink fixedClient={{ id: composing.clientId, name: composing.clientName }}
           preselectUntil={addDays(today, 7)} onCancel={() => setComposing(null)}
-          onCreated={() => { setComposing(null); toast('success', 'Cobrança montada; a mensagem já está com o link.'); void load(); }} />
-      </PanelOverlay>}
+          onCreated={() => { setComposing(null); toast('success', 'Cobrança montada; a mensagem já está com o link.'); void load(); }} />}
       {invoiceFor && <InvoiceModal entry={invoiceFor} onClose={() => setInvoiceFor(null)}
         onSaved={() => { setInvoiceFor(null); void load(); }} />}
       {opened && <HistoryDrawer entry={opened} busy={busy === opened.clientId} handlers={handlers}

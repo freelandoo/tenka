@@ -1861,6 +1861,7 @@ button.leads__row:hover { background: rgba(255, 255, 255, 0.03); }
 
 /* ============================== NOTIFICAÇÕES ============================= */
 
+.notif-anchor { position: relative; }
 .notif-pop {
   position: absolute;
   top: calc(100% + 10px);

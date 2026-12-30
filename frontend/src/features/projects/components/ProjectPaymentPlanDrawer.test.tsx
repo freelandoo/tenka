@@ -29,6 +29,25 @@ beforeEach(() => {
 });
 
 describe('ProjectPaymentPlanDrawer', () => {
+  it('abrir o atalho e fechar sem editar não acrescenta uma etapa ao rascunho', async () => {
+    const project = { id: 'project-1', name: 'Projeto', value_cents: 250000 };
+    const onClose = vi.fn();
+    vi.mocked(finance.fetchProjectFinance).mockResolvedValue({
+      configured: true, environment: 'sandbox', project: project as finance.ProjectFinance['project'],
+      subscription: null, projectPayments: [], subscriptionPayments: [],
+      paymentPlanDraft: { updatedAt: '2026-09-09T12:00:00.000Z', payments: [{
+        name: 'Sinal', description: '', amountCents: 50000, dueDate: null, kind: 'stage',
+        installmentGroupId: null, installmentNumber: null, installmentCount: null, groupLabel: '',
+      }] },
+    });
+    render(<ProjectPaymentPlanDrawer project={project} appendStage
+      onBack={vi.fn()} onClose={onClose} onSaved={vi.fn()} />);
+    expect(await screen.findByDisplayValue('Etapa 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(finance.savePaymentPlanDraft).not.toHaveBeenCalled();
+  });
+
   it('cria uma divisão rápida que fecha o total e aceita etapas sem data', async () => {
     render(
       <ProjectPaymentPlanDrawer

@@ -125,7 +125,7 @@ export function DailyFormModal({
   });
   const [groups, setGroups] = useState<ReminderGroup[] | null>(null);
   useEffect(() => {
-    stepHeading.current?.closest('.panel-modal')?.scrollTo?.({ top: 0 });
+    stepHeading.current?.closest('.panel-modal, .panel-drawer')?.scrollTo?.({ top: 0 });
     stepHeading.current?.focus();
   }, [step]);
   const [groupsError, setGroupsError] = useState<string | null>(null);
@@ -311,7 +311,7 @@ export function DailyFormModal({
   const { requestClose, prompt } = useDraftClose(isDirty, busy, onClose);
   return (
     <>
-    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} labelledBy="daily-form-title" onClose={requestClose}>
+    <PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} closeButton labelledBy="daily-form-title" onClose={requestClose}>
       <form onSubmit={(event) => {
         if (step === lastStep) void onSubmit(event);
         else { event.preventDefault(); void nextStep(); }

@@ -1,7 +1,7 @@
 import { usePanelConfirm } from '../../panel/usePanelConfirm';
 import { monthComposition, monthStatus, monthTotal, type MonthItem } from './monthComposition';
 import { RecurringItemsBreakdown } from './RecurringItemsBreakdown';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Banknote, ChevronDown, Copy, ExternalLink, LoaderCircle, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { BoardProject } from '../services/projectsService';
@@ -178,7 +178,8 @@ export function SubscriptionList({
     () => subscribeRealtime(['subscription_payments'], () => void loadPayments()),
     [loadPayments],
   );
-  useEffect(() => {
+  // Inicialize o mês antes de liberar o clique em “Usar próximo ciclo”.
+  useLayoutEffect(() => {
     const subscription = manageFinance?.subscription;
     setActivationDueDate(subscription && subscription.status !== 'active'
       ? subscription.next_due_date

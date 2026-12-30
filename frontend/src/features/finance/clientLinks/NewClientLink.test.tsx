@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { fetchClientLinkCandidates } from '../financeService';
 import { NewClientLink } from './NewClientLink';
 
 vi.mock('../financeService', () => ({
@@ -16,11 +17,29 @@ vi.mock('../financeService', () => ({
   createClientLink: vi.fn(),
 }));
 vi.mock('../../clients/clientsService', () => ({ fetchClients: vi.fn().mockResolvedValue([]) }));
-// toast estável, como no app (useCallback); uma função nova por render faria o efeito repetir.
 const toast = vi.fn();
 vi.mock('../../panel/ToastContext', () => ({ useToast: () => ({ toast }) }));
 
 describe('montar cobrança com cliente fixo (Cobranças)', () => {
+  it('permite tentar de novo após falha na lista de cobranças', async () => {
+    vi.mocked(fetchClientLinkCandidates).mockRejectedValueOnce(new Error());
+    render(<NewClientLink fixedClient={{ id: 'c1', name: 'Indemetal' }} onCreated={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByRole('checkbox', { name: /Parcela 2/ })).not.toBeChecked();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('preserva a escolha se cancelar o descarte pelo botão de fechar', async () => {
+    const onCancel = vi.fn();
+    render(<NewClientLink fixedClient={{ id: 'c1', name: 'Indemetal' }} onCreated={vi.fn()} onCancel={onCancel} />);
+    const checkbox = await screen.findByRole('checkbox', { name: /Parcela 2/ });
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
+    expect(checkbox).toBeChecked();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   it('sem escolher cliente; marca só o que vence até a data', async () => {
     render(<NewClientLink fixedClient={{ id: 'c1', name: 'Indemetal' }} preselectUntil="2026-12-08"
       onCreated={vi.fn()} onCancel={vi.fn()} />);
@@ -29,7 +48,7 @@ describe('montar cobrança com cliente fixo (Cobranças)', () => {
     const parcela = await screen.findByRole('checkbox', { name: /Parcela 2/ });
     expect(parcela).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Mensalidade dez/ })).not.toBeChecked();
-    expect(screen.getByText(/1 item\(ns\)/)).toBeInTheDocument();
+    expect(screen.getByText(/1 item ·/)).toBeInTheDocument();
     expect(screen.getByText(/está no link de 01\/12\/2026, que será substituído/)).toBeInTheDocument();
     expect(screen.getByText(/Pix parcelado em 6x, escolhido pelo cliente/)).toBeInTheDocument();
     expect(screen.getByText(/Não entram aqui/)).toBeInTheDocument();

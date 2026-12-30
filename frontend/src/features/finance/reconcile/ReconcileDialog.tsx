@@ -1,3 +1,5 @@
+import { gestaoV2 } from '../../panel/gestao';
+import { useDraftClose } from '../../panel/useDraftClose';
 import { PanelOverlay } from '../../panel/PanelOverlay';
 import { formatCurrencyFromCents, formatDate } from '../../panel/format';
 import type { ExternalPayment } from '../financeService';
@@ -16,9 +18,12 @@ export function ReconcileDialog({ item, clientId, clientName, onClose, onDone, o
 }) {
   const r = useReconcile(item, clientId, onDone);
   const { remaining, step } = r;
+  const dirty = r.extras.length > 0 || !!r.surplusDecision || r.selected.size !== r.suggestion.length
+    || r.suggestion.some(key => !r.selected.has(key)) || Object.keys(r.amounts).length > 0 || Object.keys(r.remainders).length > 0;
+  const { requestClose, prompt } = useDraftClose(dirty, r.busy, onClose);
   const stepIndex = STEPS.findIndex((s) => s.id === step);
 
-  return <PanelOverlay variant="modal" labelledBy="reconcile-title" onClose={onClose}>
+  return <><PanelOverlay variant={gestaoV2 ? 'drawer' : 'modal'} closeButton labelledBy="reconcile-title" onClose={requestClose}>
     <div style={{ display: 'grid', gap: 14 }}>
       <header>
         <p className="panel-eyebrow">Conciliar recebimento · {clientName}</p>
@@ -31,7 +36,7 @@ export function ReconcileDialog({ item, clientId, clientName, onClose, onDone, o
       {!r.context ? <p>{r.error || 'Carregando o cliente…'}</p> : <>
         <nav aria-label="Etapas" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {STEPS.map((s, i) => <button key={s.id} type="button" className="view-tab" aria-current={s.id === step ? 'step' : undefined}
-            aria-selected={s.id === step} disabled={i > 0 && !r.projectId} onClick={() => r.goTo(s.id)}>
+            aria-selected={s.id === step} disabled={r.busy || (i > 0 && !r.projectId)} onClick={() => r.goTo(s.id)}>
             {i + 1}. {s.label}</button>)}
         </nav>
 
@@ -47,19 +52,19 @@ export function ReconcileDialog({ item, clientId, clientName, onClose, onDone, o
           {' '}· distribuído {formatCurrencyFromCents(r.total)} de {formatCurrencyFromCents(item.value_cents)}</p>
         {r.error && <p role="alert" className="finance-warning">{r.error}</p>}
 
-        <footer style={{ display: 'flex', gap: 8, justifyContent: 'space-between' }}>
-          <button type="button" className="panel-btn panel-btn--ghost" onClick={stepIndex > 0 ? r.back : onClose}>
+        <footer className="draft-actions" style={{ display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+          <button type="button" className="panel-btn panel-btn--ghost" onClick={stepIndex > 0 ? r.back : requestClose} disabled={r.busy}>
             {stepIndex > 0 ? 'Voltar' : 'Fechar'}</button>
           <span style={{ display: 'flex', gap: 8 }}>
             {step !== 'review' && remaining === 0 && r.projectId && <button type="button" className="panel-btn panel-btn--ghost"
               onClick={() => r.goTo('review')}>Ir para o resumo</button>}
             {step === 'review'
-              ? <button type="button" className="panel-btn" disabled={r.busy || !r.canSubmit || r.lines.length === 0}
+              ? <button type="button" className="panel-btn panel-btn--primary" disabled={r.busy || !r.canSubmit || r.lines.length === 0}
                 onClick={() => void r.submit()}>{r.busy ? 'Conciliando…' : 'Conciliar'}</button>
-              : <button type="button" className="panel-btn" disabled={!r.projectId} onClick={r.next}>Continuar</button>}
+              : <button type="button" className="panel-btn panel-btn--primary" disabled={!r.projectId} onClick={r.next}>Continuar</button>}
           </span>
         </footer>
       </>}
     </div>
-  </PanelOverlay>;
+  </PanelOverlay>{prompt}</>;
 }

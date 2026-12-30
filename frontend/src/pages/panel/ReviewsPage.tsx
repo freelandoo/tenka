@@ -144,7 +144,7 @@ function Publish({ initial, reviews, close, updated }: {
   }
   const [dirty, setDirty] = useState(false);
   const { requestClose, prompt } = useDraftClose(dirty, busy, close);
-  return <><PanelOverlay variant="drawer" labelledBy="publish-title" onClose={requestClose}>
+  return <><PanelOverlay variant="drawer" closeButton labelledBy="publish-title" onClose={requestClose}>
     <form className="work-form" onChange={() => setDirty(true)} onSubmit={submit}>
       <h2 id="publish-title">Nova entrega</h2>
       {status === 'error' && <button className="panel-btn" type="button" onClick={() => void refresh()}>Recarregar projetos</button>}

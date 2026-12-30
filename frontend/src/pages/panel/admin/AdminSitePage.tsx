@@ -556,7 +556,7 @@ function ImageUrlField({ slide, error, onChange }: ImageUrlFieldProps) {
           />
         ) : (
           <div className="flex h-full items-center justify-center">
-            <span className="text-[9px] font-bold uppercase tracking-[0.3em] text-white/50">
+            <span className={gestaoV2 ? 'slide-placeholder' : 'text-[9px] font-bold uppercase tracking-[0.3em] text-white/50'}>
               Placeholder
             </span>
           </div>
