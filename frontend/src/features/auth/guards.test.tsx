@@ -15,7 +15,7 @@ vi.mock('./AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 
-const home = import.meta.env.VITE_GESTAO_V2 === 'true' ? 'TELA-HOJE' : 'TELA-PROJETOS';
+const home = import.meta.env.VITE_GESTAO_V2 !== 'false' ? 'TELA-HOJE' : 'TELA-PROJETOS';
 const mockedUseAuth = vi.mocked(useAuth);
 
 type AuthValue = ReturnType<typeof useAuth>;

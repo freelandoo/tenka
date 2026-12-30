@@ -87,3 +87,11 @@ Como funciona: `panelNav.ts` guarda itens e abas (`tabs`); `PanelLayout` desenha
 Decisão em aberto: a aba Site edita os slides da página inicial aposentada e salva só no navegador. Não tem efeito no site atual e pode ser apagada com a aprovação do operador.
 
 Conferido no navegador em 390 e 1366px: 19 telas da gestão, a gaveta de lembrete e 6 telas do cliente, sem rolagem lateral, e Hoje da equipe em 1366px. Não conferido: aparelho físico, WhatsApp e Google conectados, lembrete salvo de verdade.
+
+## Publicação · 29/12/2026
+
+Publicado a pedido do operador em duas etapas: servidor e migração 0096 (`7f8c9cc`), conferidos no ar, e depois o painel, ligado por padrão em `features/panel/gestao.ts`.
+
+Para voltar ao painel anterior: definir `VITE_GESTAO_V2=false` na Vercel e publicar de novo, ou reverter o commit que ligou o painel. O estado anterior completo está na tag `painel-antigo`. A migração só acrescenta colunas e uma tabela, então não precisa ser desfeita.
+
+Falhas conhecidas, anteriores a este trabalho: dois testes de `financeClientLinks.test.ts` falham perto do fim do mês, também na versão antiga.

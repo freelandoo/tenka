@@ -82,7 +82,7 @@ seção que surge subindo ao rolar, emoji como ícone.
 
 ## Painel
 
-Na Gestão V2 (`VITE_GESTAO_V2=true`), todas as telas usam a identidade de Hoje: Hanken Grotesk, superfície clara, menu escuro, verde como cor de ação.
+Na Gestão V2 (padrão; `VITE_GESTAO_V2=false` traz o anterior), todas as telas usam a identidade de Hoje: Hanken Grotesk, superfície clara, menu escuro, verde como cor de ação.
 - Cor só pelas variáveis `--panel-*` (definidas em `styles/gestao.css`); gavetas e modais em `gestao-surfaces.css`.
 - `gestao-acabamento.css` é o que tira o visual antigo de `panel.css`. Classe nova com cor clara fixa, maiúscula espaçada ou texto
   abaixo de 12px precisa entrar nele, senão aparece errada no fundo claro.
