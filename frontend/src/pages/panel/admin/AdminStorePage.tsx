@@ -1,3 +1,4 @@
+import { ClientLink } from '../../../features/clients/ClientLink';
 import { gestaoV2 } from '../../../features/panel/gestao';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -51,7 +52,7 @@ function StoreContractLinks() {
       <tbody>{subscriptions.map((charge) => {
         const options = projects.filter((project) => project.client_id === charge.client_id);
         return <tr key={charge.id}>
-          <td><strong>{charge.description}</strong><small>{charge.client_name}{charge.subscription_status === 'cancelled' ? ' · Cancelada' : ''}</small></td>
+          <td><strong>{charge.description}</strong><small><ClientLink id={charge.client_id}>{charge.client_name}</ClientLink>{charge.subscription_status === 'cancelled' ? ' · Cancelada' : ''}</small></td>
           <td>R$ {formatCents(charge.amount_cents)}{charge.interval_months === 12 ? '/ano' : '/mês'}</td>
           <td>{charge.project_id ? charge.project_name || 'Projeto vinculado' : !charge.client_id
             ? 'Aguardando identificação do cliente'

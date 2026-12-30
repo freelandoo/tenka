@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { ClientLink } from '../clients/ClientLink';
 import { gestaoV2 } from '../panel/gestao';
 import { PanelOverlay } from '../panel/PanelOverlay';
 import { useToday } from '../dailies/hooks/useToday';
@@ -121,7 +122,7 @@ export function FinanceLedgerView({ filters, onFiltersChange }: {
           {row.origin === 'asaas_direct' && row.status === 'paid' && <div><UndoReconciliation
             paymentId={row.id.replace(/^asaas:/, '')} amountCents={row.amount_cents}
             onDone={() => setRevision((value) => value + 1)} /></div>}</td>
-        <td>{row.client_name || '—'}</td>
+        <td><ClientLink id={row.client_id}>{row.client_name || '—'}</ClientLink></td>
         <td>{row.due_date ? formatDate(row.due_date) : '—'}</td>
         <td>{row.paid_at ? new Date(row.paid_at).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—'}</td>
         <td>{formatCurrencyFromCents(row.amount_cents)}
@@ -145,7 +146,7 @@ export function FinanceLedgerView({ filters, onFiltersChange }: {
       <div className="work-form">
         <header className="work-top"><h2 id="movement-title">{item.description}</h2>
           <button aria-label="Fechar" onClick={() => setDetail(undefined)}><X /></button></header>
-        <p>{item.client_name || 'Sem cliente'} · {item.context_name || originNames[item.origin]}</p>
+        <p><ClientLink id={item.client_id}>{item.client_name || 'Sem cliente'}</ClientLink> · {item.context_name || originNames[item.origin]}</p>
         <h3>{formatCurrencyFromCents(item.amount_cents)} · {statusNames[item.status]}</h3>
         <dl className="movement-details">
           <dt>Vencimento</dt><dd>{item.due_date ? formatDate(item.due_date) : 'Sem data'}</dd>

@@ -3,7 +3,7 @@ import { apiRequest } from '../../lib/api/client';
 export interface Review {
   id: string; project_id: string; version: number; title: string; description: string; link: string;
   decision: 'approved' | 'changes' | null; feedback: string; created_at: string; reviewed_at: string | null;
-  project_name: string; client_name?: string; author_name?: string; reviewer_name?: string;
+  project_name: string; client_id?: string; client_name?: string; author_name?: string; reviewer_name?: string;
 }
 
 /** Mais recentes primeiro. O portal só devolve as entregas da própria conta. */

@@ -1,3 +1,4 @@
+import { ClientLink } from '../clients/ClientLink';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { fetchClients } from '../clients/clientsService';
@@ -102,7 +103,7 @@ export function FinancePendingView({ projects, profiles, onProjectsChanged, onCo
     <p className="cart-panel__hint">Já foram usados na cobrança. Salve no cadastro só se reconhecer o e-mail:
       ele também dá acesso ao portal do cliente.</p>
     {suggestions.map((s) => <div key={s.id} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-      <span><strong>{s.client_name}</strong> · {s.email}</span>
+      <span><strong><ClientLink id={s.client_id}>{s.client_name}</ClientLink></strong> · {s.email}</span>
       <button type="button" className="panel-btn" disabled={busy}
         onClick={() => void run(() => finance.resolveContactSuggestion(s.id, 'save'), 'E-mail salvo no cadastro.')}>Salvar no cadastro</button>
       <button type="button" className="panel-btn panel-btn--ghost" disabled={busy}
@@ -134,7 +135,7 @@ export function FinancePendingView({ projects, profiles, onProjectsChanged, onCo
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--panel-text-dim)' }}>
           <li>Pagador: {main.payer_name || 'não informado pelo Asaas'}
             {main.payer_document ? ` · ${formatCpfCnpj(main.payer_document)}` : ''}</li>
-          {main.client_name && <li>Cliente: <strong>{main.client_name}</strong>
+          {main.client_name && <li>Cliente: <strong><ClientLink id={main.client_id}>{main.client_name}</ClientLink></strong>
             {main.client_match === 'document' ? ' (identificado pelo CPF/CNPJ)' : main.client_match ? ' (mesmo cadastro no Asaas)' : ''}</li>}
           {group.items.map((item) => <li key={item.asaas_payment_id}>
             {STATUS[item.provider_status] ?? item.provider_status}

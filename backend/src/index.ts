@@ -12,6 +12,7 @@ import { userRoutes } from './modules/users';
 import { managementRoutes } from './modules/management';
 import { portalRoutes } from './modules/portal';
 import { clientRoutes } from './modules/clients';
+import { clientOverviewRoutes } from './modules/clientOverview';
 import { leadRoutes } from './modules/leads';
 import { costRoutes } from './modules/costs';
 import { eventRoutes } from './modules/events';
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   await app.register(portalRoutes);
   await app.register(managementRoutes);
   await app.register(clientRoutes);
+  await app.register(clientOverviewRoutes);
   // Leads do site: `POST /leads` é público (ver modules/leads.ts).
   await app.register(leadRoutes);
   await app.register(costRoutes);

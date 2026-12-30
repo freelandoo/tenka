@@ -1,3 +1,5 @@
+import { ClientLink } from '../../clients/ClientLink';
+import { gestaoV2 } from '../../panel/gestao';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Link2, MessageCircle, Pause, PhoneCall, Play } from 'lucide-react';
 import { apiRequest } from '../../../lib/api/client';
@@ -116,6 +118,7 @@ export function FollowupView({ onOpenProject, onOpenConversation }: FollowupView
         <span className="followup__when">{item.leadName ? `Avisa o status: ${item.leadName}` : 'Sem responsável principal'}</span>
       </div>
       <span className="followup__actions">
+        {gestaoV2 && item.clientId && <ClientLink id={item.clientId} className="panel-btn panel-btn--sm">Ficha</ClientLink>}
         {item.band === 'sem_conversa' && (
           <button type="button" className="panel-btn panel-btn--sm" onClick={() => setLinking(item)}
             title="Informar o número de quem fala pelo cliente ou escolher a conversa">

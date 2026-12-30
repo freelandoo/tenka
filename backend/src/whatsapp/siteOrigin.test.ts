@@ -36,7 +36,8 @@ beforeAll(async () => {
   holder.db = new PGlite();
   await holder.db.exec(`
     create table public.profiles (id uuid primary key);
-    create table public.clients (id uuid primary key, phone text, archived_at timestamptz);
+    create table public.clients (id uuid primary key, phone text, email text not null default '', archived_at timestamptz,
+      created_at timestamptz not null default now());
     create table public.projects (id uuid primary key, client_id uuid, client_phone text, status text,
       archived_at timestamptz, created_at timestamptz, updated_at timestamptz);
     create table public.wa_instances (id uuid primary key default gen_random_uuid(), evolution_instance text,

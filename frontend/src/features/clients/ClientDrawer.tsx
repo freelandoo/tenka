@@ -270,7 +270,7 @@ function ProjectSection({
 }
 
 /** Cadastro do cliente. Salvar aqui reescreve o contato em todos os projetos. */
-function ClientForm({
+export function ClientForm({
   onDraft,
   client,
   isAdmin,

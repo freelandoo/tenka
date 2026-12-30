@@ -1,3 +1,5 @@
+import { ClientLink } from '../clients/ClientLink';
+import { gestaoV2 } from '../panel/gestao';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FileText, Mail, MessageCircle, UserCheck, X } from 'lucide-react';
 import { PanelOverlay } from '../panel/PanelOverlay';
@@ -32,6 +34,7 @@ export function HistoryDrawer({ entry, busy, handlers, onClose }: {
         <div style={{ flex: 1, minWidth: 0 }}>
           <p className="panel-eyebrow" style={{ marginBottom: 6 }}>Cobrança do cliente</p>
           <h2 id="collection-history-title" style={{ overflowWrap: 'anywhere' }}>{clientName}</h2>
+          {gestaoV2 && <ClientLink id={clientId}>Abrir ficha do cliente</ClientLink>}
         </div>
         <button type="button" className="panel-iconbtn" aria-label="Fechar" onClick={onClose}>
           <X size={18} aria-hidden="true" />

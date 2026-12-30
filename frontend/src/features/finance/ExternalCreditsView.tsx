@@ -1,3 +1,4 @@
+import { ClientLink } from '../clients/ClientLink';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../panel/ConfirmDialog';
 import { formatCurrencyFromCents } from '../panel/format';
@@ -33,7 +34,7 @@ export function ExternalCreditsView({ onChanged }: { onChanged(): void }) {
         const target = targets.find((item) => item.id === selected[credit.id]);
         const amount = target ? Math.min(Number(credit.remaining_cents), Number(target.amount_cents)) : 0;
         return <div key={credit.id} style={{ display: 'grid', gap: 8, borderTop: '1px solid var(--panel-border)', paddingTop: 12 }}>
-          <strong>{credit.client_name} · {credit.project_name} - {formatCurrencyFromCents(Number(credit.remaining_cents))} disponíveis</strong>
+          <strong><ClientLink id={credit.client_id}>{credit.client_name}</ClientLink> · {credit.project_name} - {formatCurrencyFromCents(Number(credit.remaining_cents))} disponíveis</strong>
           <small>Origem: pagamento externo {credit.asaas_payment_id} · total guardado {formatCurrencyFromCents(Number(credit.amount_cents))}</small>
           <label className="panel-field">Cobrança futura deste projeto<select className="panel-select" value={selected[credit.id] ?? ''} onChange={(event) => setSelected((current) => ({ ...current, [credit.id]: event.target.value }))}>
             <option value="">Escolher cobrança em aberto</option>{targets.map((item) => <option key={item.id} value={item.id}>{item.label} · {formatCurrencyFromCents(Number(item.amount_cents))}{item.kind === 'subscription' ? ' · mensalidade' : ''}</option>)}

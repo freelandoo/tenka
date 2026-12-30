@@ -206,6 +206,8 @@ export interface WaConversationRow {
   push_name: string;
   is_group: boolean;
   project_id: string | null;
+  /** Cliente do projeto vinculado; só vem ao abrir a conversa. */
+  client_id?: string | null;
   /** O grupo eleito como "Comunicação Interna" (único no sistema). */
   is_internal: boolean;
   unread: number;

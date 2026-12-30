@@ -25,14 +25,18 @@ const TAB_TITLE = {
 export default function AtendimentoPage() {
   // Os relatórios abrem direto uma aba: ?aba=cobrancas ou ?aba=acompanhamento.
   type Tab = 'whatsapp' | 'acompanhamento' | 'cobrancas' | 'lembretes';
-  const [tab, setTab] = useState<Tab>(() => {
-    const aba = new URLSearchParams(window.location.search).get('aba');
-    return aba === 'cobrancas' || aba === 'acompanhamento' || aba === 'lembretes' ? aba : 'whatsapp';
-  });
+  // A aba mora no endereço: um link da ficha do cliente troca de aba com a tela já aberta.
   const [searchParams, setSearchParams] = useSearchParams();
+  const aba = searchParams.get('aba');
+  const tab: Tab = aba === 'cobrancas' || aba === 'acompanhamento' || aba === 'lembretes' ? aba : 'whatsapp';
+  const setTab = (next: Tab) => setSearchParams((prev) => {
+    if (next === 'whatsapp') prev.delete('aba');
+    else prev.set('aba', next);
+    prev.delete('cobrar');
+    return prev;
+  }, { replace: true });
   const navigate = useNavigate();
   const openConversation = useCallback((conversationId: string) => {
-    setTab('whatsapp');
     setSearchParams({ conversa: conversationId });
   }, [setSearchParams]);
   const openProject = useCallback((projectId: string) => {
@@ -118,7 +122,7 @@ export default function AtendimentoPage() {
       </div>
       <div id="atendimento-panel-cobrancas" role="tabpanel" aria-labelledby="atendimento-tab-cobrancas"
         hidden={tab !== 'cobrancas'}>
-        {tab === 'cobrancas' && <CollectionsView />}
+        {tab === 'cobrancas' && <CollectionsView initialClientId={searchParams.get('cobrar')} />}
       </div>
       {!gestaoV2 && <div id="atendimento-panel-lembretes" role="tabpanel" aria-labelledby="atendimento-tab-lembretes"
         hidden={tab !== 'lembretes'}>

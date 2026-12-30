@@ -1,3 +1,4 @@
+import { ClientLink } from '../../../features/clients/ClientLink';
 import { gestaoV2 } from '../../../features/panel/gestao';
 import { useDraftClose } from '../../../features/panel/useDraftClose';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -285,7 +286,7 @@ export default function AdminUsersPage() {
                         {PANEL_ROLE_LABELS[user.role]}
                       </span>
                       {user.role === 'client' && user.client_name && (
-                        <span className="users-table__sub">{user.client_name}</span>
+                        <span className="users-table__sub"><ClientLink id={user.client_id}>{user.client_name}</ClientLink></span>
                       )}
                     </td>
                     <td>

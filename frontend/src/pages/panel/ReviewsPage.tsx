@@ -1,3 +1,4 @@
+import { ClientLink } from '../../features/clients/ClientLink';
 import { useDraftClose } from '../../features/panel/useDraftClose';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowUpRight, Plus, RefreshCw, X } from 'lucide-react';
@@ -92,7 +93,7 @@ function ReviewDetails({ item, portal, close, updated, next }: {
       <header className="work-top"><h2 id="review-title">{item.title}</h2>
         <button disabled={busy} aria-label="Fechar" onClick={requestClose}><X /></button></header>
       <p>{item.project_name} · Versão {item.version} · {formatDateTime(item.created_at)}</p>
-      {item.author_name && <p>Publicado por {item.author_name} para {item.client_name}</p>}
+      {item.author_name && <p>Publicado por {item.author_name} para <ClientLink id={portal ? null : item.client_id}>{item.client_name}</ClientLink></p>}
       <blockquote>{item.description}</blockquote>
       {item.link && <a className="panel-btn" href={item.link} rel="noreferrer" target="_blank">Abrir material <ArrowUpRight size={16} /></a>}
       {item.reviewed_at && <p>{labels[item.decision ?? 'open']} · {formatDateTime(item.reviewed_at)} {item.reviewer_name}</p>}

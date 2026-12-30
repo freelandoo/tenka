@@ -1,3 +1,4 @@
+import { ClientLink } from '../../clients/ClientLink';
 import { usePanelConfirm } from '../../panel/usePanelConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import { formatCurrencyFromCents } from '../../panel/format';
@@ -47,7 +48,7 @@ function LinkCard({ link, expanded, onExpand, onCopy, onRevoke }: {
   return <section className="cart-panel" style={{ display: 'grid', gap: 8 }}>
     <header style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
       <div>
-        <h3 className="cart-panel__title">{link.client_name}{link.auto ? ' · link do mês' : ''}</h3>
+        <h3 className="cart-panel__title"><ClientLink id={link.client_id}>{link.client_name}</ClientLink>{link.auto ? ' · link do mês' : ''}</h3>
         <small>{link.items.length} item(ns)
           {link.due_date ? ` · vence ${link.due_date.split('-').reverse().join('/')}` : ''}
           {link.opened ? ' · aberto pelo cliente' : ''}

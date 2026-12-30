@@ -1,3 +1,4 @@
+import { ClientLink } from '../clients/ClientLink';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, FolderKanban, Link2, LoaderCircle, Unlink, UserCheck, UserMinus, X } from 'lucide-react';
@@ -121,7 +122,7 @@ export function ConversationDrawer({ conversation, title, onClose }: Props) {
         {error && <p className="conv-drawer__hint">Não foi possível carregar os detalhes.</p>}
         {details && (details.project ? (
           <div className="conv-drawer__project">
-            <strong>{details.project.clientName}</strong>
+            <strong><ClientLink id={details.project.clientId}>{details.project.clientName}</ClientLink></strong>
             <span>{details.project.name} · {STATUS_LABEL[details.project.status] ?? details.project.status}</span>
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" className="panel-btn panel-btn--sm"

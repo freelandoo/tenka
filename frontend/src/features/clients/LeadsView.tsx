@@ -15,6 +15,8 @@ interface LeadsViewProps {
   isAdmin: boolean;
   /** Recarrega o board depois de mexer num projeto pelo drawer. */
   onProjectsChanged(): void;
+  /** Administrador no painel novo: abre a ficha completa em vez da curta. */
+  onOpenClient?(id: string): void;
 }
 
 /**
@@ -25,7 +27,7 @@ interface LeadsViewProps {
  * mensalidade ativa somada, vencimento e o estado da cobrança. Clicar abre a
  * ficha, onde cada projeto é uma seção com o financeiro e os custos dele.
  */
-export function LeadsView({ projects, profiles, isAdmin, onProjectsChanged }: LeadsViewProps) {
+export function LeadsView({ projects, profiles, isAdmin, onProjectsChanged, onOpenClient }: LeadsViewProps) {
   const { toast } = useToast();
   const [busca, setBusca] = useState('');
   const [clients, setClients] = useState<ClientWithTotals[] | null>(null);
@@ -34,6 +36,8 @@ export function LeadsView({ projects, profiles, isAdmin, onProjectsChanged }: Le
   const [abertoId, setAbertoId] = useState<string | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [pendingClient, setPendingClient] = useState<string | null>(null);
+
+  const openClient = onOpenClient ?? setAbertoId;
 
   const load = useCallback(async () => {
     try {
@@ -158,7 +162,7 @@ export function LeadsView({ projects, profiles, isAdmin, onProjectsChanged }: Le
                 <button
                   type="button"
                   className="leads__open"
-                  onClick={() => setAbertoId(c.id)}
+                  onClick={() => openClient(c.id)}
                   aria-label={`Abrir ficha de ${c.name}${missingDocument ? ', CPF ou CNPJ ausente' : ''}`}
                 >
                   <span className="leads__client" role="cell">
@@ -264,7 +268,7 @@ export function LeadsView({ projects, profiles, isAdmin, onProjectsChanged }: Le
                 <button
                   type="button"
                   className="leads__open"
-                  onClick={() => setAbertoId(c.id)}
+                  onClick={() => openClient(c.id)}
                   aria-label={`Abrir ficha oculta de ${c.name}`}
                 >
                   <span className="leads__client" role="cell">{c.name}</span>

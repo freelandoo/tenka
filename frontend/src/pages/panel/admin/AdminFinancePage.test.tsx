@@ -21,6 +21,8 @@ vi.mock('../../../features/finance/financeService', () => ({
 vi.mock('../../../features/finance/FinancePendingView', () => ({
   FinancePendingView: () => <div data-testid="pendencias">Pendências</div>,
 }));
+vi.mock('../../../features/finance/clientLinks/ClientLinksView', () => ({ ClientLinksView: () => null }));
+vi.mock('../../../features/finance/ExternalCreditsView', () => ({ ExternalCreditsView: () => null }));
 vi.mock('../../../lib/api/events', () => ({ subscribeRealtime: () => () => {} }));
 
 const fetchQueue = vi.mocked(finance.fetchFinanceQueue);
@@ -40,6 +42,9 @@ function renderPayments() {
   render(<MemoryRouter initialEntries={['/painel/admin/financeiro?aba=payments']}><AdminFinancePage /></MemoryRouter>);
 }
 
+const area = (label: string, old: string) => gestaoV2
+  ? screen.getByRole('button', { name: label }) : screen.getByRole('tab', { name: old });
+
 describe('AdminFinancePage', () => {
   it('abre a visão de pagamentos e troca para o histórico em uma aba própria', () => {
     renderPayments();
@@ -48,14 +53,22 @@ describe('AdminFinancePage', () => {
     expect(carteira).toBeInTheDocument();
     expect(screen.queryByTestId('recebimentos')).not.toBeInTheDocument();
     expect(screen.queryByText('Integração, assinaturas e últimas mensalidades')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: gestaoV2 ? 'Movimentações' : 'Histórico financeiro' }));
+    fireEvent.click(area('Movimentações', 'Histórico financeiro'));
     expect(screen.getByTestId('recebimentos')).toBeInTheDocument();
     expect(screen.queryByTestId('carteira')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Pendências' }));
+    fireEvent.click(area('A conferir', 'Pendências'));
     expect(screen.getByTestId('pendencias')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: gestaoV2 ? 'Contratos' : 'Visão de pagamentos' }));
+    fireEvent.click(area('A receber', 'Visão de pagamentos'));
     expect(screen.getByTestId('carteira')).toBeInTheDocument();
   });
+
+  it.each([['links', 'A receber', 'Links de cobrança'], ['credits', 'A conferir', 'Créditos'], ['pending', 'A conferir', 'Pendências']])(
+    'o endereço antigo ?aba=%s cai na área certa', (aba, name, tab) => {
+      if (!gestaoV2) return;
+      render(<MemoryRouter initialEntries={['/painel/admin/financeiro?aba=' + aba]}><AdminFinancePage /></MemoryRouter>);
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
+    });
 
   it('não mostra alerta quando a fila está saudável', async () => {
     renderPayments();

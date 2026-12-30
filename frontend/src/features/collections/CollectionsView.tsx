@@ -25,11 +25,13 @@ const sections = (today: string): Array<[Bucket, string]> => [
  * é manual (Abrir no WhatsApp); o Evolution confirma quando a mensagem sai e,
  * sem confirmação, a linha pergunta se foi enviada.
  */
-export function CollectionsView() {
+export function CollectionsView({ initialClientId = null }: { initialClientId?: string | null }) {
   const { toast } = useToast();
   const [items, setItems] = useState<CollectionEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialClientId);
+  // A ficha do cliente leva direto à cobrança dele, mesmo com a tela já aberta.
+  useEffect(() => { if (initialClientId) setOpenId(initialClientId); }, [initialClientId]);
   const [composing, setComposing] = useState<CollectionEntry | null>(null);
   const [invoiceFor, setInvoiceFor] = useState<CollectionEntry | null>(null);
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());

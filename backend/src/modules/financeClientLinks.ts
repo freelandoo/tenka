@@ -55,7 +55,7 @@ export async function financeClientLinkRoutes(app: FastifyInstance): Promise<voi
                  left join public.subscription_payments sp on sp.id = i.subscription_payment_id
                 where i.link_id = l.id) as due_date,
               exists (select 1 from public.finance_client_link_events e where e.link_id = l.id and e.kind = 'opened') as opened,
-              l.revoked_at, c.name as client_name,
+              l.revoked_at, l.client_id, c.name as client_name,
               coalesce((select json_agg(json_build_object('description', i.description, 'amountCents', i.amount_cents)
                  order by i.description) from public.finance_client_link_items i where i.link_id = l.id), '[]') as items,
               coalesce((select json_agg(json_build_object('kind', e.kind, 'detail', e.detail, 'at', e.created_at)

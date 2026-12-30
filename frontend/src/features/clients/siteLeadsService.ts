@@ -17,6 +17,8 @@ export interface SiteLead {
   source: string;
   company?: string;
   converted_project_id?: string | null;
+  /** Cliente já cadastrado com o mesmo projeto, conversa ou e-mail. */
+  client_id?: string | null;
   first_daily_id?: string | null;
   first_daily_day?: string | null;
   name: string;

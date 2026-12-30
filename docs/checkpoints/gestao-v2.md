@@ -95,3 +95,11 @@ Publicado a pedido do operador em duas etapas: servidor e migração 0096 (`7f8c
 Para voltar ao painel anterior: definir `VITE_GESTAO_V2=false` na Vercel e publicar de novo, ou reverter o commit que ligou o painel. O estado anterior completo está na tag `painel-antigo`. A migração só acrescenta colunas e uma tabela, então não precisa ser desfeita.
 
 Falhas conhecidas, anteriores a este trabalho: dois testes de `financeClientLinks.test.ts` falham perto do fim do mês, também na versão antiga.
+
+## Ficha do cliente e Financeiro em cinco áreas · 29/12/2026
+
+Pedido do operador: clicar numa pessoa e ver tudo dela cruzado, e um Financeiro melhor organizado. Publicado a pedido dele. Desenho, origem dos dados e casos de uso em `docs/FICHA-DO-CLIENTE.md`. Sem migração.
+
+Conferido em banco de demonstração, 390 e 1366px: as seis seções, abrir pelo Financeiro, busca, Cobranças, conversa e Comercial, voltar do navegador, cliente vazio, descarte de rascunho e registro de contato. Não conferido: clientes reais, aparelho físico e envio de cobrança.
+
+Para desfazer, reverta o commit que criou a ficha.

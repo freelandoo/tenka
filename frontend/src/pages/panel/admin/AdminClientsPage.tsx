@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { SiteLeads } from '../../../features/clients/SiteLeads';
 import { LeadsView } from '../../../features/clients/LeadsView';
 import { gestaoV2 } from '../../../features/panel/gestao';
@@ -11,6 +12,7 @@ import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
  */
 export default function AdminClientsPage() {
   const { status, projects, profiles, refresh } = useAdminBoardData();
+  const [, setParams] = useSearchParams();
 
   return (
     <>
@@ -50,6 +52,7 @@ export default function AdminClientsPage() {
           projects={projects}
           profiles={profiles}
           isAdmin
+          onOpenClient={gestaoV2 ? (id) => setParams((prev) => { prev.set('ficha', id); return prev; }) : undefined}
           onProjectsChanged={() => void refresh()}
         />
       )}

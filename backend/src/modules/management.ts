@@ -89,7 +89,7 @@ export async function managementRoutes(app: FastifyInstance) {
   });
   app.get('/admin/reviews', adminOnly, async () => {
     const result = await getPool().query(
-      `select ${columns}, c.name as client_name, author.name as author_name, reviewer.name as reviewer_name
+      `select ${columns}, r.client_id, c.name as client_name, author.name as author_name, reviewer.name as reviewer_name
          from project_reviews r join projects p on p.id=r.project_id join clients c on c.id=r.client_id
          left join profiles author on author.id=r.created_by left join profiles reviewer on reviewer.id=r.reviewed_by
         where p.archived_at is null and p.client_id=r.client_id and c.archived_at is null

@@ -689,7 +689,7 @@ export interface ClientLinkEvent { kind: string; detail: Record<string, unknown>
 export interface ClientLinkSummary {
   id: string; url: string; status: 'open' | 'paid' | 'revoked'; method: 'pix' | 'card' | null;
   checkout_state: string; total_cents: number; created_at: string; chosen_at: string | null;
-  paid_at: string | null; revoked_at: string | null; client_name: string;
+  paid_at: string | null; revoked_at: string | null; client_id: string; client_name: string;
   installments: number | null; installment_day: number | null; max_installments: number;
   auto: boolean; sent_at: string | null; due_date: string | null; opened: boolean;
   items: Array<{ description: string; amountCents: number }>;

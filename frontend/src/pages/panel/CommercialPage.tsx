@@ -1,3 +1,4 @@
+import { ClientLink } from '../../features/clients/ClientLink';
 import { useDraftClose } from '../../features/panel/useDraftClose';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -98,6 +99,7 @@ function Opportunity({ lead, close, refresh }: { lead: SiteLead; close(): void; 
         <button aria-label="Fechar" disabled={busy} onClick={requestClose}><X /></button></header>
       <p>{[lead.name,lead.email,lead.phone].filter(Boolean).join(' · ')}</p>
       <p>{origin(lead)} · {formatDateTime(lead.created_at)}</p>
+      {lead.client_id && <p><ClientLink id={lead.client_id}>Já é cliente: abrir ficha</ClientLink></p>}
       {lead.message && <blockquote>{lead.message}</blockquote>}
       {lead.converted_project_id ? <>
         <p>Venda registrada {lead.value_cents != null && '· ' + money(lead.value_cents)}</p>

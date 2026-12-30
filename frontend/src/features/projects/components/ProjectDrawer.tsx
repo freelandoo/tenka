@@ -1,3 +1,4 @@
+import { ClientLink } from '../../clients/ClientLink';
 import { Link } from 'react-router-dom';
 import { gestaoV2 } from '../../panel/gestao';
 import { useCallback, useEffect, useState } from 'react';
@@ -372,7 +373,7 @@ export function ProjectDrawer({
             <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
               Cliente
             </dt>
-            <dd>{project.client_name || '—'}</dd>
+            <dd>{isAdmin ? <ClientLink id={project.client_id}>{project.client_name || '—'}</ClientLink> : project.client_name || '—'}</dd>
           </div>
           {project.client_phone && (
             <div>

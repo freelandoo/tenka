@@ -139,7 +139,12 @@ export async function leadRoutes(app: FastifyInstance): Promise<void> {
     try {
       const [leads, unidentified] = await Promise.all([
         getPool().query(
-          `select l.*, coalesce(c.phone, '') as phone, d.day as first_daily_day
+          `select l.*, coalesce(c.phone, '') as phone, d.day as first_daily_day,
+                  coalesce(
+                    (select p.client_id from public.projects p where p.id = l.converted_project_id),
+                    (select p.client_id from public.projects p where p.id = c.project_id),
+                    (select k.id from public.clients k where l.email <> '' and lower(k.email) = lower(l.email)
+                      and k.archived_at is null order by k.created_at limit 1)) as client_id
              from public.site_leads l
              left join public.wa_conversations c on c.id = l.conversation_id
              left join public.daily_tasks d on d.id = l.first_daily_id

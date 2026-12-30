@@ -17,6 +17,21 @@ import { ProjectDrawer } from '../../../features/projects/components/ProjectDraw
 import { ProjectFormModal } from '../../../features/projects/components/ProjectFormModal';
 import type { BoardProject } from '../../../features/projects/services/projectsService';
 
+type View = 'history' | 'payments' | 'links' | 'pending' | 'credits' | 'costs' | 'indicators';
+
+/**
+ * As áreas seguem o trabalho: o que se moveu, o que falta receber, o que o
+ * sistema não resolveu, o que saiu e como fechou. `?aba=` guarda a visão, então
+ * os endereços antigos caem na área certa.
+ */
+const AREAS: Array<{ label: string; hint: string; views: Array<[View, string]> }> = [
+  { label: 'Movimentações', hint: 'O que entrou e o que falta entrar no mês.', views: [['history', 'Movimentações']] },
+  { label: 'A receber', hint: 'O que foi combinado com cada cliente e os links para cobrar.', views: [['payments', 'Contratos'], ['links', 'Links de cobrança']] },
+  { label: 'A conferir', hint: 'Pagamentos que o sistema não conseguiu ligar sozinho e valores guardados.', views: [['pending', 'Pendências'], ['credits', 'Créditos']] },
+  { label: 'Custos', hint: 'O que a Tenka gastou no mês, com cada cliente e no geral.', views: [['costs', 'Custos']] },
+  { label: 'Resultado', hint: 'Como o mês fechou, por projeto e por cliente.', views: [['indicators', 'Resultado']] },
+];
+
 type FormState = { mode: 'closed' } | { mode: 'edit'; project: BoardProject; focusMonthlyDescription?: boolean };
 
 /**
@@ -40,6 +55,7 @@ export default function AdminFinancePage() {
       new Set(external.items.map((item) => item.asaas_subscription_id ?? item.asaas_payment_id)).size
       + contacts.items.length)).catch(() => {});
   }, []);
+  const area = AREAS.find((item) => item.views.some(([view]) => view === tab))!;
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
   const selectedProject = selectedProjectId
@@ -54,29 +70,40 @@ export default function AdminFinancePage() {
         </p>
         <h1 style={{ fontSize: 23, fontWeight: 700 }}>Financeiro</h1>
         <p style={{ fontSize: 13.5, color: 'var(--panel-text-dim)', marginTop: 6 }}>
-          Receita de projetos, mensalidades ativas, custos e a confirmação dos recebimentos do
-          mês.
+          {gestaoV2 ? area.hint : 'Receita de projetos, mensalidades ativas, custos e a confirmação dos recebimentos do mês.'}
         </p>
       </header>
-      <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
-        {([...(gestaoV2 ? [['history', 'Movimentações'], ['payments', 'Contratos'], ['costs', 'Custos'], ['indicators', 'Indicadores']]
-            : [['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro']]),
+      {gestaoV2 && <>
+        <nav className="section-tabs" aria-label="Áreas do financeiro">
+          {AREAS.map((item) => <button key={item.label} type="button" aria-current={item === area ? 'page' : undefined}
+            onClick={() => setTab(item.views[0]![0])}>
+            {item.label}{item.label === 'A conferir' && pendingCount > 0 && <b className="section-tabs__count">{pendingCount}</b>}</button>)}
+        </nav>
+        {area.views.length > 1 && <div className="view-tabs" role="tablist" aria-label={area.label} style={{ marginBottom: 20 }}>
+          {area.views.map(([value, label]) => <button key={value} type="button" role="tab" className="view-tab"
+            id={`finance-tab-${value}`} aria-controls={`finance-panel-${value}`}
+            aria-selected={tab === value} onClick={() => setTab(value)}>
+            {label}{value === 'pending' && pendingCount > 0 && ` (${pendingCount})`}</button>)}
+        </div>}
+      </>}
+      {!gestaoV2 && <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
+        {([['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro'],
           ['credits', 'Créditos'], ['pending', pendingCount ? `Pendências (${pendingCount})` : 'Pendências'], ['links', 'Links de cobrança']] as const).map(([value, label]) =>
           <button key={value} type="button" role="tab" className="view-tab"
             id={`finance-tab-${value}`} aria-controls={`finance-panel-${value}`}
             aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
-      </div>
-      {tab === 'costs' && <div role="tabpanel" id="finance-panel-costs" aria-labelledby="finance-tab-costs">
+      </div>}
+      {tab === 'costs' && <div id="finance-panel-costs" role={gestaoV2 ? 'region' : 'tabpanel'} aria-label={area.label}>
         <CostWorkspace initialMonth={params.get('month') || undefined}
           onMonth={month => setParams(prev => { prev.set('month', month); return prev; }, { replace: true })} />
       </div>}
-      {tab === 'indicators' && status === 'ready' && <div role="tabpanel" id="finance-panel-indicators" aria-labelledby="finance-tab-indicators">
+      {tab === 'indicators' && status === 'ready' && <div id="finance-panel-indicators" role={gestaoV2 ? 'region' : 'tabpanel'} aria-label={area.label}>
         <label className="panel-field" style={{ width: 'fit-content', marginBottom: 16 }}><span>Mês</span>
           <input type="month" required className="panel-input" value={month} onChange={event => event.target.value
             && setParams(prev => { prev.set('month', event.target.value); return prev; }, { replace: true })} /></label>
         <FinanceView projects={projects} profiles={profiles} year={Number(month.slice(0, 4))} month={Number(month.slice(5))} />
       </div>}
-      {tab === 'history' && <div role="tabpanel" id="finance-panel-history" aria-labelledby="finance-tab-history">
+      {tab === 'history' && <div id="finance-panel-history" role={gestaoV2 ? 'region' : 'tabpanel'} aria-label={area.label}>
         <FinanceLedgerView filters={params} onFiltersChange={next => setParams(next, { replace: true })} />
       </div>}
       {tab === 'credits' && <div role="tabpanel" id="finance-panel-credits" aria-labelledby="finance-tab-credits">

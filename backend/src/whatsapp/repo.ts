@@ -324,7 +324,8 @@ export async function listConversations(): Promise<WaConversation[]> {
 
 export async function getConversation(id: string): Promise<WaConversation | null> {
   const { rows } = await getPool().query<WaConversation>(
-    'select * from public.wa_conversations where id = $1',
+    `select c.*, p.client_id from public.wa_conversations c
+       left join public.projects p on p.id = c.project_id where c.id = $1`,
     [id],
   );
   return rows[0] ?? null;

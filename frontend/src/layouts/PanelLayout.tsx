@@ -13,6 +13,7 @@ import { gestaoV2 } from '../features/panel/gestao';
 import { PanelActions } from './PanelActions';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
 import { currentNav, panelNavFor } from './panelNav';
+import { ClientProfileHost } from '../features/clients/profile/ClientProfile';
 
 export function WorkspaceFont() {
   useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;700;800');
@@ -282,6 +283,7 @@ export default function PanelLayout() {
       </div>
 
       <AssignmentModal />
+      {modern && role === 'admin' && <ClientProfileHost />}
     </NotificationsProvider>
   );
 }

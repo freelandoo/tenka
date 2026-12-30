@@ -1,3 +1,4 @@
+import { ClientLink } from '../clients/ClientLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gestaoV2 } from '../panel/gestao';
 import { NewDaily } from '../dailies/components/NewDaily';
@@ -267,6 +268,7 @@ function ConversationPanel({ conversationId, readOnly }: { conversationId: strin
             {conversation.is_internal ? ' · Comunicação interna' : ''}
           </span>
         </button>
+        {gestaoV2 && conversation.client_id && <ClientLink id={conversation.client_id} className="panel-btn panel-btn--sm">Ficha do cliente</ClientLink>}
         {gestaoV2 && <button type="button" className="panel-btn panel-btn--sm"
           onClick={() => setDailyOpen(true)}>Criar diária</button>}
       </header>

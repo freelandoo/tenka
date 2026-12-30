@@ -30,6 +30,9 @@ Com `gestaoV2` ligada (padrão) valem também `/painel/hoje`, `/painel/diarias`,
 `/painel/entregas`, `/painel/revisoes` e `/painel/admin/configuracoes/lembretes`, e `/painel/admin` leva a Hoje. O menu e as
 abas de cada tela ficam em `layouts/panelNav.ts`; o motivo de cada junção, em `checkpoints/gestao-v2.md` (quinta entrega).
 
+`?ficha=<cliente>` em qualquer tela da gestão abre a ficha completa do cliente por cima dela. Dados, regras e a divisão do
+Financeiro em cinco áreas estão em `FICHA-DO-CLIENTE.md`.
+
 A antiga área pública `/admin` (com item "Admin" no menu hambúrguer do site)
 **não existe mais**: virou `/painel/admin`, e `/admin/*` redireciona para lá.
 O editor do hero, que era `/admin/hero` sem autenticação nenhuma, é hoje
