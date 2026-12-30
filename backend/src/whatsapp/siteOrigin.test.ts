@@ -55,6 +55,8 @@ beforeAll(async () => {
     insert into public.wa_instances (evolution_instance) values ('tenka');`);
   await holder.db.exec(sql('0030_site_leads.sql'));
   await holder.db.exec(sql('0093_site_lead_origin.sql'));
+  await holder.db.exec('create table public.daily_tasks (id uuid primary key, day date)');
+  await holder.db.exec(sql('0096_management_handoff.sql'));
   await app.register(leadRoutes);
 }, 60_000);
 
