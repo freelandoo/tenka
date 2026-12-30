@@ -32,6 +32,7 @@ import CommercialPage from './CommercialPage';
 import ReviewsPage from './ReviewsPage';
 import TodayPage from './TodayPage';
 import '../../styles/panel.css';
+import '../../styles/gestao-acabamento.css';
 import '../../styles/gestao.css';
 import '../../styles/gestao-surfaces.css';
 

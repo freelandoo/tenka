@@ -115,7 +115,7 @@ export function FinanceView({ projects, profiles, year, month }: FinanceViewProp
         role="status"
         aria-live="polite"
         className="diarias__status"
-        style={{ fontFamily: 'var(--panel-mono)', letterSpacing: '0.3em', fontSize: 11 }}
+        style={{ fontSize: 13 }}
       >
         CALCULANDO OS INDICADORES…
       </p>
@@ -307,7 +307,7 @@ function ClientCostTable({ rows, periodo }: { rows: finance.ClienteFinanceiro[];
   return (
     <div className="fin-clientes" style={{ display: 'grid', gap: 10 }}>
       <div className="fin-clientes__head" role="row"
-        style={{ display: 'grid', gridTemplateColumns: '1.6fr repeat(4, 1fr)', gap: 8, fontSize: 10.5, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--panel-text-faint)', padding: '0 12px' }}>
+        style={{ display: 'grid', gridTemplateColumns: '1.6fr repeat(4, 1fr)', gap: 8, fontSize: 12.5, color: 'var(--panel-text-faint)', padding: '0 12px' }}>
         <span>Cliente</span>
         <span style={{ textAlign: 'right' }}>Receita rec.</span>
         <span style={{ textAlign: 'right' }}>Custo mês</span>

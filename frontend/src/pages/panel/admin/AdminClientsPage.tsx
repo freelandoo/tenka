@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { SiteLeads } from '../../../features/clients/SiteLeads';
 import { LeadsView } from '../../../features/clients/LeadsView';
+import { gestaoV2 } from '../../../features/panel/gestao';
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
 
 /**
@@ -24,7 +25,8 @@ export default function AdminClientsPage() {
         </p>
       </header>
 
-      <SiteLeads />
+      {/* No painel novo, os contatos do site moram em Comercial. */}
+      {!gestaoV2 && <SiteLeads />}
 
       {status === 'loading' && (
         <div className="panel-session-loading" role="status" aria-live="polite">

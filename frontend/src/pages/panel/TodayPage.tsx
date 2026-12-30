@@ -108,7 +108,7 @@ export default function TodayPage() {
         {daily.status === 'ready' && <>
           <div className="today-count" aria-live="polite">
             {late > 0 && <b>{late} em atraso</b>}
-            <span>{open.length - late} para hoje</span><span>{done} feitas hoje</span>
+            <span>{open.length - late} para hoje</span><span>{done} {done === 1 ? 'feita' : 'feitas'} hoje</span>
           </div>
           {!open.length && <p>Nenhuma diária em aberto. Consulte a semana ou adicione uma nova diária.</p>}
           {open.map(task => {

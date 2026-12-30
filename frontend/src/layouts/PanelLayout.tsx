@@ -78,11 +78,8 @@ function AccountMenu() {
             <p style={{ fontSize: 14, fontWeight: 700 }}>{name}</p>
             <p
               style={{
-                fontFamily: 'var(--panel-mono)',
-                fontSize: 10.5,
-                letterSpacing: '0.14em',
-                textTransform: 'uppercase',
-                color: role === 'admin' ? 'var(--panel-accent)' : 'var(--panel-text-faint)',
+                fontSize: 13,
+                color: 'var(--panel-text-dim)',
                 marginTop: 3,
               }}
             >
@@ -150,6 +147,15 @@ export default function PanelLayout() {
     if (role !== 'admin') return;
     return subscribeRealtime(['clients'], () => void loadClientAttention());
   }, [loadClientAttention, role]);
+
+  // A aba do navegador diz em que tela a pessoa está.
+  useEffect(() => {
+    if (!modern) return;
+    const item = panelNavFor(role).flatMap((group) => group.items)
+      .filter(({ to }) => `${location.pathname}/`.startsWith(`${to}/`))
+      .sort((a, b) => b.to.length - a.to.length)[0];
+    document.title = `${item?.label ?? 'Meu perfil'} | Painel Tenka`;
+  }, [location.pathname, modern, role]);
 
   // Navegou (inclusive pelo próprio menu): a gaveta do mobile fecha.
   useEffect(() => setMenuOpen(false), [location.pathname]);

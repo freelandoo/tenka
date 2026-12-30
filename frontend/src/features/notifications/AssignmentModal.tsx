@@ -66,8 +66,7 @@ export function AssignmentModal() {
         <time
           dateTime={current.created_at}
           style={{
-            fontFamily: 'var(--panel-mono)',
-            fontSize: 11,
+            fontSize: 13,
             color: 'var(--panel-text-faint)',
           }}
         >

@@ -349,11 +349,11 @@ export function ProjectDrawer({
           }}
         >
           <div style={{ gridColumn: '1 / -1' }}>
-            <span className="panel-eyebrow" style={{ fontSize: 10 }}>Dados principais</span>
+            <span className="panel-eyebrow">Dados principais</span>
           </div>
           {isAdmin && (
             <div>
-              <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+              <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
                 Valor
               </dt>
               <dd className="project-drawer__value">
@@ -364,19 +364,19 @@ export function ProjectDrawer({
           )}
           {isAdmin && (
             <div>
-              <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>Hospedagem mensal</dt>
+              <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>Hospedagem mensal</dt>
               <dd><strong>{finance?.subscription ? formatCurrencyFromCents(finance.subscription.amount_cents) : 'Não configurada'}</strong></dd>
             </div>
           )}
           <div>
-            <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+            <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
               Cliente
             </dt>
             <dd>{project.client_name || '—'}</dd>
           </div>
           {project.client_phone && (
             <div>
-              <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+              <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
                 Telefone
               </dt>
               <dd>{project.client_phone}</dd>
@@ -384,7 +384,7 @@ export function ProjectDrawer({
           )}
           {project.client_email && (
             <div>
-              <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+              <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
                 E-mail
               </dt>
               <dd style={{ wordBreak: 'break-all' }}>{project.client_email}</dd>
@@ -392,14 +392,14 @@ export function ProjectDrawer({
           )}
           {isAdmin && finance?.project.cpf_cnpj && (
             <div>
-              <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+              <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
                 CPF/CNPJ
               </dt>
               <dd>{finance.project.cpf_cnpj}</dd>
             </div>
           )}
           <div>
-            <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+            <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
               {project.finalized_at ? 'Entregue em' : 'Previsão de entrega'}
             </dt>
             <dd style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -408,20 +408,20 @@ export function ProjectDrawer({
             </dd>
           </div>
           <div>
-            <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+            <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
               Criado por
             </dt>
             <dd>{creatorName}</dd>
           </div>
           <div>
-            <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>
+            <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>
               Criado em
             </dt>
             <dd>{formatDateTime(project.created_at)}</dd>
           </div>
           {isAdmin && finance?.subscription && <>
             <div style={{ textAlign: 'left' }}>
-              <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>Previsão de vencimento</dt>
+              <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>Previsão de vencimento</dt>
               <dd style={{ textAlign: 'left' }}>{finance.subscription.delivery_triggered_at
                 ? formatDate(finance.subscription.first_due_date ?? finance.subscription.next_due_date)
                 : 'Disponível após a entrega'}</dd>

@@ -22,7 +22,7 @@
 .gestao-add:hover { background: #d6fff0; }
 .gestao-search { color: #d5cfc7; border: 1px solid #ffffff28; padding: 0 11px; }
 .gestao-search:hover { border-color: #ffffff60; }
-.gestao-search kbd { color: #bcb6ae; font-size: 11px; margin-left: 16px; }
+.gestao-search kbd { color: #bcb6ae; font-size: 12px; font-family: inherit; margin-left: 16px; }
 .gestao-dialog { padding: 0; display: grid; gap: 14px; position: relative; }
 .gestao-dialog h2 { font-size: 19px; }
 .gestao-dialog input { padding: 12px; border-radius: 8px; border: 1px solid #ffffff40; }
@@ -99,8 +99,8 @@
 @media (max-width: 760px) {
   .gestao-v2 .panel-header { gap: 4px; padding-inline: 10px; }
   .gestao-v2 .panel-header__brand img { width: 72px; }
-  .gestao-search :is(span, kbd), .gestao-add span, .gestao-v2 .panel-account__trigger > span:not(.panel-account__avatar) { display: none; }
-  .gestao-search, .gestao-add { padding: 0; width: 39px; min-height: 39px; flex-shrink: 0; border: none; }
+  .gestao-search :is(span, kbd), .gestao-add span { display: none; }
+  .gestao-search, .gestao-add { padding: 0; width: 44px; min-height: 44px; flex-shrink: 0; border: none; }
   .gestao-v2 .panel-main:has(> .today) { padding: 22px 14px calc(22px + var(--panel-safe-bottom)); }
   .today-head { margin-bottom: 17px; }
   .today-head p { font-size: 13px; }
@@ -131,7 +131,7 @@
   --panel-font: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
   font-family: var(--panel-font);
 }
-.gestao-v2 .workspace, .panel-overlay.gestao-layer, .tenka-panel.gestao-login, .panel-toasts.gestao-toasts {
+.gestao-v2 :is(.workspace, .notif-pop, .panel-menu), .panel-overlay.gestao-layer, .tenka-panel.gestao-login, .panel-toasts.gestao-toasts {
   --panel-bg: #f6f5f0;
   --panel-bg-raise: #fff;
   --panel-surface: #fff;

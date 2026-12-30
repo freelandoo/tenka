@@ -406,7 +406,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 16 }}>
           <legend
             className="panel-eyebrow"
-            style={{ letterSpacing: '0.22em', fontSize: 10.5, marginBottom: 2 }}
+            style={{ marginBottom: 2 }}
           >
             Cliente
           </legend>
@@ -610,7 +610,7 @@ export function ProjectFormModal({ project, profiles, onClose, onSaved, focusMon
         <fieldset className="panel-field" style={{ border: 0, padding: 0, margin: 0 }}>
           <legend
             className="panel-eyebrow"
-            style={{ letterSpacing: '0.22em', fontSize: 10.5, marginBottom: 8 }}
+            style={{ marginBottom: 8 }}
           >
             Outros responsáveis
           </legend>

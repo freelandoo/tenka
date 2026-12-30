@@ -24,7 +24,7 @@ corrija a skill no mesmo commit.
 | Site, loja, link de pagamento, privacidade | Direção nova, `frontend/src/nova/` | este arquivo; [pecas.md](references/pecas.md) antes de escrever código |
 | Texto, título, oferta, página ou seção nova | idem | também [direcao.md](references/direcao.md) |
 | Cena ou objeto 3D | idem | também `docs/nova-experiencia/ARQUITETURA.md` |
-| Painel interno (`/painel`) | Outro: escuro, denso, de trabalho | só a seção "Painel" abaixo |
+| Painel interno (`/painel`) | Próprio: menu escuro, área clara, de trabalho | só a seção "Painel" abaixo |
 
 As páginas antigas (`HomePage`, `GamesPage`, `MultimidiaPage`, `DesenvolvimentoPage`, `SobrePage` e outras em `src/pages`,
 mais `components/hero` e `tabloid/`) são o visual aposentado. O operador não quer mais que o cliente o veja: não copie
@@ -82,9 +82,13 @@ seção que surge subindo ao rolar, emoji como ícone.
 
 ## Painel
 
-Na Gestão V2 (`VITE_GESTAO_V2=true`), o pedido do operador estende a identidade de Hoje às áreas de trabalho para dar continuidade à navegação. Use `styles/gestao.css`, Hanken Grotesk, superfície clara e navegação escura.
+Na Gestão V2 (`VITE_GESTAO_V2=true`), todas as telas usam a identidade de Hoje: Hanken Grotesk, superfície clara, menu escuro, verde como cor de ação.
+- Cor só pelas variáveis `--panel-*` (definidas em `styles/gestao.css`); gavetas e modais em `gestao-surfaces.css`.
+- `gestao-acabamento.css` é o que tira o visual antigo de `panel.css`. Classe nova com cor clara fixa, maiúscula espaçada ou texto
+  abaixo de 12px precisa entrar nele, senão aparece errada no fundo claro.
+- Gaveta para criar e editar, modal curto só para confirmar. No celular, tabela vira ficha ou rola com a primeira coluna fixa.
 
-O painel legado e as telas pendentes de migração mantêm a direção anterior. Siga `styles/panel.css` e as peças de `features/panel`
+Com a flag desligada, vale o painel anterior, escuro. Siga `styles/panel.css` e as peças de `features/panel`
 (`PanelOverlay`, `ConfirmDialog`, `ToastContext`), leia `docs/PAINEL.md` e copie o padrão da tela vizinha. Prioridade: achar
 rápido, poucos cliques, tela enxuta, todos os estados (vazio, carregando, erro, sucesso).
 

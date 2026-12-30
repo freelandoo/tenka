@@ -128,7 +128,7 @@ export function AtendimentoInbox({ configured }: { configured: boolean }) {
           <p className="inbox__hint">Carregando conversas…</p>
         ) : error ? (
           <div className="inbox__hint">
-            <p style={{ color: '#ff8a87' }}>{error}</p>
+            <p style={{ color: 'var(--panel-danger)' }}>{error}</p>
             <button type="button" className="panel-btn panel-btn--sm" onClick={() => void reload()}>
               Tentar de novo
             </button>

@@ -230,7 +230,7 @@ export function RemindersManager() {
         {form.cadence === 'weekly' && <p className="panel-card__note">O resumo vale para a última semana encerrada, de segunda a domingo; o crescimento compara com a semana anterior.</p>}
         {editingId && items.find((item) => item.id === editingId)?.enabled &&
           <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
-        {error && <p role="alert" style={{ color: '#ff8a87' }}>{error}</p>}
+        {error && <p role="alert" style={{ color: 'var(--panel-danger)' }}>{error}</p>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="panel-btn panel-btn--sm" disabled={busy || !form.name.trim() || !form.weekdays.length || !form.sectionKeys.length} onClick={() => void save()}>{busy ? 'Aguarde…' : 'Salvar rascunho'}</button>
           <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
@@ -241,7 +241,7 @@ export function RemindersManager() {
 
       <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>
         <h3 className="panel-card__title">Lembretes salvos</h3>
-        {actionFailure && <p role="alert" style={{ color: '#ff8a87', marginTop: 8 }}>{actionFailure}</p>}
+        {actionFailure && <p role="alert" style={{ color: 'var(--panel-danger)', marginTop: 8 }}>{actionFailure}</p>}
         {actionSuccess && <p role="status" className="panel-card__note" style={{ marginTop: 8 }}>{actionSuccess}</p>}
         {loading ? <p style={{ marginTop: 12 }}>Carregando lembretes…</p> : items.length ? (
           <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>

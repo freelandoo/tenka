@@ -219,7 +219,7 @@ function CardAuthorizationPanel({ summary, canPrepare, busy, onGenerate, onRevok
 
 export function RecurringBillingDueDay({ billing }: { billing: ClientRecurringBilling | null }) {
   return <div style={{ textAlign: 'left' }}>
-    <dt className="panel-eyebrow" style={{ fontSize: 9.5, marginBottom: 4 }}>Dia de vencimento</dt>
+    <dt className="panel-eyebrow" style={{ marginBottom: 4 }}>Dia de vencimento</dt>
     <dd style={{ minHeight: 30, display: 'flex', alignItems: 'center', textAlign: 'left' }}>
       {billing ? `Dia ${billing.dueDay}` : 'Não configurado'}
     </dd>

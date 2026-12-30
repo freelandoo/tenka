@@ -182,7 +182,7 @@ export function ProjectActivityList({ projectId, profiles, revision = 0 }: Proje
     return <p style={{ fontSize: 13, color: 'var(--panel-text-faint)' }}>Carregando histórico…</p>;
   }
   if (failed) {
-    return <p style={{ fontSize: 13, color: '#ff8a87' }}>Falha ao carregar o histórico.</p>;
+    return <p style={{ fontSize: 13, color: 'var(--panel-danger)' }}>Falha ao carregar o histórico.</p>;
   }
   if (items.length === 0) {
     return (

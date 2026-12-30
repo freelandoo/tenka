@@ -16,7 +16,7 @@ import { useAuth } from './AuthContext';
 
 function SessionLoading() {
   return (
-    <div className="panel-session-loading" role="status" aria-live="polite">
+    <div className={`panel-session-loading${gestaoV2 ? ' gestao-loading' : ''}`} role="status" aria-live="polite">
       <span className="panel-session-loading__pulse" aria-hidden="true" />
       <p>Verificando sessão…</p>
     </div>

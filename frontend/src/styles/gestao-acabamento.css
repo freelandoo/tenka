@@ -1,0 +1,131 @@
+/* Acabamento do painel novo: tira o que sobrou do visual escuro em panel.css
+   (maiúsculas espaçadas, texto miúdo, cores claras fixas, sombras pesadas).
+   É importado ANTES de gestao.css: aqui fica a regra geral, lá as exceções. */
+
+/* ---- Texto: nada em maiúsculas espaçadas, nada abaixo de 12px ---- */
+:is(.gestao-v2,.gestao-layer) :is(
+  .panel-eyebrow,.panel-stat__label,.cart-kpi__label,.cart-panel__title,.cart-filter,.cart-status,.cart-fee,
+  .cart-recorrencias-nav,.history__title,.history__fee-state,.leads__company,.leads__ativa,.kanban__column-title,
+  .postit__company,.note-tag,.role-chip,.equipe__row--head,.fin-card__topico,.inbox__tag,.costs__kind,.costs__toggle,
+  .fees__paid,.project-payments__progress,.project-payments__individual-hint,.project-payments__status,
+  .project-payments__kind,.project-payments__draft,.panel-sidebar__brand,.panel-sidebar__label,.panel-card__foot-label,
+  .panel-badge,.panel-pill,.finance-draft-state,.conv-drawer__heading,.panel-chip
+) { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; }
+:is(.gestao-v2,.gestao-layer,.gestao-login) :is(
+  .panel-field > label,.panel-card__grid dt,.client-project__grid dt,.audit-detail__grid dt,.daily-scope legend,
+  .daily-repeat legend,.subscription-confirm__field label,.confirm-dialog__field > span,.confirm-dialog__detail dt
+) { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 600; color: var(--panel-text); }
+:is(.gestao-v2,.gestao-layer) :is(
+  .users-table th,.audit-table th,.audit-table td::before,.leads__row--head span,.history__row--head span,
+  .history-archived > summary > span,.leads-archived > summary > span,.cart-empty strong,.kanban__empty strong,
+  .fees__breakdown small,.fees__billing .finance-badge,.cart-row__fin-cell small
+) { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+:is(.gestao-v2,.gestao-layer) :is(
+  .cart-bar__label,.cart-row__meta,.cart-avatars__more,.history__count,.history__fee,.leads__contact-item,
+  .leads__projcount,.leads__due,.kanban__column-count,.note-card__meta,.note-card__delivery,.diarias__week-index,
+  .diarias__week-range,.daily-groups__client,.fin-delta,.inbox__tab-count,.inbox__badge,.inbox__item-tags,
+  .bubble__sender,.bubble__meta,.client-contact,.client-tab__count,.fees__client,.fees__due,.fees__parada,
+  .fees__authorization-link,.fees__payment-error,.project-payments__stage-index,.project-payments__date-button,
+  .followup__phase,.conv-person__role,.audit-repeat,.audit-status,.audit-pagination,.audit-detail__id,.daily-day__today,
+  .daily-card__meta,.panel-iconbtn__badge
+) { font-size: 12px; letter-spacing: 0; }
+:is(.gestao-v2,.gestao-layer) :is(
+  .history-archived > summary strong,.leads-archived > summary strong,.activity-item time,.notif-item time,
+  .note-meeting a,.costs__amount small,.finance-plan__name small,.fees__breakdown li strong,.inbox__thread-header span,
+  .project-payments__date-editor .panel-input,.project-lifecycle__choice span,.project-drawer__subscription small,
+  .card-authorization-admin > p,.card-authorization-admin > small,.card-authorization-admin__details small,
+  .card-authorization-admin__link .panel-input,.conv-person__who span,.audit-results__head p,.audit-results__head > span,
+  .history-summary span,.collection-row__status .followup__band,.finance-admin__status small,.finance-table small
+) { font-size: 12.5px; letter-spacing: 0; }
+:is(.workspace,.gestao-layer) :is(.audit-table small,.audit-detail__id,.fees__authorization small,.fees small) { font-size: 12px; }
+.workspace .panel-avatar { font-size: 12px; }
+.gestao-v2 .audit-page label { font-size: 13.5px; letter-spacing: 0; text-transform: none; }
+
+/* ---- Cores fixas do fundo escuro, refeitas para o claro ---- */
+:is(.workspace,.gestao-layer,.gestao-login) :is(
+  .panel-btn--danger,.panel-field__error,.panel-login__banner,.bubble__error,.note-card__delivery .is-failed,
+  .panel-field--attention > label,.finance-badge--error,.finance-badge--overdue,.finance-badge--chargeback,.audit-status--failed
+) { color: var(--panel-danger); }
+:is(.workspace,.gestao-layer) :is(.finance-badge--error,.finance-badge--overdue,.finance-badge--chargeback) { background: #fdebe6; }
+:is(.workspace,.gestao-layer) :is(
+  .cart-status--finalizado,.cart-fee--on,.history__fee--on,.leads__ativa--on,.note-tag--aprovacao,
+  .client-project__ativa.is-on,.costs__toggle.is-on,.fees__paid.is-paid,.project-payments__status.is-paid,.panel-chip,
+  .panel-badge--finalizado,.panel-pill--ok,.finance-plan__paid-toggle.is-paid,.finance-badge--active,
+  .finance-badge--received,.finance-badge--paid,.finance-badge--confirmed,.finance-badge--legacy_paid,
+  .finance-draft-state.is-saved
+) { color: var(--panel-ok); background: var(--panel-accent-soft); border-color: #9fd2bf; }
+:is(.workspace,.gestao-layer) :is(
+  .cart-status--inicio,.costs__kind--mensal,.project-payments__status.is-pending,.project-payments__draft,
+  .panel-badge--em_andamento,.panel-pill--pendente,.finance-badge--pending_activation,.finance-badge--pending,
+  .finance-draft-state.is-saving,.collection-invoice--due,.collection-row__tag,.leads__company--tenka,.followup__waiting
+) { color: #78491b; background: #fff3d9; border-color: #ecd5a4; }
+:is(.workspace,.gestao-layer) :is(
+  .cart-kpi--accent .cart-kpi__value,.note-cold,.note-cold strong,.daily-reminders__warn,.daily-groups__client,
+  .cart-kpi[data-saude='atencao'] .fin-value,.finance-warning,.confirm-dialog__warning,.finance-alert > svg,
+  .finance-plan__summary .is-warning,.finance-plan__summary .is-warning strong,.finance-plan__correction strong,
+  .audit-repeat,.audit-table__mismatch,.client-contact-warning
+) { color: #874419; }
+:is(.workspace,.gestao-layer) :is(
+  .cart-status--em_andamento,.leads__company--pjcodeworks,.note-tag--interna,.inbox__tag--internal,.followup__phase--producao
+) { color: #255690; background: #edf3fb; border-color: #bcd0ea; }
+
+.workspace .followup__row--contatar { --band: #86541b; }
+.workspace .followup__row--chegando { --band: #255690; }
+
+/* ---- Estrutura: menu, conta, avisos ---- */
+.gestao-v2 .panel-sidebar { scrollbar-width: thin; scrollbar-color: #ffffff2e transparent; }
+.gestao-v2 .panel-sidebar__label { font-size: 13px; font-family: inherit; }
+.gestao-v2 .panel-sidebar__brand { font-size: 15px; font-family: inherit; color: #f6f5f0; }
+.gestao-v2 .panel-iconbtn__badge { background: #b53d17; }
+.gestao-v2 .panel-account__avatar .panel-avatar { background: #b9f1dc; color: #093d32; }
+.gestao-v2 :is(.notif-pop,.panel-menu) { box-shadow: 0 16px 48px #102c2229; }
+.gestao-v2 .panel-menu__item:hover,.gestao-v2 .notif-item:hover { background: var(--panel-surface-2); }
+.gestao-v2 .notif-item--unread,.gestao-v2 .notif-item--unread:hover { background: var(--panel-accent-soft); }
+
+.gestao-layer .panel-avatar { background: var(--panel-accent-soft); color: var(--panel-accent); font-size: 12px; }
+
+/* ---- Listas ---- */
+.workspace .leads { background: var(--panel-surface); box-shadow: 0 2px 4px #1c332007; }
+.workspace button.leads__open:hover { background: #f4faf7; }
+.workspace .postit__obs { width: auto; min-width: 32px; height: 28px; padding: 0 7px; border-radius: 8px; font-size: 12px; letter-spacing: 0; box-shadow: none; }
+.workspace .users-table strong { white-space: nowrap; }
+.workspace .legacy-editor :is(h2,label,label span,button) { text-transform: none; letter-spacing: 0; }
+.workspace .legacy-editor :is(h2,button) { font-size: 14px; }
+.workspace .legacy-editor label { font-size: 13.5px; }
+
+/* ---- Carregando: a mesma cor do painel que vai aparecer ---- */
+.workspace .panel-session-loading { min-height: 240px; }
+:is(.panel-session-loading.gestao-loading,.workspace .panel-session-loading) {
+  background: #f6f5f0; color: #515d58; text-transform: none; letter-spacing: 0;
+  font: 500 15px 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+}
+:is(.gestao-loading,.workspace) .panel-session-loading__pulse { border-color: #08665433; border-top-color: #086654; }
+
+@media (max-width: 860px) {
+  .gestao-v2 .panel-sidebar:not([data-open='true']) { box-shadow: none; visibility: hidden; transition: transform 180ms ease, visibility 0s 180ms; }
+  /* Uma coluna e meia por vez: o título cabe inteiro e dá para ver que há mais ao lado. */
+  .workspace .kanban { grid-template-columns: repeat(3, minmax(220px, 64vw)); overflow-x: auto; scrollbar-width: thin; padding-bottom: 8px; }
+  .workspace .postit__name { font-size: 15px; padding-right: 44px; }
+  /* Cliente: nome e contato na primeira linha, valores embaixo. */
+  .workspace .leads__open { display: flex; flex-wrap: wrap; gap: 4px 14px; min-height: 44px; }
+  .workspace .leads__open > :is(.leads__client,.leads__contact) { flex: 1 0 100%; }
+  .workspace .leads__contact:has(> .history__muted) { display: none; }
+  .workspace .equipe__row { grid-template-columns: minmax(0,1fr) 62px 68px 74px; gap: 5px; }
+  .workspace .equipe__row--head { font-size: 12px; }
+}
+@media (max-width: 860px) {
+  /* Toque: o desenho continua pequeno, a área que responde ao dedo cresce. */
+  :is(.workspace .daily-card__check,.workspace .postit__obs,:is(.workspace,.gestao-layer) :is(.project-drawer__split,.panel-iconbtn,.audit-table__open,.audit-detail__close,.costs__toggle)) { position: relative; }
+  .workspace .postit__obs { position: absolute; }
+  .workspace :is(.ledger-open,.audit-page__back,.fees__entity-link,.project-payments__date-button) { min-height: 32px; }
+  :is(.workspace .daily-card__check,.workspace .postit__obs,:is(.workspace,.gestao-layer) :is(.project-drawer__split,.panel-iconbtn,.audit-table__open,.audit-detail__close,.costs__toggle))::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; translate: -50% -50%; }
+}
+@media (max-width: 760px) {
+  /* Usuários: cada linha vira uma ficha, em vez de rolar para o lado. */
+  .workspace .users-table:not(.audit-table),.workspace .users-table:not(.audit-table) :is(tbody,tr,td) { display: block; }
+  .workspace .users-table:not(.audit-table) thead { position: absolute; clip-path: inset(50%); }
+  .workspace .users-table:not(.audit-table) tr { padding: 14px; border-bottom: 1px solid var(--panel-line); }
+  .workspace .users-table:not(.audit-table) td { padding: 3px 0; border: 0; max-width: none !important; }
+  .workspace .users-table:not(.audit-table) td:nth-child(n+3):nth-child(-n+4) { display: inline-block; padding-right: 6px; }
+  .workspace .users-table td > div { justify-content: flex-start !important; padding-top: 6px; }
+}

@@ -183,7 +183,7 @@ export function TeamView({ projects, profiles, showFinance = true }: TeamViewPro
           role="status"
           aria-live="polite"
           className="diarias__status"
-          style={{ fontFamily: 'var(--panel-mono)', letterSpacing: '0.3em', fontSize: 11 }}
+          style={{ fontSize: 13 }}
         >
           CARREGANDO OS INDICADORES…
         </p>

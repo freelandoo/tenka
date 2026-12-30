@@ -8,6 +8,7 @@ import WhatsAppDrawer from './components/site/WhatsAppDrawer';
 import SiteLenis from './components/site-transition/SiteLenis';
 import Entrada from './nova/Entrada';
 import { shouldTrack } from './lib/analytics';
+import { gestaoV2 } from './features/panel/gestao';
 
 /**
  * Botão de WhatsApp em todo o site público. Fora da área interna pela mesma
@@ -30,12 +31,12 @@ const CardAuthorizationPage = lazyWithRetry(() => import('./pages/CardAuthorizat
 function PanelFallback() {
   return (
     <div
-      style={{ backgroundColor: '#08090d', color: '#9aa0af' }}
+      style={gestaoV2
+        ? { backgroundColor: '#f6f5f0', color: '#515d58' }
+        : { backgroundColor: '#08090d', color: '#9aa0af' }}
       className="flex min-h-[100dvh] items-center justify-center"
     >
-      <p style={{ fontFamily: "'IBM Plex Mono', monospace", letterSpacing: '0.3em', fontSize: 11 }}>
-        ABRINDO PAINEL TENKA...
-      </p>
+      <p role="status" style={{ fontSize: 15 }}>Abrindo o painel…</p>
     </div>
   );
 }

@@ -309,7 +309,7 @@ export default function ProjectsPage({ section }: { section?: 'diarias' | 'equip
           }}
         >
           <span className="panel-session-loading__pulse" aria-hidden="true" />
-          <p style={{ fontFamily: 'var(--panel-mono)', fontSize: 11, letterSpacing: '0.3em' }}>
+          <p style={{ fontSize: 13 }}>
             CARREGANDO PROJETOS…
           </p>
         </div>

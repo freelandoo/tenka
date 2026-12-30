@@ -273,7 +273,7 @@ export function ProjectNotesSection({ project, profiles }: ProjectNotesSectionPr
         <p style={{ fontSize: 13, color: 'var(--panel-text-faint)' }}>Carregando observações…</p>
       ) : loadError ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <p style={{ fontSize: 13, color: '#ff8a87' }}>Falha ao carregar as observações.</p>
+          <p style={{ fontSize: 13, color: 'var(--panel-danger)' }}>Falha ao carregar as observações.</p>
           <button type="button" className="panel-btn panel-btn--sm" onClick={() => void load()}>
             Tentar de novo
           </button>

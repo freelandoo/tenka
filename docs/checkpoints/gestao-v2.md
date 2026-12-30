@@ -50,3 +50,16 @@ Base 40a940a. A mudança está concentrada no frontend. As permissões e as oper
 O build do frontend passou, com aviso de tamanho de pacotes. A execução completa em src passou nos 431 testes existentes naquele momento. O recorte posterior passou em 10 testes, incluindo o novo caso de custo. Outros 35 testes passaram com a flag desligada. Dez fluxos adicionais com DOM simulado, perfis sintéticos e API local passaram, incluindo filtro de acesso, detalhes da auditoria, rascunhos, revisão e login. Nenhum envio a clientes, cobrança ou pareamento externo foi feito.
 
 O navegador estava indisponível para captura. Conferir a renderização em 390 e 1366 px, o teclado virtual, contraste, rolagem e ações junto à área segura. Repetir no navegador real a troca entre confirmação e formulário antes de liberar a V2.
+
+## Quarta entrega · revisão visual no navegador
+
+Fecha a pendência de renderização das entregas anteriores. Só frontend, sem migração nova. A flag continua decidindo o que aparece. Para desfazer, reverta este commit.
+
+- `styles/gestao-acabamento.css` remove o que restava do visual escuro: etiquetas em maiúsculas, texto abaixo de 12px, cores claras fixas e sombras pesadas. É importado antes de `gestao.css`, que guarda as exceções.
+- Celular: botão da conta visível, sombra do menu fechado removida, menu fechado fora da ordem do teclado, quadro de projetos com título inteiro e rolagem lateral, usuários e clientes em ficha, áreas de toque de 44px.
+- Carregamento e login claros, título da aba por tela, notificações e menu da conta claros.
+- "Meu perfil" saiu do menu lateral da equipe e ficou no menu da conta. Os contatos do site saíram de Clientes, porque Comercial já os reúne.
+
+Conferido no navegador em 390 e 1366px, com gestão, equipe e cliente: todas as rotas, abas do Financeiro, Loja, Atendimento e Equipe, e as gavetas principais. Medidos largura, contraste, tamanho de texto e um só `h1`. Busca (Ctrl+K), Escape e retorno do foco na Nova diária conferidos. Testes: 433 do frontend e 15 dos módulos do servidor. Builds do frontend com a flag ligada e checagem de tipos do servidor passaram.
+
+Não conferido: aparelho físico, teclado virtual, WhatsApp e Google conectados, loja com produtos cadastrados e envio real de qualquer formulário.

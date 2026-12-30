@@ -300,7 +300,7 @@ export function DiariasView({ projects, profiles, currentUserId, openDaily }: Di
           role="status"
           aria-live="polite"
           className="diarias__status"
-          style={{ fontFamily: 'var(--panel-mono)', letterSpacing: '0.3em', fontSize: 11 }}
+          style={{ fontSize: 13 }}
         >
           CARREGANDO A SEMANA…
         </p>

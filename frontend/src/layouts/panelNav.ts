@@ -72,7 +72,8 @@ export function panelNavFor(role: PanelRole | null): PanelNavGroup[] {
       ...(role === 'admin'
         ? [{ to: '/painel/atendimento', label: 'Atendimento', icon: MessageSquare }]
         : []),
-      { to: '/painel/configuracoes', label: 'Meu perfil', icon: UserRound },
+      // No painel novo, "Meu perfil" fica só no menu da conta (canto de cima).
+      ...(gestaoV2 ? [] : [{ to: '/painel/configuracoes', label: 'Meu perfil', icon: UserRound }]),
     ],
   };
 
