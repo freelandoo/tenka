@@ -27,6 +27,18 @@ describe('gaveta de WhatsApp', () => {
     expect(dock().classList.contains('is-open')).toBe(false);
   });
 
+  it('espera a resposta do aviso de cookies para abrir sozinha', () => {
+    const raiz = document.documentElement.style;
+    raiz.setProperty('--consent-h', '170px');
+    render(<WhatsAppDrawer source="site_precos" path="/precos" />);
+    Object.defineProperty(window, 'scrollY', { value: 400, configurable: true });
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(dock().classList.contains('is-open')).toBe(false);
+    raiz.removeProperty('--consent-h');
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(dock().classList.contains('is-open')).toBe(true);
+  });
+
   it('não pede dado nenhum: o caminho é direto para o WhatsApp', () => {
     const { container } = render(<WhatsAppDrawer source="site_precos" path="/precos" />);
     fireEvent.click(screen.getByRole('button', { name: /^conversar no whatsapp/i }));

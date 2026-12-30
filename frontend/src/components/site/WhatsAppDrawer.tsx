@@ -46,6 +46,8 @@ export default function WhatsAppDrawer({ source, path }: { source: string; path:
     if (readFlag('session', SESSION_KEY) || readFlag('local', SENT_KEY)) return;
     const onScroll = () => {
       if (window.scrollY < OPEN_AFTER_PX) return;
+      // O aviso de cookies publica a própria altura. Os dois juntos cobrem meia tela no celular.
+      if (document.documentElement.style.getPropertyValue('--consent-h')) return;
       window.removeEventListener('scroll', onScroll);
       writeFlag('session', SESSION_KEY);
       setOpen(true);
