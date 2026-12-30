@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, HandCoins, HeartHandshake, MessageSquare } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AtendimentoInbox } from '../../features/whatsapp/AtendimentoInbox';
 import { IntegrationBar } from '../../features/whatsapp/IntegrationBar';
 import { fetchStatus, type WhatsappStatus } from '../../features/whatsapp/whatsappService';
 import { subscribeRealtime } from '../../lib/api/events';
 import { RemindersManager } from '../../features/reminders/RemindersManager';
 import { CollectionsView } from '../../features/collections/CollectionsView';
+import { gestaoV2 } from '../../features/panel/gestao';
 import { FollowupView } from '../../features/projects/components/FollowupView';
 
 /**
@@ -28,7 +29,7 @@ export default function AtendimentoPage() {
     const aba = new URLSearchParams(window.location.search).get('aba');
     return aba === 'cobrancas' || aba === 'acompanhamento' || aba === 'lembretes' ? aba : 'whatsapp';
   });
-  const [, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const openConversation = useCallback((conversationId: string) => {
     setTab('whatsapp');
@@ -54,6 +55,11 @@ export default function AtendimentoPage() {
   // O status da instância muda por webhook (connection.update) — o mesmo SSE
   // que move a lista de conversas avisa que vale reler o cabeçalho.
   useEffect(() => subscribeRealtime(['wa_conversations'], () => void load()), [load]);
+
+  // No painel novo, conexões e lembretes moram em Configurações. O Google devolve
+  // a pessoa para cá depois da autorização, e links antigos usam ?aba=lembretes.
+  if (gestaoV2 && searchParams.has('google')) return <Navigate to={`/painel/admin/configuracoes?${searchParams}`} replace />;
+  if (gestaoV2 && searchParams.get('aba') === 'lembretes') return <Navigate to="/painel/admin/configuracoes/lembretes" replace />;
 
   return (
     <div style={{ maxWidth: 1180, width: '100%', margin: '0 auto' }}>
@@ -87,17 +93,21 @@ export default function AtendimentoPage() {
             className="view-tab" onClick={() => setTab('cobrancas')}>
             <HandCoins size={16} aria-hidden="true" />Cobranças
           </button>
-          <button type="button" id="atendimento-tab-lembretes" role="tab"
+          {!gestaoV2 && <button type="button" id="atendimento-tab-lembretes" role="tab"
             aria-selected={tab === 'lembretes'} aria-controls="atendimento-panel-lembretes"
             className="view-tab" onClick={() => setTab('lembretes')}>
             <BellRing size={16} aria-hidden="true" />Lembretes
-          </button>
+          </button>}
         </div>
       </header>
 
       <div id="atendimento-panel-whatsapp" role="tabpanel" aria-labelledby="atendimento-tab-whatsapp"
         hidden={tab !== 'whatsapp'}>
-        {status && <IntegrationBar status={status} onChanged={load} />}
+        {!gestaoV2 && status && <IntegrationBar status={status} onChanged={load} />}
+        {gestaoV2 && status && status.instance?.status !== 'connected' && <p className="connection-note">
+          O WhatsApp não está conectado: as mensagens não chegam nem saem por aqui.{' '}
+          <Link to="/painel/admin/configuracoes">Ver conexões</Link>
+        </p>}
         <AtendimentoInbox configured={status?.configured ?? false} />
       </div>
       <div id="atendimento-panel-acompanhamento" role="tabpanel" aria-labelledby="atendimento-tab-acompanhamento"
@@ -110,10 +120,10 @@ export default function AtendimentoPage() {
         hidden={tab !== 'cobrancas'}>
         {tab === 'cobrancas' && <CollectionsView />}
       </div>
-      <div id="atendimento-panel-lembretes" role="tabpanel" aria-labelledby="atendimento-tab-lembretes"
+      {!gestaoV2 && <div id="atendimento-panel-lembretes" role="tabpanel" aria-labelledby="atendimento-tab-lembretes"
         hidden={tab !== 'lembretes'}>
         <RemindersManager />
-      </div>
+      </div>}
     </div>
   );
 }

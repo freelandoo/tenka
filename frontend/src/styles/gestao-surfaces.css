@@ -79,7 +79,7 @@
 .gestao-login .panel-login__banner--info { color: var(--panel-accent); background: var(--panel-accent-soft); }
 
 /* Configurações da organização e da conta */
-.workspace .settings-home { max-width: 1120px; margin-inline: auto; display: grid; gap: 32px; }
+.workspace .settings-home { width: 100%; max-width: 1120px; display: grid; gap: 32px; }
 .workspace .settings-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
 .workspace .settings-heading h1 { margin-top: 6px; }
 .workspace .settings-home h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 12px; }
@@ -160,3 +160,20 @@
 .gestao-layer :is(.client-project__ativa.is-on,.costs__toggle.is-on,.note-card__delivery .is-ok,.note-channel--aprovacao:not(:disabled)) { color: var(--panel-ok); }
 .gestao-layer .note-channel--interna:not(:disabled) { color: #255690; }
 .gestao-layer .panel-field--attention > .panel-input { border-color: var(--panel-danger); }
+
+/* Telas irmãs de um mesmo item do menu */
+.section-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--panel-line); margin-bottom: 26px; overflow-x: auto; scrollbar-width: none; }
+.section-tabs a { flex: none; display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 550; color: var(--panel-text-dim); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.section-tabs a:hover { color: var(--panel-text); }
+.section-tabs a[aria-current=page] { color: var(--panel-accent); border-color: currentColor; font-weight: 650; }
+.workspace .section-tabs a:focus-visible { outline-offset: -3px; }
+.workspace .settings-home > header p { margin-top: 6px; font-size: 14px; color: var(--panel-text-dim); }
+.connection-note { background: #fff3d9; color: #78491b; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 14px; }
+.connection-note a { color: inherit; font-weight: 650; }
+/* O menu e as abas já dizem onde a pessoa está: a etiqueta sobre o título só repetia. */
+.workspace header .panel-eyebrow { display: none; }
+@media (min-width: 761px) and (max-width: 1500px) {
+  .workspace .users-table:not(.audit-table) :is(th,td):nth-child(5) { display: none; }
+  .workspace .users-table:not(.audit-table) :is(th,td) { padding-inline: 10px; }
+}
+@media (max-width: 760px) { .workspace .panel-section__head .panel-link { min-height: 44px; } }

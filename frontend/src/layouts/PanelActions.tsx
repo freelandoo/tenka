@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarPlus, FolderPlus, Search, X } from 'lucide-react';
+import { CalendarPlus, FolderPlus, Search, UserRound, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { NewDaily } from '../features/dailies/components/NewDaily';
@@ -31,9 +31,11 @@ export function PanelActions() {
     ...(isAdmin ? [{ label: 'Novo projeto', icon: FolderPlus, run: () => {
       close(); navigate('/painel/projetos', { state: { createProject: true } });
     } }] : []),
-    ...panelNavFor(role).flatMap(group => group.items.map(item => ({
-      ...item, run: () => { close(); navigate(item.to); },
-    }))),
+    ...panelNavFor(role).flatMap(group => group.items.flatMap(({ to, label, icon, tabs }) =>
+      (tabs ?? [{ to, label: '' }]).map(tab => ({
+        label: [label, tab.label].filter(Boolean).join(' · '), icon, run: () => { close(); navigate(tab.to); },
+      })))),
+    { label: 'Meu perfil', icon: UserRound, run: () => { close(); navigate('/painel/configuracoes'); } },
   ].filter(item => normalize(item.label).includes(normalize(query.trim())));
 
   return <>

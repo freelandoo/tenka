@@ -101,7 +101,7 @@ function WhatsappCard({
       </header>
       <p>
         {!status.configured
-          ? 'Servidor sem EVOLUTION_URL/API_KEY.'
+          ? 'Ainda não configurado no servidor.'
           : connected
             ? `Conectado · ${status.instance?.connected_number || 'número não informado'}`
             : 'Nenhum número conectado.'}
@@ -236,15 +236,17 @@ function InternalGroupCard({
 }
 
 /** Autorização da agenda que hospeda as reuniões do Meet. */
-function GoogleCard() {
+export function GoogleCard() {
   const { toast } = useToast();
   const [status, setStatus] = useState<GoogleStatus | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setStatus(await fetchGoogleStatus());
+      setFailed(false);
     } catch {
-      setStatus({ configured: false, connected: false, email: '', authorizedAt: null });
+      setFailed(true);
     }
   }, []);
 
@@ -288,18 +290,21 @@ function GoogleCard() {
           className={`integrations__dot${status?.connected ? ' is-on' : ''}`}
           aria-hidden="true"
         />
-        <strong>Google Meet</strong>
+        <strong>Google Agenda e Meet</strong>
       </header>
       <p>
-        {status === null
+        {failed ? 'Não foi possível consultar a agenda.' : status === null
           ? 'Verificando…'
           : !status.configured
-            ? 'Servidor sem GOOGLE_CLIENT_ID/SECRET.'
+            ? 'Ainda não configurado no servidor.'
             : status.connected
               ? `Agenda de ${status.email || 'conta autorizada'}`
               : 'Agenda não conectada — o botão Reunião não consegue criar salas.'}
       </p>
-      {status?.configured && (
+      {failed && <div className="integrations__actions">
+        <button type="button" className="panel-btn panel-btn--sm" onClick={() => void load()}>Consultar a agenda de novo</button>
+      </div>}
+      {!failed && status?.configured && (
         <div className="integrations__actions">
           {status.connected ? (
             <button

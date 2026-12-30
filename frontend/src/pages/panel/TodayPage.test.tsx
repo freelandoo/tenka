@@ -29,6 +29,7 @@ vi.mock('../../features/dailies/hooks/useDailies', () => ({
   }),
 }));
 vi.mock('../../features/finance/financeService', () => ({ fetchFinanceLedger: mocks.fetchLedger }));
+vi.mock('../../features/panel/AttentionBox', () => ({ AttentionBox: () => null }));
 vi.mock('../../lib/api/events', () => ({ subscribeRealtime: () => () => {} }));
 
 beforeEach(() => {

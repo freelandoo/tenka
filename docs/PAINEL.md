@@ -26,6 +26,10 @@ O painel tem três superfícies, decididas pelo papel da conta:
 | `/painel/admin/site`          | Hero da home do site                      | **administrador** |
 | `/painel/admin/configuracoes` | Integrações e referência de papéis        | **administrador** |
 
+Com `VITE_GESTAO_V2=true` valem também `/painel/hoje`, `/painel/diarias`, `/painel/equipe`, `/painel/comercial`,
+`/painel/entregas`, `/painel/revisoes` e `/painel/admin/configuracoes/lembretes`, e `/painel/admin` leva a Hoje. O menu e as
+abas de cada tela ficam em `layouts/panelNav.ts`; o motivo de cada junção, em `checkpoints/gestao-v2.md` (quinta entrega).
+
 A antiga área pública `/admin` (com item "Admin" no menu hambúrguer do site)
 **não existe mais**: virou `/painel/admin`, e `/admin/*` redireciona para lá.
 O editor do hero, que era `/admin/hero` sem autenticação nenhuma, é hoje

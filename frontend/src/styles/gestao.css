@@ -51,7 +51,7 @@
   border: 1px solid var(--edge); background: #fff; border-radius: 15px;
   box-shadow: 0 2px 3px #3b361606;
 }
-.today-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 20px; }
+.today-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 20px; }
 .today-metrics a { padding: 21px clamp(16px, 2vw, 32px); color: inherit; border-radius: 14px; }
 .today-metrics a + a { border-left: 1px solid var(--edge); border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .today-metrics a:hover, .today-project:hover { background: #f4faf7; }
@@ -86,6 +86,12 @@
 .today-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
 .today-actions a { display: grid; gap: 17px; background: #f7f8f5; padding: 17px 14px; border-radius: 10px; font-weight: 550; color: var(--ink); font-size: 14px; }
 .today-actions a:hover { background: var(--mint); color: var(--accent); }
+.today-attention { list-style: none; margin: 10px 0 0; padding: 0; }
+.today-attention li + li { border-top: 1px solid var(--edge); }
+.today-attention a { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; min-height: 52px; color: var(--ink); font-size: 14px; }
+.today-attention a:hover { color: var(--accent); }
+.today-attention svg { color: var(--accent); }
+.today-attention b { font-size: 16px; font-weight: 650; }
 .today-deliveries { grid-column: 1 / -1; padding-top: 14px; padding-bottom: 10px; }
 .today-deliveries header { margin-bottom: 10px; }
 .today-project { grid-template-columns: 1.3fr 1fr auto auto; color: var(--ink); padding: 15px 0; }
@@ -106,7 +112,7 @@
   .today-head p { font-size: 13px; }
   .today-head a { padding-inline: 10px; font-size: 13px; }
   .today-grid { gap: 14px; }
-  .today-metrics { grid-template-columns: 1fr; margin-bottom: 14px; }
+  .today-metrics { grid-auto-flow: row; margin-bottom: 14px; }
   .today-metrics a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 16px; }
   .today-metrics a + a { border: 0; border-top: 1px solid var(--edge); }
   .today-metrics span { font-size: 13px; }

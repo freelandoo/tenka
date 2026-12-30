@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, Check, CircleCheck, Clock3,
-  FolderKanban, FolderPlus, MessageSquare, RefreshCw, UsersRound, Wallet,
+  FolderKanban, RefreshCw, Repeat, UsersRound,
 } from 'lucide-react';
 import { useAdminBoardData } from '../../features/admin/useAdminBoardData';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -11,7 +11,8 @@ import { useDailies } from '../../features/dailies/hooks/useDailies';
 import { useToday } from '../../features/dailies/hooks/useToday';
 import { dayLabel, isMine, isOverdue } from '../../features/dailies/timeline';
 import { fetchFinanceLedger, type FinanceLedger } from '../../features/finance/financeService';
-import { formatCurrencyFromCents as money } from '../../features/panel/format';
+import { cents, formatCurrencyFromCents as money } from '../../features/panel/format';
+import { AttentionBox } from '../../features/panel/AttentionBox';
 import { inProduction } from '../../features/panel/gestao';
 import { useToast } from '../../features/panel/ToastContext';
 import { subscribeRealtime } from '../../lib/api/events';
@@ -87,7 +88,12 @@ export default function TodayPage() {
     <section className="today-metrics" aria-label="Resumo">
       <Link to="/painel/projetos"><span><FolderKanban /> Em produção</span>
         <strong>{board.status === 'ready' ? projects.length : '—'}</strong></Link>
-      {isAdmin ? <MonthMetrics key={today.slice(0, 7)} month={today.slice(0, 7)} /> : <>
+      {isAdmin ? <>
+        <MonthMetrics key={today.slice(0, 7)} month={today.slice(0, 7)} />
+        <Link to="/painel/admin/financeiro?aba=payments"><span><Repeat /> Mensalidades ativas</span>
+          <strong>{board.status === 'ready' ? money(board.projects.filter(project => project.subscription_active)
+            .reduce((total, project) => total + cents(project.monthly_fee_cents), 0)) : '—'}</strong></Link>
+      </> : <>
         <Link to="/painel/diarias"><span><Clock3 /> Em aberto</span>
           <strong>{daily.status === 'ready' ? open.length : '—'}</strong></Link>
         <Link to="/painel/diarias"><span><CircleCheck /> Feitas hoje</span>
@@ -132,16 +138,13 @@ export default function TodayPage() {
         <Link className="today-more" to="/painel/diarias">Abrir quadro semanal <ArrowRight size={16} /></Link>
       </section>
 
-      <section className="today-box">
+      {isAdmin ? <AttentionBox /> : <section className="today-box">
         <header><h2>Ações rápidas</h2></header>
         <div className="today-actions">
-          {isAdmin && <Link to="/painel/projetos" state={{ createProject: true }}><FolderPlus /> Novo projeto</Link>}
-          {isAdmin && <Link to="/painel/atendimento"><MessageSquare /> Atendimento</Link>}
-          <Link to="/painel/equipe"><UsersRound /> Equipe</Link>
-          {isAdmin ? <Link to={historyUrl}><Wallet /> Financeiro</Link>
-            : <Link to="/painel/projetos"><FolderKanban /> Projetos</Link>}
+          <Link to="/painel/equipe"><UsersRound /> Carga da equipe</Link>
+          <Link to="/painel/projetos"><FolderKanban /> Projetos</Link>
         </div>
-      </section>
+      </section>}
 
       <section className="today-box today-deliveries">
         <header><h2>Próximas entregas</h2><Link className="today-more" to="/painel/projetos">Projetos <ArrowUpRight size={16} /></Link></header>

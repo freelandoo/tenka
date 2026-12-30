@@ -6,13 +6,9 @@ import { apiRequest } from '../../lib/api/client';
 import { useAdminBoardData } from '../../features/admin/useAdminBoardData';
 import { PanelOverlay } from '../../features/panel/PanelOverlay';
 import { useToast } from '../../features/panel/ToastContext';
+import { fetchReviews, type Review } from '../../features/reviews/reviewsService';
 import { formatDateTime } from '../../features/panel/format';
 
-interface Review {
-  id: string; project_id: string; version: number; title: string; description: string; link: string;
-  decision: 'approved' | 'changes' | null; feedback: string; created_at: string; reviewed_at: string | null;
-  project_name: string; client_name?: string; author_name?: string; reviewer_name?: string;
-}
 const labels = { open: 'Aguardando revisão', approved: 'Aprovada', changes: 'Ajustes pedidos' };
 
 export default function ReviewsPage({ portal = false }: { portal?: boolean }) {
@@ -26,8 +22,8 @@ export default function ReviewsPage({ portal = false }: { portal?: boolean }) {
   const refresh = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
     let current = true;
-    apiRequest<{ reviews: Review[] }>(portal ? '/me/reviews' : '/admin/reviews').then(data => {
-      if (current) { setReviews(data.reviews); setFailed(false); }
+    fetchReviews(portal).then(list => {
+      if (current) { setReviews(list); setFailed(false); }
     }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [portal, revision]);

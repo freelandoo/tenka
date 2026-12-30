@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { gestaoV2 } from '../../../features/panel/gestao';
-import { Bell, Users, RefreshCw, ArrowRight, CalendarCheck, ClipboardList, MessageSquare } from 'lucide-react';
+import { GoogleCard, IntegrationBar } from '../../../features/whatsapp/IntegrationBar';
+import { RefreshCw, ArrowRight, CalendarCheck, ClipboardList, MessageSquare } from 'lucide-react';
 import { fetchStatus, type WhatsappStatus } from '../../../features/whatsapp/whatsappService';
 import {
   fetchGoogleStatus,
@@ -32,7 +33,8 @@ function useIntegration<T>(load: () => Promise<T>) {
       .catch(() => { if (active) setData(null); });
     return () => { active = false; };
   }, [load, attempt]);
-  return { data, retry: () => { setData(undefined); setAttempt(n => n + 1); } };
+  const reload = () => setAttempt(n => n + 1);
+  return { data, reload, retry: () => { setData(undefined); reload(); } };
 }
 
 function connection(data: WhatsappStatus | GoogleStatus | null | undefined): Estado {
@@ -45,63 +47,39 @@ function connection(data: WhatsappStatus | GoogleStatus | null | undefined): Est
 }
 
 export default function AdminSettingsPage() {
-  const { data: whatsapp, retry: retryWhatsapp } = useIntegration(fetchStatus);
-  const { data: google, retry: retryGoogle } = useIntegration(fetchGoogleStatus);
-  const estadoWhatsapp = connection(whatsapp);
-  const estadoGoogle = connection(google);
+  return gestaoV2 ? <ConnectionsPage /> : <LegacySettingsPage />;
+}
 
-  if (gestaoV2) return (
+/** Conexões da empresa e a referência de quem pode o quê. */
+function ConnectionsPage() {
+  const { data, retry, reload } = useIntegration(fetchStatus);
+  return (
     <div className="settings-home">
-      <header className="settings-heading">
-        <div><p className="panel-eyebrow">Administração</p><h1>Configurações</h1></div>
-        <Link className="panel-btn" to="/painel/configuracoes">Meu perfil <ArrowRight size={16} /></Link>
-      </header>
-      <section aria-labelledby="integrations">
-        <h2 id="integrations">Integrações</h2>
-        <div className="settings-list">
-          {[
-            { name: 'WhatsApp', Icon: MessageSquare, state: estadoWhatsapp, retry: retryWhatsapp,
-              hint: 'Conexão do número da agência e grupo interno.', action: 'Abrir atendimento' },
-            { name: 'Google Agenda', Icon: CalendarCheck, state: estadoGoogle, retry: retryGoogle,
-              hint: google?.connected && google.email ? google.email : 'Autorize a agenda ao marcar uma reunião no Atendimento.',
-              action: 'Ir para atendimento' },
-          ].map(({ name, Icon, state, hint, retry, action }) =>
-            <article key={name} className="settings-row">
-              <span className="settings-icon"><Icon size={20} aria-hidden /></span>
-              <div><h3>{name}</h3><p>{hint}</p></div>
-              <div aria-live="polite"><StatusPill estado={state} /></div>
-              {state === 'falha'
-                ? <button className="panel-btn" onClick={retry} aria-label={`Tentar novamente • ${name}`}><RefreshCw size={15} /> Tentar novamente</button>
-                : <Link className="panel-btn" to="/painel/atendimento">{action}<ArrowRight size={15} /></Link>}
-            </article>)}
-        </div>
+      <header><h1>Conexões</h1><p>O número de WhatsApp, o grupo interno e a agenda que o painel usa.</p></header>
+      <section aria-label="Integrações">
+        {data === undefined && <p role="status">Consultando o WhatsApp…</p>}
+        {data === null && <p role="alert">Não foi possível consultar o WhatsApp.{' '}
+          <button className="panel-btn panel-btn--sm" onClick={retry}><RefreshCw size={15} /> Consultar o WhatsApp de novo</button></p>}
+        {/* A agenda do Google não espera o WhatsApp: sem resposta dele, o cartão aparece sozinho. */}
+        {data ? <IntegrationBar status={data} onChanged={reload} /> : <div className="integrations"><GoogleCard /></div>}
       </section>
-      <div className="settings-columns">
-        <section aria-labelledby="management">
-          <h2 id="management">Gestão da empresa</h2>
-          <div className="settings-list">
-            {[
-              { name: 'Usuários', Icon: Users, hint: 'Cadastros e permissões', path: 'admin/usuarios' },
-              { name: 'Lembretes da operação', Icon: Bell, hint: 'Avisos da equipe no Atendimento', path: 'atendimento?aba=lembretes' },
-              { name: 'Registro de auditoria', Icon: ClipboardList, hint: 'Ações, falhas e histórico de execução', path: 'admin/configuracoes/registro-de-auditoria' },
-            ].map(({ name, Icon, hint, path }) =>
-              <Link key={path} className="settings-row" to={`/painel/${path}`}>
-                <span className="settings-icon"><Icon size={19} aria-hidden /></span>
-                <div><h3>{name}</h3><p>{hint}</p></div><ArrowRight size={17} aria-hidden />
-              </Link>)}
-          </div>
-        </section>
-        <section aria-labelledby="roles">
-          <h2 id="roles">Papéis e acesso</h2>
-          <dl className="settings-list">
-            <div><dt>Administrador</dt><dd>Gerencia a operação, os acessos e o financeiro.</dd></div>
-            <div><dt>Equipe</dt><dd>Acompanha as diárias e os projetos em que participa.</dd></div>
-            <div><dt>Cliente</dt><dd>Consulta seus projetos, aprova entregas e acompanha cobranças no portal.</dd></div>
-          </dl>
-        </section>
-      </div>
+      <section aria-labelledby="roles">
+        <h2 id="roles">Papéis e acesso</h2>
+        <dl className="settings-list">
+          <div><dt>Administrador</dt><dd>Gerencia a operação, os acessos e o financeiro.</dd></div>
+          <div><dt>Equipe</dt><dd>Acompanha as diárias e os projetos em que participa.</dd></div>
+          <div><dt>Cliente</dt><dd>Consulta seus projetos, aprova entregas e acompanha cobranças no portal.</dd></div>
+        </dl>
+      </section>
     </div>
   );
+}
+
+function LegacySettingsPage() {
+  const { data: whatsapp } = useIntegration(fetchStatus);
+  const { data: google } = useIntegration(fetchGoogleStatus);
+  const estadoWhatsapp = connection(whatsapp);
+  const estadoGoogle = connection(google);
 
   return (
     <>

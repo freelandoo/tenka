@@ -177,10 +177,10 @@ export default function AdminAuditPage() {
     <div className="audit-page">
       <header className="audit-page__header">
         <div>
-          <Link to="/painel/admin/configuracoes" className="audit-page__back">
+          {!gestaoV2 && <Link to="/painel/admin/configuracoes" className="audit-page__back">
             <ArrowLeft size={15} aria-hidden="true" /> Configurações
-          </Link>
-          <p className="panel-eyebrow">Administração / Configurações</p>
+          </Link>}
+          {!gestaoV2 && <p className="panel-eyebrow">Administração / Configurações</p>}
           <h1>Registro de auditoria</h1>
           <p>Consulte ações realizadas no painel e execuções automáticas a partir da ativação deste registro.</p>
         </div>

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { gestaoV2 } from '../../../features/panel/gestao';
 import { CostWorkspace } from '../../../features/finance/CostWorkspace';
+import { FinanceView } from '../../../features/team/FinanceView';
+import { todayISO } from '../../../features/dailies/weeks';
 import { RefreshCw } from 'lucide-react';
 import { CarteiraView } from '../../../features/projects/components/CarteiraView';
 import { useAdminBoardData } from '../../../features/admin/useAdminBoardData';
@@ -29,8 +31,9 @@ export default function AdminFinancePage() {
   const [params, setParams] = useSearchParams();
   const aba = params.get('aba');
   const tab = aba === 'history' || aba === 'pending' || aba === 'links' || aba === 'credits' ||
-    aba === 'payments' || (gestaoV2 && aba === 'costs') ? aba : gestaoV2 ? 'history' : 'payments';
+    aba === 'payments' || (gestaoV2 && (aba === 'costs' || aba === 'indicators')) ? aba : gestaoV2 ? 'history' : 'payments';
   const setTab = (value: string) => setParams(prev => { prev.set('aba', value); return prev; });
+  const month = /^\d{4}-\d{2}$/.test(params.get('month') ?? '') ? params.get('month')! : todayISO().slice(0, 7);
   const [pendingCount, setPendingCount] = useState(0);
   useEffect(() => {
     Promise.all([fetchExternalPayments(), fetchContactSuggestions()]).then(([external, contacts]) => setPendingCount(
@@ -56,7 +59,7 @@ export default function AdminFinancePage() {
         </p>
       </header>
       <div className="view-tabs" role="tablist" aria-label="Áreas do financeiro" style={{ marginBottom: 20 }}>
-        {([...(gestaoV2 ? [['history', 'Movimentações'], ['payments', 'Contratos'], ['costs', 'Custos']]
+        {([...(gestaoV2 ? [['history', 'Movimentações'], ['payments', 'Contratos'], ['costs', 'Custos'], ['indicators', 'Indicadores']]
             : [['payments', 'Visão de pagamentos'], ['history', 'Histórico financeiro']]),
           ['credits', 'Créditos'], ['pending', pendingCount ? `Pendências (${pendingCount})` : 'Pendências'], ['links', 'Links de cobrança']] as const).map(([value, label]) =>
           <button key={value} type="button" role="tab" className="view-tab"
@@ -66,6 +69,12 @@ export default function AdminFinancePage() {
       {tab === 'costs' && <div role="tabpanel" id="finance-panel-costs" aria-labelledby="finance-tab-costs">
         <CostWorkspace initialMonth={params.get('month') || undefined}
           onMonth={month => setParams(prev => { prev.set('month', month); return prev; }, { replace: true })} />
+      </div>}
+      {tab === 'indicators' && status === 'ready' && <div role="tabpanel" id="finance-panel-indicators" aria-labelledby="finance-tab-indicators">
+        <label className="panel-field" style={{ width: 'fit-content', marginBottom: 16 }}><span>Mês</span>
+          <input type="month" required className="panel-input" value={month} onChange={event => event.target.value
+            && setParams(prev => { prev.set('month', event.target.value); return prev; }, { replace: true })} /></label>
+        <FinanceView projects={projects} profiles={profiles} year={Number(month.slice(0, 4))} month={Number(month.slice(5))} />
       </div>}
       {tab === 'history' && <div role="tabpanel" id="finance-panel-history" aria-labelledby="finance-tab-history">
         <FinanceLedgerView filters={params} onFiltersChange={next => setParams(next, { replace: true })} />
@@ -81,16 +90,16 @@ export default function AdminFinancePage() {
           onProjectsChanged={() => void refresh()} onCountChange={setPendingCount} />
       </div>}
 
-      {tab === 'payments' && status === 'loading' && (
+      {(tab === 'payments' || tab === 'indicators') && status === 'loading' && (
         <div className="panel-session-loading" role="status" aria-live="polite">
           <span className="panel-session-loading__pulse" aria-hidden="true" />
-          <p>Carregando a carteira…</p>
+          <p>{tab === 'payments' ? 'Carregando a carteira…' : 'Carregando os indicadores…'}</p>
         </div>
       )}
 
-      {tab === 'payments' && status === 'error' && (
+      {(tab === 'payments' || tab === 'indicators') && status === 'error' && (
         <div className="panel-empty">
-          <p>Não foi possível carregar a carteira.</p>
+          <p>{tab === 'payments' ? 'Não foi possível carregar a carteira.' : 'Não foi possível carregar os indicadores.'}</p>
           <button type="button" className="panel-btn" onClick={() => void refresh()}>
             <RefreshCw size={15} aria-hidden="true" />
             Tentar novamente

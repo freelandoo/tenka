@@ -25,6 +25,7 @@ import AdminUsersPage from './admin/AdminUsersPage';
 import AdminFinancePage from './admin/AdminFinancePage';
 import AdminSitePage from './admin/AdminSitePage';
 import AdminStorePage from './admin/AdminStorePage';
+import AdminRemindersPage from './admin/AdminRemindersPage';
 import AdminSettingsPage from './admin/AdminSettingsPage';
 import AdminAuditPage from './admin/AdminAuditPage';
 import { gestaoV2 } from '../../features/panel/gestao';
@@ -121,6 +122,7 @@ export default function PanelRoutes() {
 
             {/* ---- Operação da equipe -------------------------------- */}
             {gestaoV2 && <>
+              <Route path="admin/configuracoes/lembretes" element={<RequireAdmin><AdminRemindersPage /></RequireAdmin>} />
               <Route path="comercial" element={<RequireAdmin><CommercialPage /></RequireAdmin>} />
               <Route path="entregas" element={<RequireAdmin><ReviewsPage /></RequireAdmin>} />
               <Route path="revisoes" element={<RequireClient><ReviewsPage portal /></RequireClient>} />
@@ -155,7 +157,8 @@ export default function PanelRoutes() {
               path="admin"
               element={
                 <RequireAdmin>
-                  <AdminHomePage />
+                  {/* No painel novo, a visão geral do administrador é a própria tela Hoje. */}
+                  {gestaoV2 ? <Navigate to="/painel/hoje" replace /> : <AdminHomePage />}
                 </RequireAdmin>
               }
             />

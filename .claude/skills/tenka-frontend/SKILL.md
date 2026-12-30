@@ -86,7 +86,9 @@ Na Gestão V2 (`VITE_GESTAO_V2=true`), todas as telas usam a identidade de Hoje:
 - Cor só pelas variáveis `--panel-*` (definidas em `styles/gestao.css`); gavetas e modais em `gestao-surfaces.css`.
 - `gestao-acabamento.css` é o que tira o visual antigo de `panel.css`. Classe nova com cor clara fixa, maiúscula espaçada ou texto
   abaixo de 12px precisa entrar nele, senão aparece errada no fundo claro.
-- Gaveta para criar e editar, modal curto só para confirmar. No celular, tabela vira ficha ou rola com a primeira coluna fixa.
+- Tela nova só quando o trabalho é próprio e frequente. Parente de outra vira aba (`tabs` em `layouts/panelNav.ts`); o que se ajusta uma
+  vez vai para Configurações; preferência pessoal, para Meu perfil. O operador pediu menos telas.
+- Lista primeiro. Gaveta para criar e editar, modal curto só para confirmar. No celular, tabela vira ficha ou rola com a primeira coluna fixa.
 
 Com a flag desligada, vale o painel anterior, escuro. Siga `styles/panel.css` e as peças de `features/panel`
 (`PanelOverlay`, `ConfirmDialog`, `ToastContext`), leia `docs/PAINEL.md` e copie o padrão da tela vizinha. Prioridade: achar

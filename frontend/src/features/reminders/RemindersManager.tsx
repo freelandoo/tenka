@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ApiError, apiRequest } from '../../lib/api/client';
 import { fetchGroups, type GroupSummary } from '../whatsapp/whatsappService';
+import { gestaoV2 } from '../panel/gestao';
+import { PanelOverlay } from '../panel/PanelOverlay';
+import { useDraftClose } from '../panel/useDraftClose';
 import { ReminderMessagePreview } from './ReminderMessagePreview';
 
 type Section = 'agenda' | 'receivables' | 'receipts' | 'costs' | 'store' | 'sales' | 'followup' | 'billing_links'
@@ -82,6 +85,9 @@ export function RemindersManager() {
   const [form, setForm] = useState<ReminderForm>(blank);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [preview, setPreview] = useState('');
+  /** Painel novo: o formulário mora numa gaveta e a tela mostra primeiro o que já existe. */
+  const [open, setOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -122,13 +128,14 @@ export function RemindersManager() {
     setForm((current) => ({ ...current, [key]: value }));
     setPreview('');
   };
-  const reset = () => { setEditingId(null); setForm(blank()); setPreview(''); setError(''); };
+  const reset = () => { setEditingId(null); setForm(blank()); setPreview(''); setError(''); setOpen(false); setDirty(false); };
+  const { requestClose, prompt } = useDraftClose(dirty, busy, reset);
   const edit = (item: Reminder) => {
     setEditingId(item.id);
     setForm({ name: item.name, cadence: item.cadence, weekdays: item.weekdays,
       localTime: item.localTime, timeZone: item.timeZone, sectionKeys: item.sectionKeys,
       targetGroupJid: item.targetGroupJid });
-    setPreview('');
+    setPreview(''); setError(''); setOpen(true);
   };
 
   const save = async () => {
@@ -178,69 +185,80 @@ export function RemindersManager() {
     finally { setBusy(false); }
   };
 
+  const fields = (
+    <div style={{ marginTop: gestaoV2 ? 0 : 18, display: 'grid', gap: 14 }} onChange={() => setDirty(true)}>
+      {gestaoV2 ? <h2 id="reminder-form-title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h2>
+        : <h3 className="panel-card__title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h3>}
+      {!editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" style={{ justifySelf: 'start' }}
+        onClick={() => { setForm({ ...blank(), name: 'Resumo de vendas', localTime: '17:00', sectionKeys: ['sales'] }); setPreview(''); }}>
+        Usar modelo de vendas · 17h
+      </button>}
+      <label style={fieldStyle}>Nome<input className="panel-input" value={form.name} maxLength={120} onChange={(e) => update('name', e.target.value)} /></label>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <label style={groupFieldStyle}>Frequência<select className="panel-input" value={form.cadence} onChange={(e) => {
+          const cadence = e.target.value as ReminderForm['cadence'];
+          setForm((current) => ({ ...current, cadence,
+            weekdays: cadence === 'weekly' ? [1] : [1, 2, 3, 4, 5],
+            sectionKeys: cadence === 'weekly' ? [...weeklySections] : [...dailySections] }));
+          setPreview('');
+        }}><option value="daily">Diário</option><option value="weekly">Semanal</option></select></label>
+        <label style={groupFieldStyle}>Horário<input className="panel-input" type="time" value={form.localTime} onChange={(e) => update('localTime', e.target.value)} /></label>
+        <label style={groupFieldStyle}>Fuso horário<input className="panel-input" value={form.timeZone} placeholder="America/Sao_Paulo" onChange={(e) => update('timeZone', e.target.value)} /></label>
+      </div>
+      <fieldset style={{ border: 0, padding: 0 }}><legend>Dias de envio</legend>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
+          {days.map(([number, label]) => <label key={number} className="panel-checkbox">
+            <input type={form.cadence === 'weekly' ? 'radio' : 'checkbox'} name="reminder-days"
+              checked={form.weekdays.includes(number)} onChange={() => update('weekdays', form.cadence === 'weekly'
+                ? [number] : form.weekdays.includes(number) ? form.weekdays.filter((day) => day !== number) : [...form.weekdays, number].sort())} />{label}
+          </label>)}
+        </div>
+      </fieldset>
+      <fieldset style={{ border: 0, padding: 0 }}><legend>Informações na mensagem</legend>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
+          {(Object.keys(sectionLabels) as Section[]).filter((section) => fitsCadence(section, form.cadence))
+            .map((section) => <label key={section} className="panel-checkbox"><input type="checkbox"
+              checked={form.sectionKeys.includes(section)} onChange={() => update('sectionKeys', form.sectionKeys.includes(section)
+                ? form.sectionKeys.filter((key) => key !== section) : [...form.sectionKeys, section])} />{sectionLabels[section]}</label>)}
+        </div>
+      </fieldset>
+      <label style={fieldStyle}>Grupo de destino<select className="panel-input" value={form.targetGroupJid ?? ''} onChange={(e) => update('targetGroupJid', e.target.value || null)}>
+        <option value="">Escolher depois</option>
+        {form.targetGroupJid && !groups.some((group) => group.jid === form.targetGroupJid) &&
+          <option value={form.targetGroupJid}>{items.find((item) => item.id === editingId)?.targetGroupName || 'Grupo salvo'}</option>}
+        {groups.map((group) => <option key={group.jid} value={group.jid}>{group.subject}</option>)}
+      </select></label>
+      {groupError && <p className="panel-card__note">{groupError} <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={() => void loadGroups()}>Atualizar grupos</button></p>}
+      {form.cadence === 'weekly' && <p className="panel-card__note">O resumo vale para a última semana encerrada, de segunda a domingo; o crescimento compara com a semana anterior.</p>}
+      {editingId && items.find((item) => item.id === editingId)?.enabled &&
+        <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
+      {error && <p role="alert" style={{ color: 'var(--panel-danger)' }}>{error}</p>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className={`panel-btn panel-btn--sm${gestaoV2 ? ' panel-btn--primary' : ''}`} disabled={busy || !form.name.trim() || !form.weekdays.length || !form.sectionKeys.length} onClick={() => void save()}>{busy ? 'Aguarde…' : 'Salvar rascunho'}</button>
+        <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
+        {(editingId || gestaoV2) && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={requestClose}>{editingId ? 'Cancelar edição' : 'Cancelar'}</button>}
+      </div>
+      {preview && <ReminderMessagePreview message={preview} />}
+    </div>
+  );
+
   return (<>
+    {open && <PanelOverlay variant="drawer" labelledBy="reminder-form-title" onClose={requestClose}>{fields}</PanelOverlay>}
+    {prompt}
     <section className="panel-card" style={{ marginBottom: 20 }} aria-label="Lembretes internos">
       <div className="panel-card__head">
-        <h2 className="panel-card__title">Lembretes internos</h2>
-        {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Novo lembrete</button>}
+        <h2 className="panel-card__title">{gestaoV2 ? 'Lembretes salvos' : 'Lembretes internos'}</h2>
+        {gestaoV2 && <button type="button" className="panel-btn panel-btn--primary" onClick={() => { reset(); setOpen(true); }}>Novo lembrete</button>}
+        {!gestaoV2 && editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Novo lembrete</button>}
       </div>
-      <p className="panel-card__text">Configure as mensagens e salve o rascunho. Depois, ative o lembrete para enviar nos dias e no horário escolhidos.</p>
-      <div style={{ marginTop: 18, display: 'grid', gap: 14 }}>
-        <h3 className="panel-card__title">{editingId ? 'Editar lembrete' : 'Novo lembrete'}</h3>
-        {!editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" style={{ justifySelf: 'start' }}
-          onClick={() => { setForm({ ...blank(), name: 'Resumo de vendas', localTime: '17:00', sectionKeys: ['sales'] }); setPreview(''); }}>
-          Usar modelo de vendas · 17h
-        </button>}
-        <label style={fieldStyle}>Nome<input className="panel-input" value={form.name} maxLength={120} onChange={(e) => update('name', e.target.value)} /></label>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <label style={groupFieldStyle}>Frequência<select className="panel-input" value={form.cadence} onChange={(e) => {
-            const cadence = e.target.value as ReminderForm['cadence'];
-            setForm((current) => ({ ...current, cadence,
-              weekdays: cadence === 'weekly' ? [1] : [1, 2, 3, 4, 5],
-              sectionKeys: cadence === 'weekly' ? [...weeklySections] : [...dailySections] }));
-            setPreview('');
-          }}><option value="daily">Diário</option><option value="weekly">Semanal</option></select></label>
-          <label style={groupFieldStyle}>Horário<input className="panel-input" type="time" value={form.localTime} onChange={(e) => update('localTime', e.target.value)} /></label>
-          <label style={groupFieldStyle}>Fuso horário<input className="panel-input" value={form.timeZone} placeholder="America/Sao_Paulo" onChange={(e) => update('timeZone', e.target.value)} /></label>
-        </div>
-        <fieldset style={{ border: 0, padding: 0 }}><legend>Dias de envio</legend>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
-            {days.map(([number, label]) => <label key={number} className="panel-checkbox">
-              <input type={form.cadence === 'weekly' ? 'radio' : 'checkbox'} name="reminder-days"
-                checked={form.weekdays.includes(number)} onChange={() => update('weekdays', form.cadence === 'weekly'
-                  ? [number] : form.weekdays.includes(number) ? form.weekdays.filter((day) => day !== number) : [...form.weekdays, number].sort())} />{label}
-            </label>)}
-          </div>
-        </fieldset>
-        <fieldset style={{ border: 0, padding: 0 }}><legend>Informações na mensagem</legend>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8 }}>
-            {(Object.keys(sectionLabels) as Section[]).filter((section) => fitsCadence(section, form.cadence))
-              .map((section) => <label key={section} className="panel-checkbox"><input type="checkbox"
-                checked={form.sectionKeys.includes(section)} onChange={() => update('sectionKeys', form.sectionKeys.includes(section)
-                  ? form.sectionKeys.filter((key) => key !== section) : [...form.sectionKeys, section])} />{sectionLabels[section]}</label>)}
-          </div>
-        </fieldset>
-        <label style={fieldStyle}>Grupo de destino<select className="panel-input" value={form.targetGroupJid ?? ''} onChange={(e) => update('targetGroupJid', e.target.value || null)}>
-          <option value="">Escolher depois</option>
-          {form.targetGroupJid && !groups.some((group) => group.jid === form.targetGroupJid) &&
-            <option value={form.targetGroupJid}>{items.find((item) => item.id === editingId)?.targetGroupName || 'Grupo salvo'}</option>}
-          {groups.map((group) => <option key={group.jid} value={group.jid}>{group.subject}</option>)}
-        </select></label>
-        {groupError && <p className="panel-card__note">{groupError} <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={() => void loadGroups()}>Atualizar grupos</button></p>}
-        {form.cadence === 'weekly' && <p className="panel-card__note">O resumo vale para a última semana encerrada, de segunda a domingo; o crescimento compara com a semana anterior.</p>}
-        {editingId && items.find((item) => item.id === editingId)?.enabled &&
-          <p className="panel-card__note">Salvar alterações pausa este lembrete. Revise e ative novamente.</p>}
-        {error && <p role="alert" style={{ color: 'var(--panel-danger)' }}>{error}</p>}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="panel-btn panel-btn--sm" disabled={busy || !form.name.trim() || !form.weekdays.length || !form.sectionKeys.length} onClick={() => void save()}>{busy ? 'Aguarde…' : 'Salvar rascunho'}</button>
-          <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" disabled={busy || !form.sectionKeys.length} onClick={() => void showPreview()}>Ver prévia</button>
-          {editingId && <button type="button" className="panel-btn panel-btn--ghost panel-btn--sm" onClick={reset}>Cancelar edição</button>}
-        </div>
-        {preview && <ReminderMessagePreview message={preview} />}
-      </div>
+      <p className="panel-card__text">{gestaoV2 ? 'Só os lembretes ativos são enviados, nos dias e no horário escolhidos.'
+        : 'Configure as mensagens e salve o rascunho. Depois, ative o lembrete para enviar nos dias e no horário escolhidos.'}</p>
+      {!gestaoV2 && fields}
 
-      <div style={{ borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>
-        <h3 className="panel-card__title">Lembretes salvos</h3>
+      <div style={gestaoV2 ? undefined : { borderTop: '1px solid var(--panel-line)', marginTop: 22, paddingTop: 18 }}>
+        {!gestaoV2 && <h3 className="panel-card__title">Lembretes salvos</h3>}
+        {gestaoV2 && !open && error && <p role="alert" style={{ color: 'var(--panel-danger)', marginTop: 8 }}>{error}{' '}
+          <button type="button" className="panel-btn panel-btn--sm" onClick={() => void load()}>Tentar novamente</button></p>}
         {actionFailure && <p role="alert" style={{ color: 'var(--panel-danger)', marginTop: 8 }}>{actionFailure}</p>}
         {actionSuccess && <p role="status" className="panel-card__note" style={{ marginTop: 8 }}>{actionSuccess}</p>}
         {loading ? <p style={{ marginTop: 12 }}>Carregando lembretes…</p> : items.length ? (
@@ -269,7 +287,7 @@ export function RemindersManager() {
               </div>
             ))}
           </div>
-        ) : <p className="panel-card__text" style={{ marginTop: 12 }}>Nenhum lembrete configurado.</p>}
+        ) : !error && <p className="panel-card__text" style={{ marginTop: 12 }}>Nenhum lembrete configurado.</p>}
       </div>
     </section>
     <section className="panel-card" aria-label="Histórico de lembretes">

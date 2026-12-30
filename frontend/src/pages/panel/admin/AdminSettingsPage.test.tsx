@@ -5,19 +5,23 @@ import AdminSettingsPage from './AdminSettingsPage';
 
 const services = vi.hoisted(() => ({ whatsapp: vi.fn(), google: vi.fn() }));
 vi.mock('../../../features/panel/gestao', () => ({ gestaoV2: true }));
+vi.mock('../../../features/panel/ToastContext', () => {
+  const value = { toast: vi.fn() };
+  return { useToast: () => value };
+});
 vi.mock('../../../features/whatsapp/whatsappService', () => ({ fetchStatus: services.whatsapp }));
 vi.mock('../../../features/whatsapp/meetingsService', () => ({ fetchGoogleStatus: services.google }));
 
-it('distingue instância desconectada, falha de consulta e nova tentativa independente', async () => {
-  services.whatsapp.mockResolvedValue({ configured: true, instance: { status: 'disconnected' } });
-  services.google.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ configured: true, connected: true });
+it('gerencia as conexões aqui e trata a falha de cada uma separadamente', async () => {
+  services.whatsapp.mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ configured: true, instance: { status: 'disconnected' }, internalGroup: null });
+  services.google.mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ configured: true, connected: true, email: 'agenda@exemplo.test' });
   render(<MemoryRouter><AdminSettingsPage /></MemoryRouter>);
-  expect(screen.getAllByText('Consultando…')).toHaveLength(2);
-  expect(await screen.findByText('Configurado, sem conexão')).toBeInTheDocument();
-  expect(await screen.findByText('Consulta indisponível')).toBeInTheDocument();
-  expect(screen.queryByText('Conectado')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /Tentar novamente.*Google Agenda/ }));
-  expect(await screen.findByText('Conectado')).toBeInTheDocument();
-  expect(services.whatsapp).toHaveBeenCalledTimes(1);
-  expect(services.google).toHaveBeenCalledTimes(2);
+  fireEvent.click(await screen.findByRole('button', { name: 'Consultar a agenda de novo' }));
+  expect(await screen.findByText('Agenda de agenda@exemplo.test')).toBeInTheDocument();
+  expect(screen.queryByText('Conectar por QR Code')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Consultar o WhatsApp de novo' }));
+  expect(await screen.findByRole('button', { name: 'Conectar por QR Code' })).toBeInTheDocument();
+  expect(services.whatsapp).toHaveBeenCalledTimes(2);
 });

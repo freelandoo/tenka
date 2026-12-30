@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, MoreVertical, UserRound, X } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
 import { NotificationsProvider } from '../features/notifications/NotificationsContext';
@@ -12,7 +12,7 @@ import { PANEL_ROLE_LABELS } from '../lib/supabase/database.types';
 import { gestaoV2 } from '../features/panel/gestao';
 import { PanelActions } from './PanelActions';
 import { useGoogleFonts } from '../hooks/useGoogleFonts';
-import { panelNavFor } from './panelNav';
+import { currentNav, panelNavFor } from './panelNav';
 
 export function WorkspaceFont() {
   useGoogleFonts('family=Hanken+Grotesk:wght@400;500;600;700;800');
@@ -128,6 +128,8 @@ export default function PanelLayout() {
   const location = useLocation();
   const modern = gestaoV2;
   const groups = panelNavFor(role);
+  const current = currentNav(role, location.pathname);
+  const pageLabel = current?.tab.label ?? 'Meu perfil';
 
   const loadClientAttention = useCallback(async () => {
     if (role !== 'admin') {
@@ -151,11 +153,8 @@ export default function PanelLayout() {
   // A aba do navegador diz em que tela a pessoa está.
   useEffect(() => {
     if (!modern) return;
-    const item = panelNavFor(role).flatMap((group) => group.items)
-      .filter(({ to }) => `${location.pathname}/`.startsWith(`${to}/`))
-      .sort((a, b) => b.to.length - a.to.length)[0];
-    document.title = `${item?.label ?? 'Meu perfil'} | Painel Tenka`;
-  }, [location.pathname, modern, role]);
+    document.title = `${pageLabel} | Painel Tenka`;
+  }, [modern, pageLabel]);
 
   // Navegou (inclusive pelo próprio menu): a gaveta do mobile fecha.
   useEffect(() => setMenuOpen(false), [location.pathname]);
@@ -232,13 +231,13 @@ export default function PanelLayout() {
                 aria-label={group.label ?? 'Navegação principal'}
               >
                 {group.label && <p className="panel-sidebar__label">{group.label}</p>}
-                {group.items.map(({ to, label, icon: Icon, end }) => {
+                {group.items.map(({ to, label, icon: Icon }) => {
                   const hasClientAttention = to === '/painel/admin/clientes' && clientsMissingDocument > 0;
                   return (
-                    <NavLink
+                    <Link
                       key={to}
                       to={to}
-                      end={end}
+                      aria-current={current?.item.to === to ? 'page' : undefined}
                       className="panel-sidebar__link"
                       aria-label={hasClientAttention
                         ? `${label}, ${clientsMissingDocument} cliente${clientsMissingDocument === 1 ? '' : 's'} sem CPF ou CNPJ`
@@ -253,7 +252,7 @@ export default function PanelLayout() {
                           aria-hidden="true"
                         />
                       )}
-                    </NavLink>
+                    </Link>
                   );
                 })}
               </nav>
@@ -270,6 +269,13 @@ export default function PanelLayout() {
           )}
 
           <main className={modern ? 'panel-main workspace' : 'panel-main'}>
+            {current?.item.tabs && (
+              <nav className="section-tabs" aria-label={current.item.label}>
+                {current.item.tabs.map(({ to, label }) => (
+                  <Link key={to} to={to} aria-current={current.tab.to === to ? 'page' : undefined}>{label}</Link>
+                ))}
+              </nav>
+            )}
             <Outlet />
           </main>
         </div>

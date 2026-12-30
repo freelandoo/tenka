@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock } from 'lucide-react';
 import { gestaoV2, inProduction } from '../../../features/panel/gestao';
+import { fetchReviews, latestReviews } from '../../../features/reviews/reviewsService';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { usePortalData } from '../../../features/portal/usePortalData';
 import {
@@ -19,6 +21,12 @@ import { formatCurrencyFromCents, formatDate } from '../../../features/panel/for
 export default function PortalOverviewPage() {
   const { profile } = useAuth();
   const { status, client, projects, refresh } = usePortalData();
+  const [toReview, setToReview] = useState(0);
+  useEffect(() => {
+    if (!gestaoV2) return;
+    // Só um atalho: se a consulta falhar, as Revisões continuam na aba de Projetos.
+    fetchReviews(true).then((reviews) => setToReview(latestReviews(reviews).filter((item) => !item.decision).length)).catch(() => {});
+  }, []);
 
   if (status === 'loading') return <PortalLoading />;
   if (status === 'error' || !client) return <PortalError onRetry={() => void refresh()} />;
@@ -48,8 +56,8 @@ export default function PortalOverviewPage() {
         />
       </div>
 
-      {gestaoV2 && <Link className="panel-btn panel-btn--primary" style={{ marginTop: 18, alignSelf: 'start' }}
-        to="/painel/revisoes">Revisar entregas <ArrowRight size={16} /></Link>}
+      {toReview > 0 && <Link className="panel-btn panel-btn--primary" style={{ marginTop: 18, alignSelf: 'start' }}
+        to="/painel/revisoes">{toReview === 1 ? 'Revisar 1 entrega' : `Revisar ${toReview} entregas`} <ArrowRight size={16} /></Link>}
       <section style={{ marginTop: 30 }}>
         <div className="panel-section__head">
           <h2 className="panel-section__title">Em andamento</h2>

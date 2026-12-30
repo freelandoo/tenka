@@ -63,3 +63,27 @@ Fecha a pendência de renderização das entregas anteriores. Só frontend, sem 
 Conferido no navegador em 390 e 1366px, com gestão, equipe e cliente: todas as rotas, abas do Financeiro, Loja, Atendimento e Equipe, e as gavetas principais. Medidos largura, contraste, tamanho de texto e um só `h1`. Busca (Ctrl+K), Escape e retorno do foco na Nova diária conferidos. Testes: 433 do frontend e 15 dos módulos do servidor. Builds do frontend com a flag ligada e checagem de tipos do servidor passaram.
 
 Não conferido: aparelho físico, teclado virtual, WhatsApp e Google conectados, loja com produtos cadastrados e envio real de qualquer formulário.
+
+## Quinta entrega · menos telas
+
+Pedido do operador: rever a necessidade de cada tela, juntar as parentes e melhorar uso e layout. O menu da gestão passou de 14 para 9 itens; o da equipe, de 4 para 3; o do cliente, de 6 para 4. Só frontend, atrás da mesma flag, sem migração. Para desfazer, reverta este commit.
+
+| Tela | Decisão | Motivo |
+| --- | --- | --- |
+| Visão geral (administração) | Saiu; `/painel/admin` leva a Hoje | Repetia o menu em cartões. Mensalidades ativas foi para Hoje |
+| Hoje | Adapta-se ao papel | Na gestão, "Pede atenção" reúne contatos novos, cobranças, ajustes pedidos e clientes sem documento. A equipe vê as próprias diárias |
+| Clientes e Usuários | Um item, Pessoas, com duas abas | São cadastros de gente. Seguem separados por dentro porque nem todo cliente tem login |
+| Diárias e Equipe | Um item, Diárias, com Semana e Carga da equipe | A carga é a leitura das mesmas diárias |
+| Indicadores financeiros | De Equipe para Financeiro | É assunto de dinheiro e só a gestão vê |
+| Projetos e Entregas | Um item, Projetos, com duas abas (gestão) | Toda entrega é de um projeto |
+| Lembretes da equipe | De Atendimento para Configurações | Ajusta-se uma vez. A lista vem primeiro e a edição abre na gaveta. Os pessoais seguem em Meu perfil |
+| Conexões do WhatsApp e Google | De Atendimento para Configurações | Idem. Atendimento só avisa quando o número está desconectado |
+| Site e Auditoria | Abas de Configurações | Uso raro |
+| Atendimento, Comercial, Financeiro e Loja | Ficam | Cada uma tem trabalho próprio e frequente |
+| Portal: Meus projetos e Revisões | Um item, Projetos | Meu perfil fica no menu da conta |
+
+Como funciona: `panelNav.ts` guarda itens e abas (`tabs`); `PanelLayout` desenha as abas no topo; a busca lista tudo. Nenhum endereço mudou. `/painel/atendimento?aba=lembretes` e o retorno do Google (`?google=`) seguem para Configurações.
+
+Decisão em aberto: a aba Site edita os slides da página inicial aposentada e salva só no navegador. Não tem efeito no site atual e pode ser apagada com a aprovação do operador.
+
+Conferido no navegador em 390 e 1366px: 19 telas da gestão, a gaveta de lembrete e 6 telas do cliente, sem rolagem lateral, e Hoje da equipe em 1366px. Não conferido: aparelho físico, WhatsApp e Google conectados, lembrete salvo de verdade.
